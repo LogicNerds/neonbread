@@ -71,11 +71,15 @@ h1.big{font-size:72px;color:var(--pink);text-shadow:0 0 20px var(--pink);margin-
 #touch.on{display:block}
 .tb{position:absolute;pointer-events:auto;touch-action:none;border:3px solid rgba(255,64,129,.9);background:rgba(255,64,129,.1);color:#ff4081;display:flex;align-items:center;justify-content:center;font-family:inherit;border-radius:12px;font-size:11px;text-align:center;line-height:1.7}
 .tb.down{background:rgba(255,64,129,.6);color:#000}
-#tPause{top:max(10px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));width:calc(var(--cw) - 16px);height:52px;font-size:14px}
-#tRestart{top:calc(max(10px,env(safe-area-inset-top)) + 64px);left:max(8px,env(safe-area-inset-left));width:calc(var(--cw) - 16px);height:52px;font-size:10px;border-color:rgba(0,229,255,.9);color:#00e5ff;background:rgba(0,229,255,.08)}
-#tPrev,#tNext{right:max(6px,env(safe-area-inset-right));width:calc(var(--cw) - 12px);font-size:13px;border-width:4px;background:rgba(255,64,129,.16)}
-#tPrev{top:max(10px,env(safe-area-inset-top));bottom:calc(50% + 6px)}
-#tNext{bottom:max(12px,env(safe-area-inset-bottom));top:calc(50% + 6px)}
+/* phones: small see-through buttons over the game, all on the right (same layout as Yeet, Nov 29) */
+#tPause{top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));width:48px;height:48px;border-radius:50%;background:rgba(0,0,0,.25)}
+#tRestart{top:calc(max(10px,env(safe-area-inset-top)) + 58px);right:max(10px,env(safe-area-inset-right));width:96px;height:38px;font-size:9px;border-color:rgba(0,229,255,.8);color:#00e5ff;background:rgba(0,0,0,.25)}
+#tPrev,#tNext{right:max(12px,env(safe-area-inset-right));width:96px;height:64px;font-size:9px;line-height:1.5;border-width:3px;background:rgba(0,0,0,.25)}
+#tPrev{bottom:calc(max(14px,env(safe-area-inset-bottom)) + 74px)}
+#tNext{bottom:max(14px,env(safe-area-inset-bottom))}
+/* pause = hamster paw (Nov 29) */
+.paw{width:26px;height:26px;fill:currentColor;display:block;pointer-events:none}
+.chip .paw{width:44px;height:44px;margin:-8px -4px}
 #rotate{position:fixed;inset:0;z-index:999;display:none;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle,#5a2a6e 0%,#140a1c 75%);text-align:center}
 #rotate.on{display:flex}
 #rotate canvas{width:104px;height:208px;image-rendering:pixelated;animation:bob 1.4s ease-in-out infinite;margin-bottom:46px}
@@ -2176,15 +2180,15 @@ h1.big{font-size:72px;color:var(--pink);text-shadow:0 0 20px var(--pink);margin-
 <body>
 <div id="rotate"><canvas id="rotateKaren" width="26" height="52"></canvas><p>ROTATE YOUR PHONE<br>TO START BODYING.</p></div>
 <div id="touch">
-  <div class="tb" id="tPause">II</div>
+  <div class="tb" id="tPause" aria-label="Pause"><svg class="paw" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="15.8" rx="5.6" ry="4.6"/><ellipse cx="4.8" cy="9.8" rx="2.1" ry="2.7" transform="rotate(-22 4.8 9.8)"/><ellipse cx="9.3" cy="5.7" rx="2.1" ry="2.8" transform="rotate(-6 9.3 5.7)"/><ellipse cx="14.7" cy="5.7" rx="2.1" ry="2.8" transform="rotate(6 14.7 5.7)"/><ellipse cx="19.2" cy="9.8" rx="2.1" ry="2.7" transform="rotate(22 19.2 9.8)"/></svg></div>
   <div class="tb" id="tRestart">RESTART</div>
-  <div class="tb" id="tPrev">&#9650;<br>PREV<br>ITEM</div>
-  <div class="tb" id="tNext">NEXT<br>ITEM<br>&#9660;</div>
+  <div class="tb" id="tPrev">&#9650; PREV<br>ITEM</div>
+  <div class="tb" id="tNext">NEXT<br>ITEM &#9660;</div>
 </div>
 <div id="stage">
   <canvas id="game" width="1920" height="1080"></canvas>
 
-  <div id="chips"><button class="chip" id="cRestart">RESTART</button><button class="chip" id="cPause">II</button></div>
+  <div id="chips"><button class="chip" id="cRestart">RESTART</button><button class="chip" id="cPause" aria-label="Pause"><svg class="paw" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="15.8" rx="5.6" ry="4.6"/><ellipse cx="4.8" cy="9.8" rx="2.1" ry="2.7" transform="rotate(-22 4.8 9.8)"/><ellipse cx="9.3" cy="5.7" rx="2.1" ry="2.8" transform="rotate(-6 9.3 5.7)"/><ellipse cx="14.7" cy="5.7" rx="2.1" ry="2.8" transform="rotate(6 14.7 5.7)"/><ellipse cx="19.2" cy="9.8" rx="2.1" ry="2.7" transform="rotate(22 19.2 9.8)"/></svg></button></div>
 
   <div class="screen" id="title">
     <div class="logo">BODY THE KAREN</div>
@@ -4007,7 +4011,7 @@ function showTitle() {
   refreshKEQ();
   $('titleBest').textContent = G.best ? 'BEST: ' + G.best : '';
   $('titleHint').innerHTML = (isCoarse()
-    ? 'DRAG THE POUCH BACK AND LET GO TO THROW &middot; SIDE BUTTONS SWAP ITEMS'
+    ? 'DRAG THE POUCH BACK AND LET GO TO THROW &middot; PREV / NEXT ITEM BUTTONS SWAP ITEMS'
     : 'MOUSE: DRAG THE POUCH BACK, LET GO TO THROW &middot; WHEEL = SWAP ITEM &middot; ESC = PAUSE &middot; F = FULLSCREEN<br>KEYS: ARROWS AIM &middot; HOLD SPACE TO PULL, LET GO TO THROW &middot; Q / E = SWAP ITEM<br>CONTROLLER: STICK AIM &middot; HOLD A TO PULL &middot; LB / RB = SWAP &middot; START = PAUSE')
     + '<br>Choose your weapon wisely....there\'s only one of each!';
 }
@@ -4057,11 +4061,10 @@ function toggleFullscreen() {
   } catch (e) { }
 }
 // On touch devices the game is narrowed to leave a control column on each side.
-const TOUCH_COL_MIN = 150;
+// Phones (Nov 29): the game fills the screen; the few touch buttons sit over it on the right.
 function layout() {
   const vw = window.innerWidth, vh = window.innerHeight;
   let s = Math.min(vw / 1920, vh / 1080);
-  if (isCoarse() && vw > vh && $('touch').classList.contains('on')) s = Math.min((vw - 2 * TOUCH_COL_MIN) / 1920, vh / 1080);
   $('stage').style.transform = `translate(-50%,-50%) scale(${s})`;
   document.documentElement.style.setProperty('--cw', Math.max(0, (vw - 1920 * s) / 2) + 'px');
   $('rotate').classList.toggle('on', isCoarse() && vh > vw);

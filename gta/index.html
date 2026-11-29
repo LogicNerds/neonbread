@@ -1550,7 +1550,6 @@ body{background:var(--night);color:var(--ink);font-family:var(--body);overflow:h
 @keyframes fl{50%{color:var(--heat)}}
 
 #hud-bot{bottom:0;padding-bottom:calc(env(safe-area-inset-bottom,0px) + 10px);display:flex;justify-content:space-between;align-items:flex-end;gap:8px}
-body.touch #hud-bot{bottom:calc(clamp(76px, 12vh, 100px) + 22px + env(safe-area-inset-bottom,0px))}
 #slots{display:flex;gap:5px;margin-top:6px}
 .slot{width:30px;height:34px;border:2px dashed #4a3f7a;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:2px}
 .slot.full{border:2px solid var(--black);background:#3a2f66}
@@ -1569,15 +1568,21 @@ body.touch #hud-bot{bottom:calc(clamp(76px, 12vh, 100px) + 22px + env(safe-area-
 @keyframes tin{0%{transform:scale(.6);opacity:0}10%{transform:scale(1.08);opacity:1}18%{transform:scale(1)}80%{opacity:1}100%{opacity:0;transform:translateY(-14px)}}
 
 #soundhint{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 96px);max-width:calc(100% - 32px);font-family:var(--display);font-size:clamp(8px,1.1vw,11px);line-height:1.6;text-align:center;color:var(--night);background:var(--sun);border:3px solid var(--black);padding:6px 10px;pointer-events:none;animation:fl 1s steps(2) infinite}
-#touch{position:fixed;left:0;right:0;bottom:0;display:none;justify-content:space-between;padding:0 max(16px, env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 14px) max(16px, env(safe-area-inset-left,0px));pointer-events:none}
-body.touch #touch{display:flex}
-#touch .grp{display:flex;gap:10px;pointer-events:auto}
-#touch button{width:clamp(62px, calc((100vw - 70px) / 5), 96px);height:clamp(76px, 12vh, 100px);font-family:var(--display);font-size:18px;color:var(--ink);background:rgba(37,28,72,.85);border:3px solid var(--black);box-shadow:inset 0 -5px 0 rgba(0,0,0,.35);touch-action:none}
-#touch button.on{background:var(--sun);color:var(--night)}
-#touch button.gas{background:rgba(95,224,183,.3)}
-#touch .small{font-size:10px;padding:0}
-#touch button.cake{background:rgba(192,86,60,.45)}
-@media (max-width:520px){#touch .grp{gap:6px}#touch .small{font-size:8px}}
+/* phones (Nov 29): drag on the left to drive (the van heads where you drag; drag behind it to brake and back up),
+   tap on the right to throw fruitcake */
+#touch{position:fixed;inset:0;display:none;pointer-events:none}
+body.touch #touch{display:block}
+#tDrive{position:absolute;pointer-events:auto;touch-action:none;left:max(12px, env(safe-area-inset-left,0px));top:40%;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);width:40vw;border:2px solid rgba(95,224,183,.5);border-radius:18px;background:rgba(95,224,183,.05);box-shadow:inset 0 0 16px rgba(95,224,183,.25),0 0 10px rgba(95,224,183,.2)}
+#tDrive .lbl,#tThrow .lbl{position:absolute;left:0;right:0;text-align:center;font-family:var(--display);font-size:8px;line-height:1.6;color:rgba(95,224,183,.7);pointer-events:none}
+#tDrive .lbl{top:8px}
+#tThrow .lbl{bottom:12px;color:rgba(255,160,130,.75)}
+#tDrive .ring{position:absolute;width:84px;height:84px;border-radius:50%;border:2px solid rgba(95,224,183,.45);transform:translate(-50%,-50%);left:50%;top:58%;pointer-events:none}
+#tDrive .knob{position:absolute;width:40px;height:40px;border-radius:50%;background:rgba(95,224,183,.25);border:3px solid rgba(95,224,183,.6);transform:translate(-50%,-50%);left:50%;top:58%;pointer-events:none}
+#tDrive.held{border-color:rgba(95,224,183,.85)}
+#tDrive.held .ring{border-color:rgba(95,224,183,.9)}
+#tDrive.held .knob{background:rgba(95,224,183,.65);border-color:var(--mint)}
+#tThrow{position:absolute;pointer-events:auto;touch-action:none;right:0;bottom:0;top:40%;left:calc(40vw + 28px)}
+#tThrow.on{background:radial-gradient(circle at 60% 60%,rgba(192,86,60,.18),transparent 60%)}
 #cakes{margin-top:6px;font-size:.85em;color:#e8a070}
 
 /* flex + auto margins: centered when it fits, scrolls from the top when it doesn't */
@@ -1626,23 +1631,26 @@ body.touch #touch{display:flex}
 @media (max-width:520px){#hud-top{gap:5px}.chip{padding:6px 7px}#heatname{display:none}}
 
 /* ---------- phones and tablets ---------- */
-.touchonly,.rotatetip{display:none}
+.touchonly{display:none}
 body.touch .touchonly{display:revert}
 body.touch .keyonly{display:none}
 /* on touch, the Start buttons sit right under the title so they're never below the fold */
 body.touch #title .card > *{order:3}
 body.touch #title .card > .eyebrow{order:0}
 body.touch #title .card > h1{order:1}
-body.touch #title .card > .rotatetip{order:2}
 body.touch #title .card > .row{order:2}
-@media (orientation:portrait){body.touch .rotatetip{display:block}}
-.rotatetip{font-family:var(--display);font-size:9px;line-height:1.7;color:var(--night);background:var(--mint);border:3px solid var(--black);padding:6px 8px}
-/* pause + honk stacked in the top-right corner, well away from the driving buttons */
+/* phones are landscape only, like every other arcade game (Nov 29) */
+#rotate{position:fixed;inset:0;z-index:100002;display:none;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:var(--night);text-align:center;font-family:var(--display);color:var(--mint);font-size:16px;line-height:2}
+#rotate .ph{width:46px;height:80px;border:4px solid var(--mint);border-radius:9px;animation:rot 1.6s ease-in-out infinite}
+@keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+@media (orientation:portrait){body.touch #rotate{display:flex}}
+/* pause paw in the top-right corner (no horn on touch) */
 #topbtns{display:none;flex-direction:column;gap:6px;align-self:flex-start;pointer-events:auto}
 body.touch #topbtns{display:flex}
-#topbtns button{touch-action:manipulation;font-family:var(--display);color:var(--ink);background:rgba(26,20,51,.82);border:3px solid var(--black);width:46px;height:40px;padding:0}
-#pausebtn{font-size:11px}
-#honkbtn{font-size:8px}
+#topbtns button{touch-action:manipulation;font-family:var(--display);color:var(--ink);background:rgba(26,20,51,.82);border:3px solid var(--black);width:46px;height:46px;padding:0;border-radius:50%;display:flex;align-items:center;justify-content:center}
+/* pause = hamster paw (Nov 29) */
+.paw{width:26px;height:26px;fill:currentColor;display:block;pointer-events:none}
+.chip .paw{width:44px;height:44px;margin:-8px -4px}
 #topbtns button:active{background:var(--sun);color:var(--night)}
 /* short sideways screens: move the van panel and minimap up top, slim the buttons, let the road show */
 @media (max-height:520px){
@@ -1653,11 +1661,7 @@ body.touch #topbtns{display:flex}
   body.touch #mini{width:84px}
   body.touch .slot{width:22px;height:26px}
   body.touch .slot canvas{width:14px;height:11px}
-  body.touch #touch{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 8px)}
-  body.touch #touch button{width:80px;height:68px;background:rgba(37,28,72,.55)}
   body.touch #hud-bot{padding-right:calc(max(12px, env(safe-area-inset-right,0px)) + 54px)}
-  body.touch #touch button.gas{background:rgba(95,224,183,.25)}
-  body.touch #touch button.cake{background:rgba(192,86,60,.35)}
   body.touch #toasts{top:30%}
   body.touch .toast{font-size:9px;padding:5px 8px}
 }
@@ -1680,7 +1684,7 @@ body.touch #topbtns{display:flex}
     <div><span class="lbl">SEATS</span> <b id="seats">0/12</b></div>
     <div><span class="lbl">BUCKS</span> <b id="bucks" style="color:var(--lilac)">$0</b></div>
   </div>
-  <div id="topbtns"><button id="pausebtn" aria-label="Pause">II</button><button id="honkbtn" aria-label="Honk">HONK</button></div>
+  <div id="topbtns"><button id="pausebtn" aria-label="Pause"><svg class="paw" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="15.8" rx="5.6" ry="4.6"/><ellipse cx="4.8" cy="9.8" rx="2.1" ry="2.7" transform="rotate(-22 4.8 9.8)"/><ellipse cx="9.3" cy="5.7" rx="2.1" ry="2.8" transform="rotate(-6 9.3 5.7)"/><ellipse cx="14.7" cy="5.7" rx="2.1" ry="2.8" transform="rotate(6 14.7 5.7)"/><ellipse cx="19.2" cy="9.8" rx="2.1" ry="2.7" transform="rotate(22 19.2 9.8)"/></svg></button></div>
 </div>
 
 <div class="hud" id="hud-bot" hidden>
@@ -1697,9 +1701,10 @@ body.touch #topbtns{display:flex}
 <div id="soundhint" hidden>SOUND IS LOCKED BY THE BROWSER · CLICK THE GAME OR PRESS ANY KEY TO TURN IT ON</div>
 
 <div id="touch">
-  <div class="grp"><button data-k="left" aria-label="Steer left">&#9664;</button><button data-k="right" aria-label="Steer right">&#9654;</button></div>
-  <div class="grp"><button id="cakebtn" class="small cake" aria-label="Throw fruitcake">CAKE</button><button data-k="down" class="small" aria-label="Reverse">REVERSE</button><button data-k="up" class="gas small" aria-label="Gas">GAS</button></div>
+  <div id="tDrive" aria-label="Drag to drive"><div class="lbl">DRAG: DRIVE</div><div class="ring" id="tRing"></div><div class="knob" id="tKnob"></div></div>
+  <div id="tThrow" aria-label="Tap to throw fruitcake"><div class="lbl">TAP: THROW CAKE</div></div>
 </div>
+<div id="rotate"><div class="ph"></div>ROTATE YOUR PHONE</div>
 
 <div class="overlay" id="title">
   <div class="card">
@@ -1707,7 +1712,6 @@ body.touch #topbtns{display:flex}
     <h1>GRANDMA THEFT AUTOMATIC</h1>
     <canvas class="marq" id="marq" width="220" height="34"></canvas>
     <p>Thanksgiving is Thursday and your table has 100 empty chairs. You have four days to borrow every grandma in town before Big Bertha's Bingo Hall gets them all.</p>
-    <div class="rotatetip">TIP: TURN YOUR PHONE SIDEWAYS FOR A WIDER VIEW</div>
     <div class="row"><button class="btn" id="startbtn">START THE WEEK</button><button class="btn alt" id="contbtn" hidden>CONTINUE</button><button class="btn alt" id="helpbtn">HOW TO PLAY</button><button class="btn alt" id="prizebtn" hidden>PRIZES</button><button class="btn alt" id="fsbtn" hidden>FULL SCREEN</button><button class="btn alt" id="arcadebtn" hidden>EXIT TO ARCADE</button></div>
     <span class="muted" id="best" style="font-size:20px" hidden></span>
   </div>
@@ -1717,7 +1721,7 @@ body.touch #topbtns{display:flex}
   <div class="card">
     <h2>HOW TO PLAY</h2>
     <dl class="keys">
-      <dt class="touchonly">TOUCH</dt><dd class="touchonly">&#9664; &#9654; steer, GAS goes forward, REVERSE slows you down and backs up, CAKE throws fruitcake, HONK honks, II pauses (sound, music and gore are in the pause menu).</dd>
+      <dt class="touchonly">TOUCH</dt><dd class="touchonly">Drag on the left side the way you want to drive (drag a little to creep, let go to roll to a stop, drag behind the van to brake and back up). Tap the right side to throw fruitcake. The paw pauses (sound, music and gore are in the pause menu).</dd>
       <dt class="keyonly">KEYS</dt><dd class="keyonly">Arrow keys or WASD drive. Space or F throws fruitcake, H honks, P pauses, M mutes everything, N turns music on or off.</dd>
       <dt class="keyonly">PAD</dt><dd class="keyonly">Left stick or D-pad steers. RT or A for gas (squeeze lightly to creep), LT or B to brake. X or RB throws fruitcake, Y honks. Start pauses.</dd>
       <dt>GRAB</dt><dd>Roll up <b style="color:var(--mint)">slowly</b>. Too fast and you knock her over. Purse grannies need a full stop.</dd>
@@ -1738,7 +1742,6 @@ body.touch #topbtns{display:flex}
     <p id="introtext"></p>
     <dl class="keys" id="introlist"></dl>
     <div class="stats" id="introstats"></div>
-    <div class="rotatetip">TIP: TURN YOUR PHONE SIDEWAYS FOR A WIDER VIEW</div>
     <div class="row"><button class="btn" id="daybtn">START MONDAY</button></div>
   </div>
 </div>
@@ -2127,10 +2130,29 @@ let camX = 0, camY = 0, attractT = 0;
 const keys = { up:0, down:0, left:0, right:0 };
 const input = { thr:0, brk:0, steer:0 };
 const pad = { thr:0, brk:0, steer:0, connected:false };
+// touch drag-to-drive (Nov 29): drag = { dx, dy } in -1..1 while a thumb is on the drive zone
+const drag = { on:false, dx:0, dy:0, rev:false, thr:0, brk:0, steer:0 };
+function dragDrive(){
+  drag.thr = drag.brk = drag.steer = 0;
+  if (!drag.on) return;
+  const m = Math.min(1, Math.hypot(drag.dx, drag.dy));
+  if (m < .2) return;                                   // thumb resting near the centre: coast
+  const want = Math.atan2(drag.dy, drag.dx);
+  const d = Math.atan2(Math.sin(want - van.a), Math.cos(want - van.a));   // how far the drag is from where the van points
+  // pointing well behind the van brakes, then backs up (a little hysteresis so it doesn't flicker)
+  drag.rev = drag.rev ? Math.abs(d) > 1.2 : Math.abs(d) > 2.0;
+  if (!drag.rev) { drag.thr = m; drag.steer = Math.max(-1, Math.min(1, d * 2.2)); }
+  else {
+    drag.brk = m;
+    const back = Math.atan2(Math.sin(want - van.a - Math.PI), Math.cos(want - van.a - Math.PI));
+    drag.steer = -Math.max(-1, Math.min(1, back * 2.2));   // backing up: swing the tail toward the drag
+  }
+}
 function readInput(){
-  input.thr = Math.max(keys.up ? 1 : 0, pad.thr);
-  input.brk = Math.max(keys.down ? 1 : 0, pad.brk);
-  input.steer = ((keys.right ? 1 : 0) - (keys.left ? 1 : 0)) || pad.steer;
+  dragDrive();
+  input.thr = Math.max(keys.up ? 1 : 0, pad.thr, drag.thr);
+  input.brk = Math.max(keys.down ? 1 : 0, pad.brk, drag.brk);
+  input.steer = ((keys.right ? 1 : 0) - (keys.left ? 1 : 0)) || pad.steer || drag.steer;
 }
 
 // ---------- controller (standard gamepad layout) ----------
@@ -3379,7 +3401,7 @@ function togglePause(){
   if (state === 'play') { state = 'pause'; keysOff(); $('pause').hidden = false; $('audiostatus').textContent = ''; setTimeout(() => focusBtn($('resumebtn')), 30); }
   else if (state === 'pause') { state = 'play'; $('pause').hidden = true; last = performance.now(); if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); }
 }
-function keysOff(){ for (const k in keys) keys[k] = 0; document.querySelectorAll('#touch button').forEach(b => b.classList.remove('on')); }
+function keysOff(){ for (const k in keys) keys[k] = 0; dragEnd(); }
 
 let last = performance.now();
 function frame(now){
@@ -3447,18 +3469,39 @@ addEventListener('keydown', e => {
 addEventListener('keyup', e => { const k = KMAP[e.code]; if (k) keys[k] = 0; });
 addEventListener('blur', () => { if (state === 'play') togglePause(); else keysOff(); });
 $('pausebtn').addEventListener('click', () => { if (state === 'play') togglePause(); });
-$('honkbtn').addEventListener('pointerdown', e => { e.preventDefault(); honk(); });
-$('cakebtn').addEventListener('pointerdown', e => {
-  e.preventDefault(); throwCake();
-  const b = e.currentTarget; b.classList.add('on'); setTimeout(() => b.classList.remove('on'), 150);
-});
-document.querySelectorAll('#touch button[data-k]').forEach(b => {
-  const k = b.dataset.k;
-  const on = e => { e.preventDefault(); keys[k] = 1; b.classList.add('on'); };
-  const off = e => { e.preventDefault(); keys[k] = 0; b.classList.remove('on'); };
-  b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('pointerleave', off);
-  b.addEventListener('contextmenu', e => e.preventDefault());
-});
+// touch: drag zone (left) + throw zone (right)
+let dragPtr = null, dragOx = 0, dragOy = 0;
+const DRAG_R = 50;
+function dragPlace(el, x, y){ const r = $('tDrive').getBoundingClientRect(); el.style.left = (x - r.left) + 'px'; el.style.top = (y - r.top) + 'px'; }
+function dragEnd(){
+  dragPtr = null; drag.on = false; drag.dx = drag.dy = 0; drag.rev = false;
+  const z = $('tDrive'); if (!z) return; z.classList.remove('held');
+  for (const id of ['tRing', 'tKnob']) { const el = $(id); el.style.left = '50%'; el.style.top = '58%'; }
+}
+(() => {
+  const z = $('tDrive');
+  const upd = e => {
+    let dx = (e.clientX - dragOx) / DRAG_R, dy = (e.clientY - dragOy) / DRAG_R;
+    const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; }
+    drag.dx = dx; drag.dy = dy; dragPlace($('tKnob'), dragOx + dx * DRAG_R, dragOy + dy * DRAG_R);
+  };
+  z.addEventListener('pointerdown', e => {
+    e.preventDefault(); if (dragPtr !== null) return;
+    try { z.setPointerCapture(e.pointerId); } catch (err) { }
+    dragPtr = e.pointerId; dragOx = e.clientX; dragOy = e.clientY; drag.on = true; drag.rev = false;
+    z.classList.add('held'); dragPlace($('tRing'), dragOx, dragOy); upd(e);
+  });
+  z.addEventListener('pointermove', e => { if (dragPtr === e.pointerId) upd(e); });
+  const end = e => { if (dragPtr === e.pointerId) dragEnd(); };
+  z.addEventListener('pointerup', end); z.addEventListener('pointercancel', end); z.addEventListener('lostpointercapture', end);
+  z.addEventListener('contextmenu', e => e.preventDefault());
+  const t = $('tThrow');
+  t.addEventListener('pointerdown', e => {
+    e.preventDefault(); throwCake();
+    t.classList.add('on'); setTimeout(() => t.classList.remove('on'), 150);
+  });
+  t.addEventListener('contextmenu', e => e.preventDefault());
+})();
 if (matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window) document.body.classList.add('touch');
 $('startbtn').onclick = startWeek; $('contbtn').onclick = continueWeek; $('daybtn').onclick = beginDay;
 $('helpbtn').onclick = openHelp; $('helpbtn2').onclick = openHelp; $('helpback').onclick = closeHelp;

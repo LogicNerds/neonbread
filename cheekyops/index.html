@@ -73,12 +73,45 @@ h1.big{font-size:72px;color:var(--red);text-shadow:0 0 20px var(--red);margin-bo
 .tb.cy{border-color:rgba(0,229,255,.9);color:#00e5ff;background:rgba(0,229,255,.08)}
 .tb.cy.down{background:rgba(0,229,255,.6);color:#000}
 .tb.on2{background:rgba(255,210,58,.5);color:#000;border-color:#ffd23a}
-#tPause{top:max(10px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));width:calc(var(--cw) - 16px);height:48px;font-size:14px}
-#tPad{left:max(6px,env(safe-area-inset-left));width:calc(var(--cw) - 12px);bottom:max(12px,env(safe-area-inset-bottom));top:calc(max(10px,env(safe-area-inset-top)) + 60px);border-radius:16px;font-size:20px}
-#tPad i{position:absolute;color:rgba(255,90,104,.7);font-style:normal}
-#tPad .knob{position:absolute;width:44px;height:44px;border-radius:50%;background:rgba(255,42,61,.55);border:3px solid #ff2a3d;transform:translate(-50%,-50%);left:50%;top:50%}
-#tRight{position:absolute;top:max(10px,env(safe-area-inset-top));bottom:max(12px,env(safe-area-inset-bottom));right:max(6px,env(safe-area-inset-right));width:calc(var(--cw) - 12px);display:flex;flex-direction:column;gap:8px;pointer-events:none}
-#tRight .tb{position:relative;flex:1;pointer-events:auto;font-size:12px}
+/* phones (Nov 29). Map + scope: no columns; a drag zone on the left (move / aim), the right side is
+   tap-to-fire (scope: hold = breath, lift = fire), a few see-through buttons bottom right.
+   Side-scroll: side columns laid out like Chonx '26 (arrows, JUMP, ACTION in JET's spot, small SNEAK, fire dial). */
+#tPause{top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));width:48px;height:48px;border-radius:50%;background:rgba(0,0,0,.25);z-index:3}
+#touch .g,#touch .sd{display:none}
+#touch[data-mode=map] .g,#touch[data-mode=scope] .g{display:block}
+#touch[data-mode=side] .sd{display:flex}
+#tZoneL{position:absolute;pointer-events:auto;touch-action:none;left:max(12px,env(safe-area-inset-left));top:calc(max(10px,env(safe-area-inset-top)) + 62px);bottom:max(14px,env(safe-area-inset-bottom));width:42vw;border:2px solid rgba(255,90,104,.45);border-radius:18px;background:rgba(255,42,61,.05);box-shadow:inset 0 0 16px rgba(255,42,61,.3),0 0 10px rgba(255,42,61,.25)}
+#tZoneL .lbl,#tZoneR .lbl{position:absolute;left:0;right:0;text-align:center;font-size:8px;line-height:1.6;color:rgba(255,120,130,.6);pointer-events:none}
+#tZoneL .lbl{top:8px}
+#tZoneR .lbl{top:8px}
+#tZoneL .ring{position:absolute;width:84px;height:84px;border-radius:50%;border:2px solid rgba(255,90,104,.45);transform:translate(-50%,-50%);left:50%;top:62%;pointer-events:none}
+#tZoneL .knob{position:absolute;width:40px;height:40px;border-radius:50%;background:rgba(255,42,61,.3);border:3px solid rgba(255,42,61,.6);transform:translate(-50%,-50%);left:50%;top:62%;pointer-events:none}
+#tZoneL.held{border-color:rgba(255,90,104,.8)}
+#tZoneL.held .ring{border-color:rgba(255,90,104,.9)}
+#tZoneL.held .knob{background:rgba(255,42,61,.65);border-color:#ff2a3d}
+#tZoneR{position:absolute;pointer-events:auto;touch-action:none;right:0;top:calc(max(10px,env(safe-area-inset-top)) + 62px);bottom:0;left:calc(42vw + 24px)}
+#tZoneR.held{background:radial-gradient(circle at 70% 60%,rgba(255,42,61,.12),transparent 60%)}
+#tBtns{display:none;position:absolute;right:max(12px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));width:104px;flex-direction:column;gap:10px;pointer-events:none;z-index:2}
+#touch[data-mode=map] #tBtns,#touch[data-mode=scope] #tBtns{display:flex}
+#tBtns .tb{position:relative;height:54px;pointer-events:auto;font-size:9px;line-height:1.5;background:rgba(0,0,0,.25)}
+#tBtns .tb.cy{background:rgba(0,0,0,.25)}
+/* side-scroll: same layout as Chonx '26 */
+.sd{position:absolute;top:0;bottom:0;width:var(--cw);pointer-events:none}
+#sColL{left:0}#sColR{right:0}
+#sLeft,#sRight{bottom:max(14px,env(safe-area-inset-bottom));width:calc((var(--cw) - 22px) / 2);height:min(140px,calc(var(--cw) * .95));font-size:24px}
+#sLeft{left:max(8px,env(safe-area-inset-left))}
+#sRight{left:calc(max(8px,env(safe-area-inset-left)) + (var(--cw) - 22px) / 2 + 6px)}
+#sJump{right:max(6px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));width:calc(var(--cw) - 12px);height:112px;font-size:14px}
+#sAct{right:max(6px,env(safe-area-inset-right));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 124px);width:calc(var(--cw) - 12px);height:92px;font-size:13px}
+#sSneak{right:max(6px,env(safe-area-inset-right));bottom:calc(max(12px,env(safe-area-inset-bottom)) + 228px);width:calc(var(--cw) - 12px);height:46px;font-size:10px}
+#sFire{position:absolute;pointer-events:auto;touch-action:none;right:calc(var(--cw) + 12px);bottom:max(12px,env(safe-area-inset-bottom));width:calc(var(--cw) * .95);height:calc(var(--cw) * .95);border:3px solid rgba(255,225,77,.85);border-radius:50%;background:radial-gradient(circle,rgba(0,0,0,.35) 0%,rgba(80,70,0,.2) 70%,rgba(255,225,77,.08) 100%);opacity:.55}
+#touch[data-mode=side] #sFire{display:block}
+#touch:not([data-mode=side]) #sFire{display:none}
+#sFire.down{opacity:.9}
+#sFire .knob{position:absolute;width:32%;height:32%;border-radius:50%;background:rgba(255,225,77,.85);left:34%;top:34%;pointer-events:none}
+/* pause = hamster paw (Nov 29) */
+.paw{width:26px;height:26px;fill:currentColor;display:block;pointer-events:none}
+.chip .paw{width:44px;height:44px;margin:-8px -4px}
 #rotate{position:fixed;inset:0;z-index:999;display:none;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle,#2a0a14 0%,#08040c 75%);text-align:center}
 #rotate.on{display:flex}
 #rotate canvas{width:132px;height:144px;image-rendering:pixelated;animation:bob 1.4s ease-in-out infinite;margin-bottom:46px}
@@ -1593,13 +1626,17 @@ h1.big{font-size:72px;color:var(--red);text-shadow:0 0 20px var(--red);margin-bo
 <body>
 <div id="rotate"><canvas id="rotateChonx" width="22" height="24"></canvas><p>ROTATE YOUR PHONE<br>AGENT. WE HAVE A JOB.</p></div>
 <div id="touch">
-  <div class="tb" id="tPause">II</div>
-  <div class="tb" id="tPad"><i style="top:6px;left:50%;transform:translateX(-50%)">&#9650;</i><i style="bottom:6px;left:50%;transform:translateX(-50%)">&#9660;</i><i style="left:6px;top:50%;transform:translateY(-50%)">&#9664;</i><i style="right:6px;top:50%;transform:translateY(-50%)">&#9654;</i><div class="knob" id="tKnob"></div></div>
-  <div id="tRight"></div>
+  <div class="tb" id="tPause" aria-label="Pause"><svg class="paw" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="15.8" rx="5.6" ry="4.6"/><ellipse cx="4.8" cy="9.8" rx="2.1" ry="2.7" transform="rotate(-22 4.8 9.8)"/><ellipse cx="9.3" cy="5.7" rx="2.1" ry="2.8" transform="rotate(-6 9.3 5.7)"/><ellipse cx="14.7" cy="5.7" rx="2.1" ry="2.8" transform="rotate(6 14.7 5.7)"/><ellipse cx="19.2" cy="9.8" rx="2.1" ry="2.7" transform="rotate(22 19.2 9.8)"/></svg></div>
+  <div class="g" id="tZoneL"><div class="lbl" id="tZoneLLbl">MOVE</div><div class="ring" id="tRing"></div><div class="knob" id="tKnob"></div></div>
+  <div class="g" id="tZoneR"><div class="lbl" id="tZoneRLbl">TAP: FIRE</div></div>
+  <div id="tBtns"></div>
+  <div class="sd" id="sColL"><div class="tb" id="sLeft">&#9664;</div><div class="tb" id="sRight">&#9654;</div></div>
+  <div class="sd" id="sColR"><div class="tb cy" id="sSneak" data-k="r_crouch">SNEAK</div><div class="tb cy" id="sAct">ACTION</div><div class="tb" id="sJump">JUMP</div></div>
+  <div id="sFire"><div class="knob" id="sKnob"></div></div>
 </div>
 <div id="stage">
   <canvas id="game" width="1920" height="1080"></canvas>
-  <div id="chips"><button class="chip" id="cPause">II</button></div>
+  <div id="chips"><button class="chip" id="cPause" aria-label="Pause"><svg class="paw" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="15.8" rx="5.6" ry="4.6"/><ellipse cx="4.8" cy="9.8" rx="2.1" ry="2.7" transform="rotate(-22 4.8 9.8)"/><ellipse cx="9.3" cy="5.7" rx="2.1" ry="2.8" transform="rotate(-6 9.3 5.7)"/><ellipse cx="14.7" cy="5.7" rx="2.1" ry="2.8" transform="rotate(6 14.7 5.7)"/><ellipse cx="19.2" cy="9.8" rx="2.1" ry="2.7" transform="rotate(22 19.2 9.8)"/></svg></button></div>
 
   <div class="screen" id="title">
     <div class="logo">CHONX:<b>CHEEKY OPS</b></div>
@@ -1747,7 +1784,7 @@ const Input = {
   mouse: { x: VW / 2, y: VH / 2, down: false, rdown: false, moved: 0, dx: 0, dy: 0 },
   edge: { fire: false, pause: false, action: false, crouch: false, jump: false, zoomIn: false, zoomOut: false, zoomCycle: false, exit: false, skip: false },
   menu: { up: false, down: false, left: false, right: false, ok: false, back: false },
-  touch: { mx: 0, my: 0, fire: false, breath: false, jump: false, dragDx: 0, dragDy: 0 },
+  touch: { mx: 0, my: 0, fire: false, breath: false, jump: false, dragDx: 0, dragDy: 0, left: false, right: false, aiming: false, angle: 0 },
   wheel: 0,
 };
 const KEYMOVE = { KeyW: [0, -1], ArrowUp: [0, -1], KeyS: [0, 1], ArrowDown: [0, 1], KeyA: [-1, 0], ArrowLeft: [-1, 0], KeyD: [1, 0], ArrowRight: [1, 0] };
@@ -1880,6 +1917,7 @@ function moveVec() {
   for (const k in KEYMOVE) if (Input.keys[k]) { x += KEYMOVE[k][0]; y += KEYMOVE[k][1]; }
   if (Input.pad.on) { x += Input.pad.lx || 0; y += Input.pad.ly || 0; }
   x += Input.touch.mx; y += Input.touch.my;
+  if (G.mode === 'side') x += (Input.touch.right ? 1 : 0) - (Input.touch.left ? 1 : 0);
   const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
   return { x, y };
 }
@@ -1888,7 +1926,7 @@ const breathHeld = () => Input.keys.ShiftLeft || Input.keys.ShiftRight || Input.
 const jumpHeld = () => Input.keys.Space || (Input.pad.on && Input.pad.a) || Input.touch.jump;
 
 // ---------------------------------------------------------------------
-// TOUCH: control columns at the sides, never over the play area
+// TOUCH (Nov 29): gestures on the map and scope; Chonx '26 columns in the side-scroll
 // ---------------------------------------------------------------------
 const touchHeld = {};
 function bindTouch(el, onDown, onUp) {
@@ -1900,61 +1938,111 @@ function bindTouch(el, onDown, onUp) {
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
 }
 function releaseAllTouch() {
-  document.querySelectorAll('.tb.down').forEach(e => e.classList.remove('down'));
+  document.querySelectorAll('.tb.down,#sFire.down').forEach(e => e.classList.remove('down'));
   for (const k in touchHeld) delete touchHeld[k];
-  const T = Input.touch; T.mx = T.my = 0; T.fire = T.breath = T.jump = false; padPtr = null;
-  const kn = $('tKnob'); if (kn) { kn.style.left = '50%'; kn.style.top = '50%'; }
+  const T = Input.touch; T.mx = T.my = 0; T.fire = T.breath = T.jump = T.left = T.right = T.aiming = false; padPtr = null; firePtr = null;
+  resetZoneL(); const zr = $('tZoneR'); if (zr) zr.classList.remove('held');
+  const sk = $('sKnob'); if (sk) sk.style.transform = '';
   scopeDrag = null;
 }
-let padPtr = null;
+let padPtr = null, firePtr = null;
+function resetZoneL() {
+  const z = $('tZoneL'); if (!z) return; z.classList.remove('held');
+  for (const id of ['tRing', 'tKnob']) { const el = $(id); el.style.left = '50%'; el.style.top = '62%'; }
+}
+// Left zone. Map: a floating stick (where the thumb lands is the centre). Scope: a drag that moves the scope.
 function setupPad() {
-  const pad = $('tPad'), kn = $('tKnob');
+  const zone = $('tZoneL'), ring = $('tRing'), kn = $('tKnob'), R = 45;
+  let ox = 0, oy = 0, lx = 0, ly = 0;
+  const place = (el, x, y) => { const r = zone.getBoundingClientRect(); el.style.left = (x - r.left) + 'px'; el.style.top = (y - r.top) + 'px'; };
   const upd = e => {
-    const r = pad.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    let dx = (e.clientX - cx) / (r.width * 0.36), dy = (e.clientY - cy) / (Math.min(r.height, r.width * 1.2) * 0.36);
+    if (G.mode === 'scope') {
+      const r = canvas.getBoundingClientRect();
+      Input.touch.dragDx += (e.clientX - lx) / r.width * VW; Input.touch.dragDy += (e.clientY - ly) / r.height * VH;
+      lx = e.clientX; ly = e.clientY;
+      let dx = e.clientX - ox, dy = e.clientY - oy; const m = Math.hypot(dx, dy); if (m > R) { dx *= R / m; dy *= R / m; }
+      place(kn, ox + dx, oy + dy); return;
+    }
+    let dx = (e.clientX - ox) / R, dy = (e.clientY - oy) / R;
     const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; }
     const dd = Math.hypot(dx, dy) < 0.22 ? 0 : 1;
     Input.touch.mx = dx * dd; Input.touch.my = dy * dd;
-    kn.style.left = (50 + dx * 36) + '%'; kn.style.top = (50 + dy * 36 * r.width / r.height * 1.2) + '%';
+    place(kn, ox + dx * R, oy + dy * R);
   };
-  pad.addEventListener('pointerdown', e => { e.preventDefault(); try { pad.setPointerCapture(e.pointerId); } catch (err) { } padPtr = e.pointerId; Input.dev = 'touch'; Audio2.unlock(); upd(e); });
-  pad.addEventListener('pointermove', e => { if (padPtr === e.pointerId) upd(e); });
-  const end = e => { if (padPtr !== e.pointerId) return; padPtr = null; Input.touch.mx = Input.touch.my = 0; kn.style.left = '50%'; kn.style.top = '50%'; };
-  pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end); pad.addEventListener('lostpointercapture', end);
+  zone.addEventListener('pointerdown', e => {
+    e.preventDefault(); if (padPtr !== null) return;
+    try { zone.setPointerCapture(e.pointerId); } catch (err) { }
+    padPtr = e.pointerId; Input.dev = 'touch'; Audio2.unlock();
+    ox = lx = e.clientX; oy = ly = e.clientY; zone.classList.add('held'); place(ring, ox, oy); upd(e);
+  });
+  zone.addEventListener('pointermove', e => { if (padPtr === e.pointerId) upd(e); });
+  const end = e => { if (padPtr !== e.pointerId) return; padPtr = null; Input.touch.mx = Input.touch.my = 0; resetZoneL(); };
+  zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end); zone.addEventListener('lostpointercapture', end);
+  // Right side. Map: tap = fire (hold = repeat, auto-aim). Scope: hold = hold breath, lift = fire.
+  const zr = $('tZoneR');
+  zr.addEventListener('pointerdown', e => {
+    e.preventDefault(); if (firePtr !== null) return;
+    try { zr.setPointerCapture(e.pointerId); } catch (err) { }
+    firePtr = e.pointerId; Input.dev = 'touch'; Audio2.unlock(); zr.classList.add('held');
+    if (G.mode === 'scope') Input.touch.breath = true;
+    else { Input.touch.fire = true; Input.edge.fire = true; }
+  });
+  const rEnd = fire => e => {
+    if (firePtr !== e.pointerId) return; firePtr = null; zr.classList.remove('held');
+    if (G.mode === 'scope') { Input.touch.breath = false; if (fire) Input.edge.fire = true; }
+    Input.touch.fire = false;
+  };
+  zr.addEventListener('pointerup', rEnd(true)); zr.addEventListener('pointercancel', rEnd(false)); zr.addEventListener('lostpointercapture', rEnd(false));
+  // side-scroll (Chonx '26 layout)
+  bindTouch($('sLeft'), () => { Input.touch.left = true; }, () => { Input.touch.left = false; });
+  bindTouch($('sRight'), () => { Input.touch.right = true; }, () => { Input.touch.right = false; });
+  bindTouch($('sJump'), () => { Input.touch.jump = true; Input.edge.jump = true; }, () => { Input.touch.jump = false; });
+  bindTouch($('sAct'), () => { Input.edge.action = true; });
+  bindTouch($('sSneak'), () => { Input.edge.crouch = true; });
+  const dial = $('sFire'), sk = $('sKnob');
+  const dialAngle = e => {
+    const r = dial.getBoundingClientRect(), dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+    const len = Math.hypot(dx, dy) || 1, m = Math.min(len, r.width / 2 - 20) / len;
+    sk.style.transform = `translate(${dx * m}px,${dy * m}px)`;
+    return Math.atan2(dy, dx);
+  };
+  dial.addEventListener('pointerdown', e => {
+    e.preventDefault(); try { dial.setPointerCapture(e.pointerId); } catch (err) { }
+    touchHeld.sFire = e.pointerId; dial.classList.add('down'); Input.dev = 'touch'; Audio2.unlock();
+    Input.touch.angle = dialAngle(e); Input.touch.aiming = true; Input.touch.fire = true; Input.edge.fire = true;
+  });
+  dial.addEventListener('pointermove', e => { if (touchHeld.sFire === e.pointerId) Input.touch.angle = dialAngle(e); });
+  const dEnd = e => { if (touchHeld.sFire !== e.pointerId) return; delete touchHeld.sFire; dial.classList.remove('down'); Input.touch.fire = false; Input.touch.aiming = false; sk.style.transform = ''; };
+  dial.addEventListener('pointerup', dEnd); dial.addEventListener('pointercancel', dEnd); dial.addEventListener('lostpointercapture', dEnd);
+  $('tPause').addEventListener('pointerdown', e => { e.preventDefault(); Input.dev = 'touch'; Input.edge.pause = true; });
 }
-// the right column changes with the mode
+// see-through buttons for the map and the scope (bottom right); the side-scroll uses the Chonx '26 columns
 const TOUCH_SETS = {
-  map: [['FIRE', 'fire', 'hold'], ['SNEAK', 'crouch', 'tap', 'cy'], ['ACTION', 'action', 'tap', 'cy']],
-  side: [['JUMP', 'jump', 'hold'], ['FIRE', 'fire', 'hold'], ['SNEAK', 'crouch', 'tap', 'cy'], ['ACTION', 'action', 'tap', 'cy']],
-  scope: [['FIRE', 'fire', 'hold'], ['HOLD<br>BREATH', 'breath', 'hold', 'cy'], ['ZOOM', 'zoom', 'tap', 'cy'], ['EXIT<br>SCOPE', 'exit', 'tap']],
-  bcam: [['SKIP', 'skip', 'tap']],
+  map: [['SNEAK', 'crouch', 'cy'], ['ACTION', 'action', 'cy']],
+  scope: [['ZOOM', 'zoom', 'cy'], ['EXIT<br>SCOPE', 'exit', '']],
 };
+const ZONE_LABELS = { map: ['MOVE', 'TAP: FIRE'], scope: ['DRAG: AIM', 'HOLD: BREATH &middot; LIFT: FIRE'] };
 let touchSet = '';
 function buildTouchSet(name) {
   if (touchSet === name) return; touchSet = name;
-  const box = $('tRight'); box.innerHTML = '';
+  releaseAllTouch();
+  $('touch').dataset.mode = name;
+  const box = $('tBtns'); box.innerHTML = '';
   for (const k in touchHeld) if (k.startsWith('r_')) delete touchHeld[k];
-  const T = Input.touch; T.fire = T.breath = T.jump = false;
-  (TOUCH_SETS[name] || []).forEach(([label, act, kind, cls]) => {
+  (TOUCH_SETS[name] || []).forEach(([label, act, cls]) => {
     const b = document.createElement('div'); b.className = 'tb' + (cls ? ' ' + cls : ''); b.dataset.k = 'r_' + act; b.innerHTML = label;
     box.appendChild(b);
     bindTouch(b, () => {
-      if (act === 'fire') { T.fire = true; Input.edge.fire = true; }
-      else if (act === 'breath') T.breath = true;
-      else if (act === 'jump') { T.jump = true; Input.edge.jump = true; }
-      else if (act === 'crouch') Input.edge.crouch = true;
+      if (act === 'crouch') Input.edge.crouch = true;
       else if (act === 'action') Input.edge.action = true;
       else if (act === 'zoom') Input.edge.zoomCycle = true;
       else if (act === 'exit') Input.edge.exit = true;
-      else if (act === 'skip') Input.edge.skip = true;
-    }, () => {
-      if (act === 'fire') T.fire = false;
-      else if (act === 'breath') T.breath = false;
-      else if (act === 'jump') T.jump = false;
     });
   });
+  const lb = ZONE_LABELS[name]; if (lb) { $('tZoneLLbl').innerHTML = lb[0]; $('tZoneRLbl').innerHTML = lb[1]; }
+  layout();   // the side-scroll is the only mode that keeps side columns
 }
-function markSneakButton(on) { const b = document.querySelector('#tRight [data-k="r_crouch"]'); if (b) b.classList.toggle('on2', !!on); }
+function markSneakButton(on) { document.querySelectorAll('#touch [data-k="r_crouch"]').forEach(b => b.classList.toggle('on2', !!on)); }
 const isCoarse = () => window.matchMedia('(pointer: coarse)').matches;
 
 // =====================================================================
@@ -2051,11 +2139,12 @@ function toggleFullscreen() {
     } else (d.exitFullscreen || d.webkitExitFullscreen).call(d);
   } catch (e) { }
 }
+// Phones: side columns only in the side-scroll (Chonx '26 layout); the map and scope fill the screen.
 const TOUCH_COL_MIN = 150;
 function layout() {
   const vw = window.innerWidth, vh = window.innerHeight;
   let s = Math.min(vw / 1920, vh / 1080);
-  if (isCoarse() && vw > vh && $('touch').classList.contains('on')) s = Math.min((vw - 2 * TOUCH_COL_MIN) / 1920, vh / 1080);
+  if (isCoarse() && vw > vh && $('touch').classList.contains('on') && G.mode === 'side') s = Math.min((vw - 2 * TOUCH_COL_MIN) / 1920, vh / 1080);
   $('stage').style.transform = `translate(-50%,-50%) scale(${s})`;
   document.documentElement.style.setProperty('--cw', Math.max(0, (vw - 1920 * s) / 2) + 'px');
   $('rotate').classList.toggle('on', isCoarse() && vh > vw);
@@ -2670,6 +2759,7 @@ function aimActive() { return (Input.dev === 'mouse' && G.state === 'play') || (
 function playerAim(P, enemies, canSee, range, sx = 0, sy = 0) {
   if (Input.pad.on && Input.dev === 'pad') { const rx = Input.pad.rx || 0, ry = Input.pad.ry || 0; if (Math.hypot(rx, ry) > 0) return Math.atan2(ry, rx); return null; }
   if (Input.dev === 'mouse') { const cx = G.mode === 'map' ? MAP.camX : SIDE.camX, cy = G.mode === 'map' ? MAP.camY : 0; return Math.atan2(Input.mouse.y + cy - (P.y - sy), Input.mouse.x + cx - P.x); }
+  if (Input.dev === 'touch' && G.mode === 'side') return Input.touch.aiming ? Input.touch.angle : null;   // fire dial (free aim, like Chonx '26)
   if (Input.dev === 'touch') {
     let best = null, bd = range;
     for (const g of enemies) {
@@ -3742,7 +3832,7 @@ function drawScopeHUD() {
   txt('BREATH', 1880, 822, 18, '#9fb', 'right');
   ctx.fillStyle = '#000'; ctx.fillRect(1560, 840, 320, 30);
   ctx.fillStyle = S.tired ? '#ff2a3d' : S.holding ? '#00e5ff' : '#4dff9a'; ctx.fillRect(1564, 844, Math.round(312 * S.breath), 22);
-  const bk = Input.dev === 'pad' ? 'HOLD ' + padName('L2', 'LT') : Input.dev === 'touch' ? 'HOLD BREATH BUTTON' : 'HOLD SHIFT / RIGHT CLICK';
+  const bk = Input.dev === 'pad' ? 'HOLD ' + padName('L2', 'LT') : Input.dev === 'touch' ? 'HOLD THE RIGHT SIDE' : 'HOLD SHIFT / RIGHT CLICK';
   txt(S.tired ? 'CATCHING BREATH...' : bk + ' TO STEADY', 1880, 902, 14, '#ccc', 'right');
   // overview inset of the whole scene
   const iw = 330, ih = Math.round(iw * SH / SW), ix = 1880 - iw, iy = 320;
@@ -4416,7 +4506,7 @@ function showTitle() {
   const best = Best.get();
   $('titleBest').textContent = best ? 'BEST: ' + best : '';
   $('titleHint').innerHTML = isCoarse()
-    ? 'LEFT PAD MOVES &middot; RIGHT BUTTONS ACT &middot; DRAG THE SCREEN TO AIM THE SCOPE'
+    ? 'MAP: DRAG LEFT TO MOVE &middot; TAP RIGHT TO FIRE &middot; SNEAK + ACTION BUTTONS<br>SCOPE: DRAG LEFT TO AIM &middot; HOLD RIGHT TO HOLD BREATH, LIFT TO FIRE'
     : 'KEYS: WASD MOVE &middot; MOUSE AIM / CLICK FIRE (OR J) &middot; C SNEAK &middot; E ACTION &middot; SPACE JUMP &middot; ESC PAUSE<br>SCOPE: MOUSE (OR WASD) AIM &middot; CLICK (OR SPACE) FIRE &middot; SHIFT / RIGHT CLICK HOLD BREATH &middot; WHEEL ZOOM &middot; Q EXIT<br>' + (Input.pad.on && !Input.pad.ps
       ? 'CONTROLLER: STICKS MOVE / AIM &middot; RT FIRE &middot; B SNEAK &middot; X ACTION &middot; A JUMP &middot; LT BREATH &middot; LB/RB ZOOM &middot; Y EXIT SCOPE'
       : 'CONTROLLER: STICKS MOVE / AIM &middot; R2 FIRE &middot; CIRCLE SNEAK &middot; SQUARE ACTION &middot; CROSS JUMP &middot; L2 BREATH &middot; L1/R1 ZOOM &middot; TRIANGLE EXIT SCOPE');

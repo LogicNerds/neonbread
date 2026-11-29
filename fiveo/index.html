@@ -72,12 +72,19 @@ h1.big{font-size:72px;color:var(--blue);text-shadow:0 0 20px var(--blue),5px 5px
 .tb.down{background:rgba(43,107,255,.65);color:#fff}
 .tb.rd{border-color:rgba(255,42,61,.95);color:#ff7a86;background:rgba(255,42,61,.12)}
 .tb.rd.down{background:rgba(255,42,61,.65);color:#000}
-#tPause{top:max(10px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));width:calc(var(--cw) - 16px);height:48px;font-size:14px}
-#tPad{left:max(6px,env(safe-area-inset-left));width:calc(var(--cw) - 12px);bottom:max(12px,env(safe-area-inset-bottom));top:calc(max(10px,env(safe-area-inset-top)) + 60px);border-radius:16px;font-size:20px}
-#tPad i{position:absolute;color:rgba(143,176,255,.75);font-style:normal}
-#tPad .knob{position:absolute;width:44px;height:44px;border-radius:50%;background:rgba(43,107,255,.55);border:3px solid #2b6bff;transform:translate(-50%,-50%);left:50%;top:50%}
-#tRight{position:absolute;top:max(10px,env(safe-area-inset-top));bottom:max(12px,env(safe-area-inset-bottom));right:max(6px,env(safe-area-inset-right));width:calc(var(--cw) - 12px);display:flex;flex-direction:column;gap:10px;pointer-events:none}
-#tRight .tb{position:relative;flex:1;pointer-events:auto;font-size:13px}
+/* phones (Nov 29): no columns. Pause paw top right; a drag zone bottom left moves Chonx;
+   tap an enemy to shoot; two-finger hold = cover; reload is automatic. */
+#tPause{top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));width:48px;height:48px;border-radius:50%;background:rgba(0,0,0,.25)}
+#tMove{position:absolute;pointer-events:auto;touch-action:none;left:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));width:190px;height:150px;border:2px solid rgba(143,176,255,.5);border-radius:18px;background:rgba(43,107,255,.07);box-shadow:inset 0 0 14px rgba(43,107,255,.35),0 0 10px rgba(43,107,255,.3)}
+#tMove .lbl{position:absolute;top:7px;left:0;right:0;text-align:center;font-size:8px;color:rgba(143,176,255,.6)}
+#tMove .ring{position:absolute;width:84px;height:84px;border-radius:50%;border:2px solid rgba(143,176,255,.45);transform:translate(-50%,-50%);left:50%;top:55%;pointer-events:none}
+#tMove .knob{position:absolute;width:40px;height:40px;border-radius:50%;background:rgba(43,107,255,.3);border:3px solid rgba(43,107,255,.6);transform:translate(-50%,-50%);left:50%;top:55%;pointer-events:none}
+#tMove.held{border-color:rgba(143,176,255,.8)}
+#tMove.held .ring{border-color:rgba(143,176,255,.9)}
+#tMove.held .knob{background:rgba(43,107,255,.65);border-color:#2b6bff}
+/* pause = hamster paw (Nov 29) */
+.paw{width:26px;height:26px;fill:currentColor;display:block;pointer-events:none}
+.chip .paw{width:44px;height:44px;margin:-8px -4px}
 #rotate{position:fixed;inset:0;z-index:999;display:none;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle,#0a1640 0%,#04040c 75%);text-align:center}
 #rotate.on{display:flex}
 #rotate canvas{width:132px;height:156px;image-rendering:pixelated;animation:bob 1.4s ease-in-out infinite;margin-bottom:46px}
@@ -1592,13 +1599,12 @@ h1.big{font-size:72px;color:var(--blue);text-shadow:0 0 20px var(--blue),5px 5px
 <body>
 <div id="rotate"><canvas id="rotateChonx" width="22" height="26"></canvas><p>ROTATE YOUR PHONE<br>SHIFT STARTS NOW.</p></div>
 <div id="touch">
-  <div class="tb" id="tPause">II</div>
-  <div class="tb" id="tPad"><i style="top:6px;left:50%;transform:translateX(-50%)">&#9650;</i><i style="bottom:6px;left:50%;transform:translateX(-50%)">&#9660;</i><i style="left:6px;top:50%;transform:translateY(-50%)">&#9664;</i><i style="right:6px;top:50%;transform:translateY(-50%)">&#9654;</i><div class="knob" id="tKnob"></div></div>
-  <div id="tRight"><div class="tb rd" id="tReload">RELOAD</div><div class="tb" id="tCover">COVER<br>(HOLD)</div></div>
+  <div class="tb" id="tPause" aria-label="Pause"><svg class="paw" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="15.8" rx="5.6" ry="4.6"/><ellipse cx="4.8" cy="9.8" rx="2.1" ry="2.7" transform="rotate(-22 4.8 9.8)"/><ellipse cx="9.3" cy="5.7" rx="2.1" ry="2.8" transform="rotate(-6 9.3 5.7)"/><ellipse cx="14.7" cy="5.7" rx="2.1" ry="2.8" transform="rotate(6 14.7 5.7)"/><ellipse cx="19.2" cy="9.8" rx="2.1" ry="2.7" transform="rotate(22 19.2 9.8)"/></svg></div>
+  <div id="tMove" aria-label="Move"><div class="lbl">MOVE</div><div class="ring" id="tRing"></div><div class="knob" id="tKnob"></div></div>
 </div>
 <div id="stage">
   <canvas id="game" width="1920" height="1080"></canvas>
-  <div id="chips"><button class="chip" id="cPause">II</button></div>
+  <div id="chips"><button class="chip" id="cPause" aria-label="Pause"><svg class="paw" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="15.8" rx="5.6" ry="4.6"/><ellipse cx="4.8" cy="9.8" rx="2.1" ry="2.7" transform="rotate(-22 4.8 9.8)"/><ellipse cx="9.3" cy="5.7" rx="2.1" ry="2.8" transform="rotate(-6 9.3 5.7)"/><ellipse cx="14.7" cy="5.7" rx="2.1" ry="2.8" transform="rotate(6 14.7 5.7)"/><ellipse cx="19.2" cy="9.8" rx="2.1" ry="2.7" transform="rotate(22 19.2 9.8)"/></svg></button></div>
 
   <div class="screen" id="title">
     <div class="logo">CHONX<b>FIVE O</b></div>
@@ -1789,10 +1795,10 @@ canvas.addEventListener('pointerdown', e => {
     return;
   }
   Input.dev = 'touch';
-  Aim.x = clamp(w.x, 0, VW - 1); Aim.y = clamp(w.y, 0, VH - 1);
-  tapPtr = e.pointerId; Input.touch.fire = true; Input.edge.fire = true; Input.edge.skip = true;
+  Input.edge.skip = true;
   try { canvas.setPointerCapture(e.pointerId); } catch (err) { }
   e.preventDefault();
+  touchDown(e.pointerId, w);
 });
 canvas.addEventListener('pointermove', e => {
   const w = toWorld(e);
@@ -1802,8 +1808,36 @@ canvas.addEventListener('pointermove', e => {
     return;
   }
   if (tapPtr === e.pointerId) { Aim.x = clamp(w.x, 0, VW - 1); Aim.y = clamp(w.y, 0, VH - 1); }
+  else if (Taps[e.pointerId]) Taps[e.pointerId].w = w;
 });
-const endTap = e => { if (tapPtr === e.pointerId) { tapPtr = null; Input.touch.fire = false; } };
+// Touch (Nov 29): one finger = shoot where it lands (held = SMG). Two fingers on the play area = cover.
+// A shot waits TAP_DELAY ms so a second finger can turn it into cover instead of a stray bullet.
+const TAP_DELAY = 70;
+const Taps = {};                // pointerId -> { w, t } for fingers on the play area
+let coverPtrs = 0;              // fingers holding cover; their lifts never fire
+function tapCount() { return Object.keys(Taps).length; }
+function startShot(id) {
+  const tp = Taps[id]; if (!tp || tp.done) return; tp.done = true;
+  if (tapPtr !== null || coverPtrs) return;
+  Aim.x = clamp(tp.w.x, 0, VW - 1); Aim.y = clamp(tp.w.y, 0, VH - 1);
+  tapPtr = id; Input.touch.fire = true; Input.edge.fire = true;
+}
+function touchDown(id, w) {
+  Taps[id] = { w, done: false };
+  if (coverPtrs) return;
+  if (tapCount() >= 2 && tapPtr === null) {          // second finger in time: cover, no shot
+    for (const k in Taps) Taps[k].done = true;
+    coverPtrs = tapCount(); Input.touch.cover = true; return;
+  }
+  setTimeout(() => startShot(id), TAP_DELAY);
+}
+const endTap = e => {
+  const tp = Taps[e.pointerId];
+  if (tp && !tp.done) startShot(e.pointerId);        // a quick tap still fires
+  delete Taps[e.pointerId];
+  if (tapPtr === e.pointerId) { tapPtr = null; Input.touch.fire = false; }
+  if (coverPtrs && tapCount() < 2) { coverPtrs = 0; Input.touch.cover = false; for (const k in Taps) Taps[k].done = true; }
+};
 canvas.addEventListener('pointerup', e => { if (e.pointerType === 'mouse') { if (e.button === 0) Input.mouse.down = false; if (e.button === 2) Input.mouse.rdown = false; } endTap(e); });
 canvas.addEventListener('pointercancel', endTap);
 canvas.addEventListener('lostpointercapture', endTap);
@@ -1854,7 +1888,7 @@ const fireHeld = () => Input.mouse.down || Input.keys.KeyJ || (Input.pad.on && I
 const coverHeld = () => Input.keys.KeyC || Input.keys.Space || (Input.pad.on && Input.pad.b) || Input.touch.cover;
 
 // ---------------------------------------------------------------------
-// TOUCH: control columns at the sides
+// TOUCH (Nov 29): move zone bottom left, pause paw top right
 // ---------------------------------------------------------------------
 const touchHeld = {};
 function bindTouch(el, onDown, onUp) {
@@ -1870,24 +1904,33 @@ function releaseAllTouch() {
   document.querySelectorAll('.tb.down').forEach(e => e.classList.remove('down'));
   for (const k in touchHeld) delete touchHeld[k];
   const T = Input.touch; T.mx = T.my = 0; T.fire = T.cover = false; padPtr = null; tapPtr = null;
-  const kn = $('tKnob'); if (kn) { kn.style.left = '50%'; kn.style.top = '50%'; }
+  for (const k in Taps) delete Taps[k]; coverPtrs = 0;
+  resetMoveZone();
 }
+function resetMoveZone() {
+  const z = $('tMove'); if (!z) return; z.classList.remove('held');
+  for (const id of ['tRing', 'tKnob']) { const el = $(id); el.style.left = '50%'; el.style.top = '55%'; }
+}
+// Move zone: a floating stick. Where the thumb lands is the centre; drag up to 45px to walk.
 function setupTouch() {
-  const pad = $('tPad'), kn = $('tKnob');
+  const zone = $('tMove'), ring = $('tRing'), kn = $('tKnob'), R = 45;
+  let ox = 0, oy = 0;
+  const place = (el, x, y) => { const r = zone.getBoundingClientRect(); el.style.left = (x - r.left) + 'px'; el.style.top = (y - r.top) + 'px'; };
   const upd = e => {
-    const r = pad.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    let dx = (e.clientX - cx) / (r.width * 0.36), dy = (e.clientY - cy) / (Math.min(r.height, r.width * 1.2) * 0.36);
+    let dx = (e.clientX - ox) / R, dy = (e.clientY - oy) / R;
     const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; }
     const dd = Math.hypot(dx, dy) < 0.2 ? 0 : 1;
     Input.touch.mx = dx * dd; Input.touch.my = dy * dd;
-    kn.style.left = (50 + dx * 36) + '%'; kn.style.top = (50 + dy * 36 * r.width / r.height * 1.2) + '%';
+    place(kn, ox + dx * R, oy + dy * R);
   };
-  pad.addEventListener('pointerdown', e => { e.preventDefault(); try { pad.setPointerCapture(e.pointerId); } catch (err) { } padPtr = e.pointerId; Input.dev = 'touch'; Audio2.unlock(); upd(e); });
-  pad.addEventListener('pointermove', e => { if (padPtr === e.pointerId) upd(e); });
-  const end = e => { if (padPtr !== e.pointerId) return; padPtr = null; Input.touch.mx = Input.touch.my = 0; kn.style.left = '50%'; kn.style.top = '50%'; };
-  pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end); pad.addEventListener('lostpointercapture', end);
-  bindTouch($('tReload'), () => { Input.edge.reload = true; });
-  bindTouch($('tCover'), () => { Input.touch.cover = true; }, () => { Input.touch.cover = false; });
+  zone.addEventListener('pointerdown', e => {
+    e.preventDefault(); try { zone.setPointerCapture(e.pointerId); } catch (err) { }
+    padPtr = e.pointerId; Input.dev = 'touch'; Audio2.unlock();
+    ox = e.clientX; oy = e.clientY; zone.classList.add('held'); place(ring, ox, oy); upd(e);
+  });
+  zone.addEventListener('pointermove', e => { if (padPtr === e.pointerId) upd(e); });
+  const end = e => { if (padPtr !== e.pointerId) return; padPtr = null; Input.touch.mx = Input.touch.my = 0; resetMoveZone(); };
+  zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end); zone.addEventListener('lostpointercapture', end);
   $('tPause').addEventListener('pointerdown', e => { e.preventDefault(); Input.edge.pause = true; });
 }
 const isCoarse = () => window.matchMedia('(pointer: coarse)').matches;
@@ -1993,11 +2036,9 @@ function toggleFullscreen() {
   } catch (e) { }
 }
 let HUDK = 1;
-const TOUCH_COL_MIN = 150;
 function layout() {
   const vw = window.innerWidth, vh = window.innerHeight;
   let s = Math.min(vw / 1920, vh / 1080);
-  if (isCoarse() && vw > vh && $('touch').classList.contains('on')) s = Math.min((vw - 2 * TOUCH_COL_MIN) / 1920, vh / 1080);
   $('stage').style.transform = `translate(-50%,-50%) scale(${s})`;
   document.documentElement.style.setProperty('--cw', Math.max(0, (vw - 1920 * s) / 2) + 'px');
   $('rotate').classList.toggle('on', isCoarse() && vh > vw);
@@ -3077,7 +3118,8 @@ function updatePlayer() {
   if (P.hurtT > 0) P.hurtT--;
   if (P.emptyT > 0) P.emptyT--;
   if (P.reloadT > 0 && --P.reloadT === 0) { P.mag = PMAG(); }
-  if (Input.edge.reload && P.weapon === 'pistol' && P.mag < PMAG() && P.reloadT === 0) { P.reloadT = RELOAD_T(); Audio2.sfx('reload'); }
+  const autoRl = Input.dev === 'touch' && P.mag === 0;   // phones: reload is automatic when the mag runs dry (Nov 29)
+  if ((Input.edge.reload || autoRl) && P.weapon === 'pistol' && P.mag < PMAG() && P.reloadT === 0) { P.reloadT = RELOAD_T(); Audio2.sfx('reload'); }
   const W = WEAPONS[P.weapon];
   const wants = Input.edge.fire || (W.auto && fireHeld());
   if (wants && P.fireCD === 0) {
@@ -4069,7 +4111,7 @@ function txt(s, x, y, size, color, align = 'left', outline = true) {
 }
 const padPS = () => !Input.pad.on || Input.pad.ps;
 function btnName(act) {
-  if (Input.dev === 'touch') return { cover: 'HOLD COVER', reload: 'TAP RELOAD' }[act];
+  if (Input.dev === 'touch') return { cover: 'HOLD 2 FINGERS', reload: '' }[act];
   if (Input.dev === 'pad') return padPS() ? { cover: 'HOLD CIRCLE', reload: '[SQUARE]' }[act] : { cover: 'HOLD B', reload: '[X]' }[act];
   return { cover: 'HOLD C', reload: '[R]' }[act];
 }
@@ -4090,7 +4132,7 @@ function drawHUD() {
     if (P.reloadT > 0) { ctx.fillStyle = '#000'; ctx.fillRect(40, 136 + AY, 360, 14); ctx.fillStyle = '#7fa6ff'; ctx.fillRect(42, 138 + AY, Math.round(356 * (1 - P.reloadT / RELOAD_T())), 10); txt('RELOADING', 410, 152 + AY, 16, '#7fa6ff'); }
   } else txt(PICK[W].name + '  ' + P.ammo, 40, 118 + AY, 22, PICK[W].col);
   // score + where we are
-  const RX = isCoarse() ? 1880 : 1740;
+  const RX = 1740;   // clear of the pause paw / desktop chips
   txt('SCORE ' + G.run.score.toLocaleString('en-US'), RX, 70, 26, '#fff', 'right');
   txt(STG.def.rank + ' // ' + STG.def.name, RX, 112, 16, '#7fa6ff', 'right');
   const zi = STG.zi, n = STG.zones.length;
@@ -4103,7 +4145,7 @@ function drawHUD() {
   }
   // prompts
   let prompt = '';
-  if (P.weapon === 'pistol' && P.mag === 0 && P.reloadT === 0) prompt = 'RELOAD! ' + btnName('reload');
+  if (P.weapon === 'pistol' && P.mag === 0 && P.reloadT === 0 && Input.dev !== 'touch') prompt = 'RELOAD! ' + btnName('reload');
   else if (P.cover && !P.ducking && !P.dead) prompt = btnName('cover') + ': COVER';
   else if (P.ducking) prompt = 'IN COVER';
   if (G.hintT > 0) prompt = G.hint;
@@ -4213,7 +4255,7 @@ function showTitle() {
   const best = Best.get();
   $('titleBest').textContent = best ? 'BEST: ' + best.toLocaleString('en-US') : '';
   $('titleHint').innerHTML = isCoarse()
-    ? 'LEFT PAD MOVES CHONX &middot; TAP THE SCREEN TO SHOOT &middot; RELOAD + COVER ON THE RIGHT'
+    ? 'DRAG THE MOVE BOX TO MOVE CHONX &middot; TAP A TARGET TO SHOOT &middot; HOLD 2 FINGERS FOR COVER &middot; RELOAD IS AUTOMATIC'
     : 'KEYS: WASD MOVE &middot; MOUSE AIM &middot; CLICK FIRE &middot; R / RIGHT CLICK RELOAD &middot; HOLD C OR SPACE COVER &middot; ESC PAUSE<br>' + (Input.pad.on && !Input.pad.ps
       ? 'CONTROLLER: LEFT STICK MOVES &middot; RIGHT STICK AIMS &middot; RT FIRE &middot; X RELOAD &middot; HOLD B COVER &middot; MENU PAUSE'
       : 'CONTROLLER: LEFT STICK MOVES &middot; RIGHT STICK AIMS &middot; R2 FIRE &middot; SQUARE RELOAD &middot; HOLD CIRCLE COVER &middot; OPTIONS PAUSE');

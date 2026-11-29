@@ -166,6 +166,12 @@ body.port #ring{padding:24px 0 10px}
 #pcP.portrait .pc-tabs,#pcP.short .pc-tabs{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior:contain;scroll-snap-type:x proximity;scrollbar-width:none;padding:4px 2px 6px;margin:0 -4px}
 #pcP.portrait .pc-tabs::-webkit-scrollbar,#pcP.short .pc-tabs::-webkit-scrollbar{display:none}
 #pcP.portrait .pc-tab,#pcP.short .pc-tab{font-size:12px;padding:11px 13px;border-radius:12px;scroll-snap-align:center;flex:none}
+/* phone upright: PRIZE COUNTER + TICKETS on the top row, SIGN IN TO SAVE under them, so the ticket count always shows (Nov 29) */
+#pcP.portrait .pc-top{flex-wrap:wrap;row-gap:10px;gap:12px}
+#pcP.portrait .pc-h{order:1;font-size:15px;min-width:0;flex:0 1 auto}
+#pcP.portrait .pc-bal{order:2;margin-left:auto;flex:none;font-size:11px;padding:9px 10px}
+#pcP.portrait .pc-acct{order:3;margin-left:0;width:100%}
+#pcP{-webkit-text-size-adjust:100%;text-size-adjust:100%}
 #pcP.portrait .pc-body{flex-direction:column;gap:14px}
 #pcP.portrait .pc-clerk{width:100%;flex-direction:row-reverse;align-items:center;padding:10px;gap:14px;flex:none}
 #pcP.portrait .pc-chonx{width:110px;height:110px;flex:none}
@@ -240,6 +246,19 @@ body.port #ring{padding:24px 0 10px}
   #ring{padding-top:14px}
 }
 #help{position:relative;z-index:3;font-size:clamp(8px,.75vw,11px);color:#8f82c9;line-height:2;text-align:center;padding:0 16px;margin-top:clamp(8px,2vh,20px)}
+/* phones never show the keyboard / controller hint bar (Nov 29) */
+@media (pointer:coarse){#help{display:none}}
+/* phones on their side: no sign, no footer, cabinets as big as the screen allows (Nov 29) */
+@media (orientation:landscape) and (max-height:500px) and (min-width:640px) and (pointer:coarse){
+  #sign,footer{display:none}
+  #ring{align-items:flex-start;padding:calc(max(6px,env(safe-area-inset-top)) + var(--cw) * .08) 0 max(6px,env(safe-area-inset-bottom))}
+  #bar .chip{font-size:8px;padding:6px 8px;border-width:2px}
+  #arL{left:max(10px,env(safe-area-inset-left))}
+  #arR{right:max(10px,env(safe-area-inset-right))}
+  .arrow{font-size:16px;width:40px;height:64px;border-width:2px}
+  .tagline{width:calc(var(--cw) * 1.9);font-size:max(7px,calc(var(--cw) * .05));min-height:0;line-height:1.7}
+  .hs{font-size:max(8px,calc(var(--cw) * .055))}
+}
 footer{position:relative;z-index:3;font-size:clamp(8px,.75vw,11px);color:#6b5fa3;padding:clamp(10px,2vh,22px) 0 max(14px,env(safe-area-inset-bottom));letter-spacing:.1em}
 body.port #help{display:none}
 body.port #arL{left:max(6px,env(safe-area-inset-left))}
@@ -3123,7 +3142,7 @@ function pcFit() {
   if (port) { const dw = vw < 600 ? 440 : 760; d = { w: dw, h: Math.round(dw * vh / vw) }; }
   else if (short) d = { w: Math.round(560 * vw / vh), h: 560 };
   else d = { w: 1280, h: 820 };
-  const m = port || short ? 0 : 40;
+  const m = port ? 14 : short ? 0 : 40;   // upright phones keep a small margin so the frame isn't clipped
   P.style.width = d.w - m + 'px'; P.style.height = d.h - m + 'px';
   P.style.transform = 'translate(-50%,-50%) scale(' + Math.min(vw / d.w, vh / d.h) + ')';
   P.classList.toggle('portrait', port); P.classList.toggle('short', short);
@@ -3410,8 +3429,10 @@ function layout() {
     // room for the sign above the ring; on short screens (phones on their side) measure what's really there
     const short = vh < 500;
     const h = sel => { const el = document.querySelector(sel); return el ? el.getBoundingClientRect().height : 0; };
-    const reserve = short ? $('sign').getBoundingClientRect().bottom + 14 + h('#help') + h('footer') + 16 : Math.min(vh * .36, 310);
-    const byW = (vw - 40) / 5.2, byH = (vh - reserve) / 2.75;
+    // phones on their side: the sign, hint bar and footer are hidden, so the ring gets the whole height (Nov 29)
+    const phone = short && matchMedia('(pointer: coarse)').matches;
+    const reserve = phone ? 14 : short ? $('sign').getBoundingClientRect().bottom + 14 + h('#help') + h('footer') + 16 : Math.min(vh * .36, 310);
+    const byW = (vw - (phone ? 110 : 40)) / (phone ? 4.6 : 5.2), byH = (vh - reserve) / (phone ? 2.42 : 2.75);
     cw = Math.max(short ? 60 : 110, Math.min(byW, byH, 330));
   }
   document.documentElement.style.setProperty('--cw', cw.toFixed(1) + 'px');

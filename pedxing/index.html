@@ -85,15 +85,22 @@ h1.big{font-size:72px;color:var(--sign);text-shadow:0 0 20px var(--sign);margin-
 .tb.cy.down{background:rgba(0,229,255,.6);color:#000}
 .tb.rd{border-color:rgba(255,42,61,.9);color:#ff5a6a;background:rgba(255,42,61,.1)}
 .tb.rd.down{background:rgba(255,42,61,.6);color:#000}
-#tPause{top:max(10px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));width:calc(var(--cw) - 16px);height:46px;font-size:14px}
-#tLeft,#tRight{top:32%;bottom:max(12px,env(safe-area-inset-bottom));width:calc((var(--cw) - 20px) / 2);font-size:22px;border-width:4px}
-#tLeft{left:max(6px,env(safe-area-inset-left))}
-#tRight{left:calc(max(6px,env(safe-area-inset-left)) + (var(--cw) - 20px) / 2 + 8px)}
-#tHorn,#tBoost,#tBrake,#tGas{right:max(6px,env(safe-area-inset-right));width:calc(var(--cw) - 12px)}
-#tHorn{top:max(10px,env(safe-area-inset-top));height:17%}
-#tBoost{top:calc(max(10px,env(safe-area-inset-top)) + 17% + 8px);height:17%}
-#tBrake{top:calc(max(10px,env(safe-area-inset-top)) + 34% + 16px);height:18%}
-#tGas{top:calc(max(10px,env(safe-area-inset-top)) + 52% + 24px);bottom:max(12px,env(safe-area-inset-bottom));font-size:16px;border-width:4px}
+/* phones (Nov 29): no columns. Left zone: hold and slide to steer. Gas is automatic.
+   Right side: hold = brake, swipe up = boost, quick tap = horn. Pause paw top right. */
+#tPause{top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));width:48px;height:48px;border-radius:50%;background:rgba(0,0,0,.25);z-index:2}
+#tSteer{position:absolute;pointer-events:auto;touch-action:none;left:max(12px,env(safe-area-inset-left));top:38%;bottom:max(14px,env(safe-area-inset-bottom));width:42vw;border:2px solid rgba(212,255,0,.45);border-radius:18px;background:rgba(212,255,0,.04);box-shadow:inset 0 0 16px rgba(212,255,0,.22),0 0 10px rgba(212,255,0,.2)}
+#tSteer .lbl,#tPedals .lbl{position:absolute;left:0;right:0;text-align:center;font-size:8px;line-height:1.7;color:rgba(212,255,0,.6);pointer-events:none}
+#tSteer .lbl{top:8px}
+#tPedals .lbl{bottom:10px}
+#tSteer .track{position:absolute;left:12%;right:12%;top:60%;height:0;border-top:2px dashed rgba(212,255,0,.35);pointer-events:none}
+#tSteer .knob{position:absolute;width:44px;height:44px;border-radius:50%;background:rgba(212,255,0,.25);border:3px solid rgba(212,255,0,.55);transform:translate(-50%,-50%);left:50%;top:60%;pointer-events:none}
+#tSteer.held{border-color:rgba(212,255,0,.8)}
+#tSteer.held .knob{background:rgba(212,255,0,.6);border-color:#d4ff00}
+#tPedals{position:absolute;pointer-events:auto;touch-action:none;right:0;top:calc(max(10px,env(safe-area-inset-top)) + 62px);bottom:0;left:calc(42vw + 24px)}
+#tPedals.brk{background:radial-gradient(circle at 60% 60%,rgba(0,229,255,.14),transparent 60%)}
+/* pause = hamster paw (Nov 29) */
+.paw{width:26px;height:26px;fill:currentColor;display:block;pointer-events:none}
+.chip .paw{width:44px;height:44px;margin:-8px -4px}
 #rotate{position:fixed;inset:0;z-index:999;display:none;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle,#2e3a10 0%,#0a0d04 75%);text-align:center}
 #rotate.on{display:flex}
 #rotate canvas{width:96px;height:208px;image-rendering:pixelated;animation:bob 1.4s ease-in-out infinite;margin-bottom:46px}
@@ -2194,18 +2201,14 @@ h1.big{font-size:72px;color:var(--sign);text-shadow:0 0 20px var(--sign);margin-
 <body>
 <div id="rotate"><canvas id="rotatePed" width="12" height="26"></canvas><p>ROTATE YOUR PHONE<br>TO START YOUR SHIFT.</p></div>
 <div id="touch">
-  <div class="tb" id="tPause">II</div>
-  <div class="tb" id="tLeft">&#9664;</div>
-  <div class="tb" id="tRight">&#9654;</div>
-  <div class="tb cy" id="tHorn">HORN</div>
-  <div class="tb rd" id="tBoost">BOOST</div>
-  <div class="tb cy" id="tBrake">BRAKE</div>
-  <div class="tb" id="tGas">GAS</div>
+  <div class="tb" id="tPause" aria-label="Pause"><svg class="paw" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="15.8" rx="5.6" ry="4.6"/><ellipse cx="4.8" cy="9.8" rx="2.1" ry="2.7" transform="rotate(-22 4.8 9.8)"/><ellipse cx="9.3" cy="5.7" rx="2.1" ry="2.8" transform="rotate(-6 9.3 5.7)"/><ellipse cx="14.7" cy="5.7" rx="2.1" ry="2.8" transform="rotate(6 14.7 5.7)"/><ellipse cx="19.2" cy="9.8" rx="2.1" ry="2.7" transform="rotate(22 19.2 9.8)"/></svg></div>
+  <div id="tSteer" aria-label="Steer"><div class="lbl">HOLD + SLIDE: STEER</div><div class="track"></div><div class="knob" id="tSteerKnob"></div></div>
+  <div id="tPedals" aria-label="Brake, boost and horn"><div class="lbl">HOLD: BRAKE &middot; SWIPE UP: BOOST &middot; TAP: HORN</div></div>
 </div>
 <div id="stage">
   <canvas id="game" width="1920" height="1080"></canvas>
 
-  <div id="chips"><button class="chip" id="cRestart">RESTART</button><button class="chip" id="cPause">II</button></div>
+  <div id="chips"><button class="chip" id="cRestart">RESTART</button><button class="chip" id="cPause" aria-label="Pause"><svg class="paw" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="15.8" rx="5.6" ry="4.6"/><ellipse cx="4.8" cy="9.8" rx="2.1" ry="2.7" transform="rotate(-22 4.8 9.8)"/><ellipse cx="9.3" cy="5.7" rx="2.1" ry="2.8" transform="rotate(-6 9.3 5.7)"/><ellipse cx="14.7" cy="5.7" rx="2.1" ry="2.8" transform="rotate(6 14.7 5.7)"/><ellipse cx="19.2" cy="9.8" rx="2.1" ry="2.7" transform="rotate(22 19.2 9.8)"/></svg></button></div>
 
   <div class="screen" id="title">
     <div class="logo">PED X-ING</div>
@@ -3074,8 +3077,9 @@ function readControls() {
   if (k.ArrowLeft || k.KeyA || T.left) st -= 1;
   if (k.ArrowRight || k.KeyD || T.right) st += 1;
   if (pd.on) { if (pd.left) st -= 1; if (pd.right) st += 1; if (Math.abs(pd.lx) > 0.18) st += (Math.abs(pd.lx) - 0.18) / 0.82 * Math.sign(pd.lx); }
+  st += T.steer;
   Ctl.steer = clamp(st, -1, 1);
-  Ctl.gas = (k.ArrowUp || k.KeyW || T.gas) ? 1 : pd.on ? Math.max(pd.r2, pd.cross ? 1 : 0) : 0;
+  Ctl.gas = (k.ArrowUp || k.KeyW || T.gas || T.auto) ? 1 : pd.on ? Math.max(pd.r2, pd.cross ? 1 : 0) : 0;   // T.auto: phones drive on their own
   Ctl.brake = (k.ArrowDown || k.KeyS || T.brake) ? 1 : pd.on ? Math.max(pd.l2, pd.square ? 1 : 0) : 0;
 }
 function updatePlayer(dt) {
@@ -3890,7 +3894,7 @@ const Music = {
 // INPUT — keyboard, controller and touch are merged
 // =====================================================================
 const Input = {
-  keys: {}, touch: { left: false, right: false, gas: false, brake: false },
+  keys: {}, touch: { left: false, right: false, gas: false, brake: false, steer: 0, auto: false },
   pad: { on: false, lx: 0, left: false, right: false, r2: 0, l2: 0, cross: false, square: false }, padPrev: {},
   edge: { pause: false, horn: false, boost: false, go: false },
   menu: { up: false, down: false, left: false, right: false, ok: false, back: false },
@@ -3964,16 +3968,45 @@ function bindTouch(id, onDown, onUp) {
 function releaseAllTouch() {
   document.querySelectorAll('.tb.down').forEach(e => e.classList.remove('down'));
   for (const k in touchHeld) delete touchHeld[k];
-  Input.touch.left = Input.touch.right = Input.touch.gas = Input.touch.brake = false;
+  Input.touch.left = Input.touch.right = Input.touch.gas = Input.touch.brake = false; Input.touch.steer = 0;
+  steerPtr = pedPtr = null; clearTimeout(brakeTimer);
+  const z = $('tSteer'); if (z) { z.classList.remove('held'); $('tSteerKnob').style.left = '50%'; }
+  const pz = $('tPedals'); if (pz) pz.classList.remove('brk');
 }
+let steerPtr = null, pedPtr = null, brakeTimer = 0;
+const BRAKE_AFTER = 180, SWIPE_UP = 40;   // ms before a hold brakes; px up that counts as a swipe
 function setupTouch() {
   bindTouch('tPause', () => { Input.edge.pause = true; });
-  bindTouch('tLeft', () => { Input.touch.left = true; }, () => { Input.touch.left = false; });
-  bindTouch('tRight', () => { Input.touch.right = true; }, () => { Input.touch.right = false; });
-  bindTouch('tGas', () => { Input.touch.gas = true; }, () => { Input.touch.gas = false; });
-  bindTouch('tBrake', () => { Input.touch.brake = true; }, () => { Input.touch.brake = false; });
-  bindTouch('tHorn', () => { Input.edge.horn = true; });
-  bindTouch('tBoost', () => { Input.edge.boost = true; });
+  // steer: where the thumb lands is centre; sliding 60px either way is full lock
+  const sz = $('tSteer'), skn = $('tSteerKnob'); let sx0 = 0;
+  const sUpd = e => {
+    const d = clamp((e.clientX - sx0) / 60, -1, 1); Input.touch.steer = Math.abs(d) < 0.08 ? 0 : d;
+    const r = sz.getBoundingClientRect(); skn.style.left = (sx0 + d * 60 - r.left) + 'px';
+  };
+  sz.addEventListener('pointerdown', e => {
+    e.preventDefault(); if (steerPtr !== null) return; try { sz.setPointerCapture(e.pointerId); } catch (err) { }
+    steerPtr = e.pointerId; sx0 = e.clientX; sz.classList.add('held'); Audio2.unlock(); sUpd(e);
+  });
+  sz.addEventListener('pointermove', e => { if (steerPtr === e.pointerId) sUpd(e); });
+  const sEnd = e => { if (steerPtr !== e.pointerId) return; steerPtr = null; Input.touch.steer = 0; sz.classList.remove('held'); skn.style.left = '50%'; };
+  sz.addEventListener('pointerup', sEnd); sz.addEventListener('pointercancel', sEnd); sz.addEventListener('lostpointercapture', sEnd);
+  // right side: hold = brake (after a moment), swipe up = boost, quick tap = horn
+  const pz = $('tPedals'); let py0 = 0, swiped = false;
+  pz.addEventListener('pointerdown', e => {
+    e.preventDefault(); if (pedPtr !== null) return; try { pz.setPointerCapture(e.pointerId); } catch (err) { }
+    pedPtr = e.pointerId; py0 = e.clientY; swiped = false; Audio2.unlock();
+    clearTimeout(brakeTimer); brakeTimer = setTimeout(() => { if (pedPtr !== null && !swiped) { Input.touch.brake = true; pz.classList.add('brk'); } }, BRAKE_AFTER);
+  });
+  pz.addEventListener('pointermove', e => {
+    if (pedPtr !== e.pointerId || swiped) return;
+    if (py0 - e.clientY > SWIPE_UP) { swiped = true; Input.edge.boost = true; clearTimeout(brakeTimer); Input.touch.brake = false; pz.classList.remove('brk'); }
+  });
+  const pEnd = tap => e => {
+    if (pedPtr !== e.pointerId) return; pedPtr = null; clearTimeout(brakeTimer);
+    if (tap && !swiped && !Input.touch.brake) Input.edge.horn = true;
+    Input.touch.brake = false; pz.classList.remove('brk');
+  };
+  pz.addEventListener('pointerup', pEnd(true)); pz.addEventListener('pointercancel', pEnd(false)); pz.addEventListener('lostpointercapture', pEnd(false));
   $('nameDoneBtn').addEventListener('click', e => { e.preventDefault(); Audio2.unlock(); nameDone(); });
   $('nameBackBtn').addEventListener('click', e => { e.preventDefault(); Audio2.unlock(); nameBack(); });
   canvas.addEventListener('pointerdown', e => { if (G.state === 'turn' && !(window.NBScores && NBScores.active)) { Audio2.unlock(); Input.edge.go = true; } });
@@ -3987,7 +4020,7 @@ function hintHTML() {
   const k = Input.dev === 'pad' ? padKind() : null;
   if (k === 'ps') return 'STICK / D-PAD STEER &middot; R2 OR CROSS GAS &middot; L2 OR SQUARE BRAKE<br>CIRCLE HORN &middot; TRIANGLE BOOST &middot; OPTIONS PAUSE';
   if (k === 'xbox') return 'STICK / D-PAD STEER &middot; RT OR A GAS &middot; LT OR X BRAKE<br>B HORN &middot; Y BOOST &middot; MENU PAUSE';
-  if (isCoarse()) return '&#9664; &#9654; STEER &middot; GAS / BRAKE<br>HORN SCARES PEOPLE OFF THE ROAD &middot; BOOST WHEN THE METER IS FULL';
+  if (isCoarse()) return 'HOLD + SLIDE ON THE LEFT TO STEER &middot; THE CAR DRIVES ITSELF<br>RIGHT SIDE: HOLD = BRAKE &middot; SWIPE UP = BOOST (WHEN THE METER IS FULL) &middot; TAP = HORN';
   return '&larr; &rarr; / A D STEER &middot; &uarr; / W GAS &middot; &darr; / S BRAKE<br>SPACE HORN &middot; SHIFT BOOST &middot; ESC PAUSE &middot; F FULLSCREEN';
 }
 const RULES = 'HIT PEOPLE WHO ARE BREAKING THE RULES. HITTING A LEGAL PERSON COSTS 500. ANY ANIMAL COSTS 1,000.';
@@ -4674,6 +4707,7 @@ function setTouchUI(on) {
   $('cRestart').style.display = ON.room ? 'none' : '';   // no restarting an online game
   if ($('tRestart')) $('tRestart').style.display = ON.room ? 'none' : '';
   $('touch').classList.toggle('on', playing && isCoarse() && !Input.pad.on);
+  Input.touch.auto = $('touch').classList.contains('on');   // phones: the car drives on its own; you steer, brake and boost
   $('chips').classList.toggle('on', playing && !isCoarse());
   if (!playing) releaseAllTouch();
 }
@@ -4694,11 +4728,9 @@ function toggleFullscreen() {
   } catch (e) { }
 }
 // On touch devices the game is narrowed to leave a control column on each side.
-const TOUCH_COL_MIN = 150;
 function layout() {
   const vw = window.innerWidth, vh = window.innerHeight;
   let s = Math.min(vw / 1920, vh / 1080);
-  if (isCoarse() && vw > vh && $('touch').classList.contains('on')) s = Math.min((vw - 2 * TOUCH_COL_MIN) / 1920, vh / 1080);
   $('stage').style.transform = `translate(-50%,-50%) scale(${s})`;
   document.documentElement.style.setProperty('--cw', Math.max(0, (vw - 1920 * s) / 2) + 'px');
   $('rotate').classList.toggle('on', isCoarse() && vh > vw);
