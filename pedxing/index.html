@@ -2188,9 +2188,10 @@ h1.big{font-size:72px;color:var(--sign);text-shadow:0 0 20px var(--sign);margin-
        the full screen height; the game canvas is shown whole ("contain") behind them.
 
    Stage games:  NBPad.init({ stage:'stage', canvas:'game', W0:1920, H0:1080, menuW:1080,
-                              theme:{a:'#39ff6a', b:'#ff4bd8'}, hud:{ rows:[[{x,y,w,h}, ...], ...] },
+                              theme:{a:'#39ff6a', b:'#ff4bd8'}, hud:{ rows:[[{x,y,w,h}, ...], ...], kMax },
                               onTouch(), pause() })
    Fluid games (GTA): NBPad.init({ fluid:true, onLayout(info), stripH(), ... }) — the game sizes itself.
+   font: optional font-family for the pad (defaults to the page's).
    Controls: NBPad.set({ left:{down,move,up}, right:{down,move,up}|null,
                          btns:{ tri:{label,down,up,alt}|null, cir, crs, sq } })
              (locked:true shows the label dimmed and ignores presses)
@@ -2203,7 +2204,7 @@ h1.big{font-size:72px;color:var(--sign);text-shadow:0 0 20px var(--sign);margin-
   if (window.NBPad) return;
   const D = document;
   const isCoarse = () => window.matchMedia('(pointer: coarse)').matches;
-  const COL_MIN = 150;
+  const COL_MIN = 150, PANEL_MIN = 290;
   const SLOTS = ['tri', 'cir', 'crs', 'sq'];
 
   const st = {
@@ -2391,7 +2392,10 @@ body.nbp-port .nbp-tip{display:block}`;
     D.body.classList.toggle('nbp-land', mode === 'land');
     let rect;
     if (mode === 'pplay') {
-      const stripH = c.fluid ? (c.stripH ? c.stripH(vw) : 0) : stripHeight(vw);
+      let stripH = c.fluid ? (c.stripH ? c.stripH(vw) : 0) : stripHeight(vw);
+      // short phones: the strip shrinks so the controls keep at least PANEL_MIN under the picture
+      const room = vh - sf.t - vw * H0 / W0 - PANEL_MIN - Math.max(10, sf.b);
+      if (!c.fluid && st.rows && stripH > room && room > 30) { const f = room / stripH; st.ks = st.ks.map(k => k * f); stripH = Math.floor(room); }
       info.stripH = stripH;
       rect = { x: 0, y: sf.t + stripH, w: vw, h: vw * H0 / W0 };
       info.s = vw / W0;
@@ -2411,8 +2415,10 @@ body.nbp-port .nbp-tip{display:block}`;
         const cw = rect.x;
         placeCols({ x: Math.max(4, sf.l), y: Math.max(8, sf.t), w: cw - Math.max(4, sf.l) - 4, h: vh - Math.max(8, sf.t) - Math.max(10, sf.b) },
           { x: vw - cw + 4, y: Math.max(8, sf.t), w: cw - Math.max(4, sf.r) - 8, h: vh - Math.max(8, sf.t) - Math.max(10, sf.b) }, false);
+        // stage games are letterboxed, so pause sits in the bar above the picture; a fluid game fills the
+        // height, so its pause goes to the bottom edge instead (clear of the top HUD)
         const pw = 64, phh = 28;
-        place(pauseB, (vw - pw) / 2, Math.max(4, sf.t), pw, phh);
+        place(pauseB, (vw - pw) / 2, c.fluid ? vh - phh - Math.max(6, sf.b) : Math.max(4, sf.t), pw, phh);
       } else if (mode === 'pmenu' && !c.fluid) {
         const Wm = c.menuW || 1080, Hm = Math.round(Wm * vh / vw);
         info.sw = Wm; info.sh = Hm; info.s = vw / Wm;
@@ -2456,6 +2462,7 @@ body.nbp-port .nbp-tip{display:block}`;
     const fit = row => (vw - 2 * STRIP_PAD) / rowW(row);
     let K = Infinity; st.rows.forEach(row => { if (!isWide(row)) K = Math.min(K, fit(row)); });
     if (K === Infinity) K = 1;
+    if (st.cfg.hud && st.cfg.hud.kMax) K = Math.min(K, st.cfg.hud.kMax * vw / 390);
     return st.rows.map(row => Math.min(K, fit(row)));
   }
   function stripHeight(vw) {
@@ -2503,6 +2510,7 @@ body.nbp-port .nbp-tip{display:block}`;
   function init(cfg) {
     st.cfg = cfg;
     if (!root) build();
+    if (cfg.font) root.style.fontFamily = cfg.font;
     const t = cfg.theme || {};
     const css = D.documentElement.style;
     css.setProperty('--nbp-a', t.a || '#39ff6a'); css.setProperty('--nbp-b', t.b || t.a || '#ff4bd8');
