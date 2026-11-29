@@ -30,7 +30,7 @@
   if (window.NBPad) return;
   const D = document;
   const isCoarse = () => window.matchMedia('(pointer: coarse)').matches;
-  const COL_MIN = 150;
+  const COL_MIN = 150, PANEL_MIN = 290;
   const SLOTS = ['tri', 'cir', 'crs', 'sq'];
 
   const st = {
@@ -218,7 +218,10 @@ body.nbp-port .nbp-tip{display:block}`;
     D.body.classList.toggle('nbp-land', mode === 'land');
     let rect;
     if (mode === 'pplay') {
-      const stripH = c.fluid ? (c.stripH ? c.stripH(vw) : 0) : stripHeight(vw);
+      let stripH = c.fluid ? (c.stripH ? c.stripH(vw) : 0) : stripHeight(vw);
+      // short phones: the strip shrinks so the controls keep at least PANEL_MIN under the picture
+      const room = vh - sf.t - vw * H0 / W0 - PANEL_MIN - Math.max(10, sf.b);
+      if (!c.fluid && st.rows && stripH > room && room > 30) { const f = room / stripH; st.ks = st.ks.map(k => k * f); stripH = Math.floor(room); }
       info.stripH = stripH;
       rect = { x: 0, y: sf.t + stripH, w: vw, h: vw * H0 / W0 };
       info.s = vw / W0;
