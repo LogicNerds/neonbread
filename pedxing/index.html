@@ -85,13 +85,15 @@ h1.big{font-size:72px;color:var(--sign);text-shadow:0 0 20px var(--sign);margin-
 .tb.cy.down{background:rgba(0,229,255,.6);color:#000}
 .tb.rd{border-color:rgba(255,42,61,.9);color:#ff5a6a;background:rgba(255,42,61,.1)}
 .tb.rd.down{background:rgba(255,42,61,.6);color:#000}
-/* phones (Nov 29): no columns. Left zone: hold and slide to steer. Gas is automatic.
-   Right side: hold = brake, swipe up = boost, quick tap = horn. Pause paw top right. */
+/* phones (Nov 29): no columns. Small box bottom left: hold and slide to steer. Gas is automatic.
+   Right side: hold = brake, quick tap = horn. BOOST button bottom right. Pause paw top right. */
 #tPause{top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));width:48px;height:48px;border-radius:50%;background:rgba(0,0,0,.25);z-index:2}
-#tSteer{position:absolute;pointer-events:auto;touch-action:none;left:max(12px,env(safe-area-inset-left));top:38%;bottom:max(14px,env(safe-area-inset-bottom));width:42vw;border:2px solid rgba(212,255,0,.45);border-radius:18px;background:rgba(212,255,0,.04);box-shadow:inset 0 0 16px rgba(212,255,0,.22),0 0 10px rgba(212,255,0,.2)}
+#tSteer{position:absolute;pointer-events:auto;touch-action:none;left:max(14px,env(safe-area-inset-left));bottom:max(14px,env(safe-area-inset-bottom));width:190px;height:150px;border:2px solid rgba(212,255,0,.45);border-radius:18px;background:rgba(212,255,0,.04);box-shadow:inset 0 0 16px rgba(212,255,0,.22),0 0 10px rgba(212,255,0,.2)}
 #tSteer .lbl,#tPedals .lbl{position:absolute;left:0;right:0;text-align:center;font-size:8px;line-height:1.7;color:rgba(212,255,0,.6);pointer-events:none}
-#tSteer .lbl{top:8px}
-#tPedals .lbl{bottom:10px}
+#tSteer .lbl{top:7px}
+#tPedals .lbl{bottom:10px;right:150px}
+#tBoost{right:max(12px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));width:120px;height:72px;font-size:12px;z-index:2;border-color:rgba(255,122,0,.9);color:#ff9a3a;background:rgba(0,0,0,.25)}
+#tBoost.down{background:rgba(255,122,0,.6);color:#000}
 #tSteer .track{position:absolute;left:12%;right:12%;top:60%;height:0;border-top:2px dashed rgba(212,255,0,.35);pointer-events:none}
 #tSteer .knob{position:absolute;width:44px;height:44px;border-radius:50%;background:rgba(212,255,0,.25);border:3px solid rgba(212,255,0,.55);transform:translate(-50%,-50%);left:50%;top:60%;pointer-events:none}
 #tSteer.held{border-color:rgba(212,255,0,.8)}
@@ -2202,8 +2204,9 @@ h1.big{font-size:72px;color:var(--sign);text-shadow:0 0 20px var(--sign);margin-
 <div id="rotate"><canvas id="rotatePed" width="12" height="26"></canvas><p>ROTATE YOUR PHONE<br>TO START YOUR SHIFT.</p></div>
 <div id="touch">
   <div class="tb" id="tPause" aria-label="Pause"><svg class="paw" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="15.8" rx="5.6" ry="4.6"/><ellipse cx="4.8" cy="9.8" rx="2.1" ry="2.7" transform="rotate(-22 4.8 9.8)"/><ellipse cx="9.3" cy="5.7" rx="2.1" ry="2.8" transform="rotate(-6 9.3 5.7)"/><ellipse cx="14.7" cy="5.7" rx="2.1" ry="2.8" transform="rotate(6 14.7 5.7)"/><ellipse cx="19.2" cy="9.8" rx="2.1" ry="2.7" transform="rotate(22 19.2 9.8)"/></svg></div>
-  <div id="tSteer" aria-label="Steer"><div class="lbl">HOLD + SLIDE: STEER</div><div class="track"></div><div class="knob" id="tSteerKnob"></div></div>
-  <div id="tPedals" aria-label="Brake, boost and horn"><div class="lbl">HOLD: BRAKE &middot; SWIPE UP: BOOST &middot; TAP: HORN</div></div>
+  <div id="tSteer" aria-label="Steer"><div class="lbl">STEER</div><div class="track"></div><div class="knob" id="tSteerKnob"></div></div>
+  <div id="tPedals" aria-label="Brake and horn"><div class="lbl">HOLD: BRAKE &middot; TAP: HORN</div></div>
+  <div class="tb" id="tBoost">BOOST</div>
 </div>
 <div id="stage">
   <canvas id="game" width="1920" height="1080"></canvas>
@@ -3974,7 +3977,7 @@ function releaseAllTouch() {
   const pz = $('tPedals'); if (pz) pz.classList.remove('brk');
 }
 let steerPtr = null, pedPtr = null, brakeTimer = 0;
-const BRAKE_AFTER = 180, SWIPE_UP = 40;   // ms before a hold brakes; px up that counts as a swipe
+const BRAKE_AFTER = 180;   // ms before a hold on the right side brakes (a quicker tap honks)
 function setupTouch() {
   bindTouch('tPause', () => { Input.edge.pause = true; });
   // steer: where the thumb lands is centre; sliding 60px either way is full lock
@@ -3990,20 +3993,17 @@ function setupTouch() {
   sz.addEventListener('pointermove', e => { if (steerPtr === e.pointerId) sUpd(e); });
   const sEnd = e => { if (steerPtr !== e.pointerId) return; steerPtr = null; Input.touch.steer = 0; sz.classList.remove('held'); skn.style.left = '50%'; };
   sz.addEventListener('pointerup', sEnd); sz.addEventListener('pointercancel', sEnd); sz.addEventListener('lostpointercapture', sEnd);
-  // right side: hold = brake (after a moment), swipe up = boost, quick tap = horn
-  const pz = $('tPedals'); let py0 = 0, swiped = false;
+  // right side: hold = brake (after a moment), quick tap = horn. BOOST has its own button.
+  bindTouch('tBoost', () => { Input.edge.boost = true; });
+  const pz = $('tPedals');
   pz.addEventListener('pointerdown', e => {
     e.preventDefault(); if (pedPtr !== null) return; try { pz.setPointerCapture(e.pointerId); } catch (err) { }
-    pedPtr = e.pointerId; py0 = e.clientY; swiped = false; Audio2.unlock();
-    clearTimeout(brakeTimer); brakeTimer = setTimeout(() => { if (pedPtr !== null && !swiped) { Input.touch.brake = true; pz.classList.add('brk'); } }, BRAKE_AFTER);
-  });
-  pz.addEventListener('pointermove', e => {
-    if (pedPtr !== e.pointerId || swiped) return;
-    if (py0 - e.clientY > SWIPE_UP) { swiped = true; Input.edge.boost = true; clearTimeout(brakeTimer); Input.touch.brake = false; pz.classList.remove('brk'); }
+    pedPtr = e.pointerId; Audio2.unlock();
+    clearTimeout(brakeTimer); brakeTimer = setTimeout(() => { if (pedPtr !== null) { Input.touch.brake = true; pz.classList.add('brk'); } }, BRAKE_AFTER);
   });
   const pEnd = tap => e => {
     if (pedPtr !== e.pointerId) return; pedPtr = null; clearTimeout(brakeTimer);
-    if (tap && !swiped && !Input.touch.brake) Input.edge.horn = true;
+    if (tap && !Input.touch.brake) Input.edge.horn = true;
     Input.touch.brake = false; pz.classList.remove('brk');
   };
   pz.addEventListener('pointerup', pEnd(true)); pz.addEventListener('pointercancel', pEnd(false)); pz.addEventListener('lostpointercapture', pEnd(false));
@@ -4020,7 +4020,7 @@ function hintHTML() {
   const k = Input.dev === 'pad' ? padKind() : null;
   if (k === 'ps') return 'STICK / D-PAD STEER &middot; R2 OR CROSS GAS &middot; L2 OR SQUARE BRAKE<br>CIRCLE HORN &middot; TRIANGLE BOOST &middot; OPTIONS PAUSE';
   if (k === 'xbox') return 'STICK / D-PAD STEER &middot; RT OR A GAS &middot; LT OR X BRAKE<br>B HORN &middot; Y BOOST &middot; MENU PAUSE';
-  if (isCoarse()) return 'HOLD + SLIDE ON THE LEFT TO STEER &middot; THE CAR DRIVES ITSELF<br>RIGHT SIDE: HOLD = BRAKE &middot; SWIPE UP = BOOST (WHEN THE METER IS FULL) &middot; TAP = HORN';
+  if (isCoarse()) return 'HOLD + SLIDE IN THE STEER BOX &middot; THE CAR DRIVES ITSELF<br>RIGHT SIDE: HOLD = BRAKE &middot; TAP = HORN &middot; BOOST BUTTON WHEN THE METER IS FULL';
   return '&larr; &rarr; / A D STEER &middot; &uarr; / W GAS &middot; &darr; / S BRAKE<br>SPACE HORN &middot; SHIFT BOOST &middot; ESC PAUSE &middot; F FULLSCREEN';
 }
 const RULES = 'HIT PEOPLE WHO ARE BREAKING THE RULES. HITTING A LEGAL PERSON COSTS 500. ANY ANIMAL COSTS 1,000.';
