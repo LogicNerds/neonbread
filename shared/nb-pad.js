@@ -36,7 +36,7 @@
   const st = {
     cfg: null, ctl: { left: null, right: null, btns: {} }, shown: false,
     info: { mode: 'desk', s: 1, sw: 1920, sh: 1080, stripH: 0 },
-    layer: null, lctx: null, rows: null, stripK: 1,
+    layer: null, lctx: null, rows: null, ks: [],
   };
   let root, colL, colR, lStick, rStick, pauseB, strip, sctx, probe;
   const btnEl = {};
@@ -274,17 +274,21 @@ body.nbp-port .nbp-tip{display:block}`;
   }
 
   // ------------------------------------------------------------------ HUD strip
-  const STRIP_PAD = 6, ROW_GAP = 4;
-  function stripScale(vw) {
-    if (!st.rows) return 1;
-    let k = Infinity;
-    st.rows.forEach(row => { const w = row.reduce((a, r) => a + r.w, 0) + (row.length - 1) * 30; k = Math.min(k, (vw - 2 * STRIP_PAD) / w); });
-    return k;
+  const STRIP_PAD = 6, ROW_GAP = 4, GAPV = 30;
+  // every row is scaled to fit the width, but no row gets bigger than the tightest normal row, so text
+  // sizes match; a row holding a region marked wide:true (e.g. a full-width party bar) just fits itself
+  const rowW = row => row.reduce((a, r) => a + r.w, 0) + (row.length - 1) * GAPV;
+  const isWide = row => row.some(r => r.wide);
+  function rowScales(vw) {
+    const fit = row => (vw - 2 * STRIP_PAD) / rowW(row);
+    let K = Infinity; st.rows.forEach(row => { if (!isWide(row)) K = Math.min(K, fit(row)); });
+    if (K === Infinity) K = 1;
+    return st.rows.map(row => Math.min(K, fit(row)));
   }
   function stripHeight(vw) {
     if (!st.rows) return 0;
-    const k = stripScale(vw); st.stripK = k;
-    return Math.ceil(st.rows.reduce((a, row) => a + Math.max(...row.map(r => r.h)) * k, 0) + (st.rows.length - 1) * ROW_GAP + 2 * STRIP_PAD + 2);
+    const ks = rowScales(vw); st.ks = ks;
+    return Math.ceil(st.rows.reduce((a, row, i) => a + Math.max(...row.map(r => r.h)) * ks[i], 0) + (st.rows.length - 1) * ROW_GAP + 2 * STRIP_PAD + 2);
   }
   function sizeStrip(vw, h, top) {
     const dpr = Math.min(3, window.devicePixelRatio || 1);
@@ -302,12 +306,12 @@ body.nbp-port .nbp-tip{display:block}`;
   }
   function hudFlush(main) {
     if (!st.layer) return;
-    const k = st.stripK * st.dpr, vw = st.info.vw, dpr = st.dpr;
+    const vw = st.info.vw, dpr = st.dpr;
     sctx.setTransform(1, 0, 0, 1, 0, 0); sctx.clearRect(0, 0, strip.width, strip.height);
     sctx.imageSmoothingEnabled = true;
     let y = (st.stripTop + STRIP_PAD) * dpr;
-    st.rows.forEach(row => {
-      const rh = Math.max(...row.map(r => r.h)) * k;
+    st.rows.forEach((row, ri) => {
+      const k = st.ks[ri] * dpr, rh = Math.max(...row.map(r => r.h)) * k;
       const total = row.reduce((a, r) => a + r.w * k, 0);
       const free = vw * dpr - 2 * STRIP_PAD * dpr - total;
       let x = STRIP_PAD * dpr + (row.length === 1 ? (row[0].align === 'left' ? 0 : row[0].align === 'right' ? free : free / 2) : 0);
@@ -335,7 +339,7 @@ body.nbp-port .nbp-tip{display:block}`;
     window.addEventListener('orientationchange', () => setTimeout(layout, 200));
     paint(); layout();
   }
-  function setHud(rows) { st.rows = rows; layout(); }
+  function setHud(rows) { if (rows === st.rows) return; st.rows = rows; layout(); }
   function show(on) {
     if (!root) return;
     on = !!on && isCoarse();
