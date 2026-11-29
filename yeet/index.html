@@ -71,10 +71,15 @@ h1.big{font-size:72px;color:var(--pink);text-shadow:0 0 20px var(--pink);margin-
 #touch.on{display:block}
 .tb{position:absolute;pointer-events:auto;touch-action:none;border:3px solid rgba(255,107,157,.9);background:rgba(255,107,157,.1);color:#ff6b9d;display:flex;align-items:center;justify-content:center;font-family:inherit;border-radius:12px;font-size:11px;text-align:center;line-height:1.6}
 .tb.down{background:rgba(255,107,157,.6);color:#000}
-#tPause{top:max(10px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));width:calc(var(--cw) - 16px);height:52px;font-size:14px}
-#tRestart{top:calc(max(10px,env(safe-area-inset-top)) + 64px);left:max(8px,env(safe-area-inset-left));width:calc(var(--cw) - 16px);height:52px;font-size:10px;border-color:rgba(78,205,196,.9);color:#4ecdc4;background:rgba(78,205,196,.08)}
+/* phones: small see-through buttons over the game, all on the right (Nov 29) */
+#tPause{top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));width:48px;height:48px;border-radius:50%;background:rgba(0,0,0,.25)}
+#tRestart{top:calc(max(10px,env(safe-area-inset-top)) + 58px);right:max(10px,env(safe-area-inset-right));width:96px;height:38px;font-size:9px;border-color:rgba(78,205,196,.8);color:#4ecdc4;background:rgba(0,0,0,.25)}
 .tb.off{opacity:.25}
-#tYeet{right:max(6px,env(safe-area-inset-right));bottom:max(12px,env(safe-area-inset-bottom));width:calc(var(--cw) - 12px);height:min(62vh,320px);font-size:18px;border-width:4px;background:rgba(255,107,157,.18)}
+#tYeet{right:max(12px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));width:120px;height:104px;font-size:16px;border-width:4px;background:rgba(255,107,157,.18)}
+/* pause = hamster paw (Nov 29) */
+.paw{width:26px;height:26px;fill:currentColor;display:block;pointer-events:none}
+.chip .paw{width:44px;height:44px;margin:-8px -4px}
+
 /* rotate overlay (phones in portrait only) */
 #rotate{position:fixed;inset:0;z-index:999;display:none;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle,#5a2a6e 0%,#140a1c 75%);text-align:center}
 #rotate.on{display:flex}
@@ -2176,14 +2181,14 @@ h1.big{font-size:72px;color:var(--pink);text-shadow:0 0 20px var(--pink);margin-
 <body>
 <div id="rotate"><canvas id="rotateBaby" width="18" height="16"></canvas><p>ROTATE YOUR PHONE<br>TO START YEETING.</p></div>
 <div id="touch">
-  <div class="tb" id="tPause">II</div>
+  <div class="tb" id="tPause" aria-label="Pause"><svg class="paw" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="15.8" rx="5.6" ry="4.6"/><ellipse cx="4.8" cy="9.8" rx="2.1" ry="2.7" transform="rotate(-22 4.8 9.8)"/><ellipse cx="9.3" cy="5.7" rx="2.1" ry="2.8" transform="rotate(-6 9.3 5.7)"/><ellipse cx="14.7" cy="5.7" rx="2.1" ry="2.8" transform="rotate(6 14.7 5.7)"/><ellipse cx="19.2" cy="9.8" rx="2.1" ry="2.7" transform="rotate(22 19.2 9.8)"/></svg></div>
   <div class="tb" id="tRestart">RESTART</div>
   <div class="tb" id="tYeet">YEET!</div>
 </div>
 <div id="stage">
   <canvas id="game" width="1920" height="1080"></canvas>
 
-  <div id="chips"><button class="chip" id="cRestart">RESTART</button><button class="chip" id="cPause">II</button></div>
+  <div id="chips"><button class="chip" id="cRestart">RESTART</button><button class="chip" id="cPause" aria-label="Pause"><svg class="paw" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="15.8" rx="5.6" ry="4.6"/><ellipse cx="4.8" cy="9.8" rx="2.1" ry="2.7" transform="rotate(-22 4.8 9.8)"/><ellipse cx="9.3" cy="5.7" rx="2.1" ry="2.8" transform="rotate(-6 9.3 5.7)"/><ellipse cx="14.7" cy="5.7" rx="2.1" ry="2.8" transform="rotate(6 14.7 5.7)"/><ellipse cx="19.2" cy="9.8" rx="2.1" ry="2.7" transform="rotate(22 19.2 9.8)"/></svg></button></div>
 
   <div class="screen" id="title">
     <div class="logo">&#128700; YEET THE BABY &#128700;</div>
@@ -4307,13 +4312,10 @@ function toggleFullscreen() {
     } else (d.exitFullscreen || d.webkitExitFullscreen).call(d);
   } catch (e) { }
 }
-// On touch devices the game is narrowed just enough to leave a control column on each side,
-// so the on-screen controls never cover the play area.
-const TOUCH_COL_MIN = 150;
+// Phones (Nov 29): the game fills the screen; the few touch buttons sit over it on the right.
 function layout() {
   const vw = window.innerWidth, vh = window.innerHeight;
   let s = Math.min(vw / 1920, vh / 1080);
-  if (isCoarse() && vw > vh && $('touch').classList.contains('on')) s = Math.min((vw - 2 * TOUCH_COL_MIN) / 1920, vh / 1080);
   $('stage').style.transform = `translate(-50%,-50%) scale(${s})`;
   document.documentElement.style.setProperty('--cw', Math.max(0, (vw - 1920 * s) / 2) + 'px');
   $('rotate').classList.toggle('on', isCoarse() && vh > vw);

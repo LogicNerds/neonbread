@@ -59,7 +59,11 @@ h1.big{font-size:64px;color:#ff4bd8;text-shadow:0 0 20px #ff4bd8;margin-bottom:5
 #tcolL{left:0}#tcolR{right:0}
 .tb{position:absolute;pointer-events:auto;touch-action:none;border:3px solid rgba(57,255,106,.8);background:rgba(57,255,106,.08);color:rgba(57,255,106,.95);display:flex;align-items:center;justify-content:center;font-family:inherit;border-radius:12px;font-size:11px}
 .tb.down{background:rgba(57,255,106,.55);color:#000}
-#tPause{top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);width:calc(var(--cw) * .5);height:38px;font-size:13px}
+/* pause = hamster paw, top right like every other game (Nov 29) */
+#tPause{top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));width:48px;height:48px;border-radius:50%;background:rgba(0,0,0,.25)}
+/* pause = hamster paw (Nov 29) */
+.paw{width:26px;height:26px;fill:currentColor;display:block;pointer-events:none}
+.chip .paw{width:44px;height:44px;margin:-8px -4px}
 #tLeft,#tRight{bottom:max(14px,env(safe-area-inset-bottom));width:calc((var(--cw) - 22px) / 2);height:min(140px,calc(var(--cw) * .95));font-size:24px}
 #tLeft{left:max(8px,env(safe-area-inset-left))}
 #tRight{left:calc(max(8px,env(safe-area-inset-left)) + (var(--cw) - 22px) / 2 + 6px)}
@@ -1585,11 +1589,11 @@ h1.big{font-size:64px;color:#ff4bd8;text-shadow:0 0 20px #ff4bd8;margin-bottom:5
 <div id="rotate"><canvas id="rotateChonx" width="20" height="24"></canvas><p>CHAT, ROTATE YOUR<br>PHONE TO CHONK.</p></div>
 <div id="touch">
   <div class="tcol" id="tcolL">
-    <div class="tb" id="tPause">II</div>
     <div class="tb" id="tLeft">&#9664;</div>
     <div class="tb" id="tRight">&#9654;</div>
   </div>
   <div class="tcol" id="tcolR">
+    <div class="tb" id="tPause" aria-label="Pause"><svg class="paw" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="15.8" rx="5.6" ry="4.6"/><ellipse cx="4.8" cy="9.8" rx="2.1" ry="2.7" transform="rotate(-22 4.8 9.8)"/><ellipse cx="9.3" cy="5.7" rx="2.1" ry="2.8" transform="rotate(-6 9.3 5.7)"/><ellipse cx="14.7" cy="5.7" rx="2.1" ry="2.8" transform="rotate(6 14.7 5.7)"/><ellipse cx="19.2" cy="9.8" rx="2.1" ry="2.7" transform="rotate(22 19.2 9.8)"/></svg></div>
     <div class="tb" id="tJet">JET</div>
     <div class="tb" id="tJump">JUMP</div>
   </div>
