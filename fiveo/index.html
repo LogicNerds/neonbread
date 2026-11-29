@@ -1921,6 +1921,11 @@ body.nbp-port .nbp-tip{display:block}`;
     st.rows = cfg.hud && cfg.hud.rows ? cfg.hud.rows : null;
     window.addEventListener('resize', layout);
     window.addEventListener('orientationchange', () => setTimeout(layout, 200));
+    // the leaderboard / prize overlays sit over a run in progress: keep the pad and strip out of their way
+    setInterval(() => {
+      const hide = !!(window.NBScores && NBScores.active);
+      if (hide !== st.overlay) { st.overlay = hide; root.style.visibility = strip.style.visibility = hide ? 'hidden' : ''; if (hide) release(); }
+    }, 200);
     paint(); layout();
   }
   function setHud(rows) { if (rows === st.rows) return; st.rows = rows; layout(); }
@@ -2374,8 +2379,9 @@ const NBFit = (() => {
       menus.forEach(m => { const n = m.children.length; if (n >= 4) { m.style.gridTemplateRows = 'repeat(' + Math.ceil(n / 2) + ', auto)'; two = true; } });
       if (two) { sc.classList.add('two'); e = extent(sc); }
     }
-    const z = Math.min(1, e.h ? AVH() / e.h : 1, e.w ? AVW() / e.w : 1);
-    if (z < 0.995) for (const c of sc.children) c.style.zoom = z.toFixed(3);
+    // phones held upright have room to spare, so menus there may also grow a little to fill it
+    const z = Math.min(NBPad.info.mode === 'pmenu' ? 1.35 : 1, e.h ? AVH() / e.h : 1, e.w ? AVW() / e.w : 1);
+    if (Math.abs(z - 1) > 0.005) for (const c of sc.children) c.style.zoom = z.toFixed(3);
   }
   let busy = false, queued = false;
   function fitAll() {

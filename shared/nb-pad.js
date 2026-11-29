@@ -345,6 +345,11 @@ body.nbp-port .nbp-tip{display:block}`;
     st.rows = cfg.hud && cfg.hud.rows ? cfg.hud.rows : null;
     window.addEventListener('resize', layout);
     window.addEventListener('orientationchange', () => setTimeout(layout, 200));
+    // the leaderboard / prize overlays sit over a run in progress: keep the pad and strip out of their way
+    setInterval(() => {
+      const hide = !!(window.NBScores && NBScores.active);
+      if (hide !== st.overlay) { st.overlay = hide; root.style.visibility = strip.style.visibility = hide ? 'hidden' : ''; if (hide) release(); }
+    }, 200);
     paint(); layout();
   }
   function setHud(rows) { if (rows === st.rows) return; st.rows = rows; layout(); }
