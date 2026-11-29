@@ -2314,7 +2314,12 @@ body.nbp-port .nbp-tip{display:block}`;
     if ('right' in ctl) st.ctl.right = ctl.right;
     if (ctl.btns) {
       // a button whose action changes mid-press must not keep a stale "down"
-      SLOTS.forEach(k => { if (k in ctl.btns) { const e = btnEl[k]; if (held[e.id] !== undefined) { delete held[e.id]; e.classList.remove('down'); } st.ctl.btns[k] = ctl.btns[k]; } });
+      SLOTS.forEach(k => {
+        if (!(k in ctl.btns)) return;
+        const e = btnEl[k], old = st.ctl.btns[k];
+        if (held[e.id] !== undefined && old !== ctl.btns[k]) { delete held[e.id]; e.classList.remove('down'); try { old && old.up && old.up(); } catch (x) { } }
+        st.ctl.btns[k] = ctl.btns[k];
+      });
     }
     paint();
   }
