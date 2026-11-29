@@ -1690,7 +1690,8 @@ body.nbp-port .nbp-tip{display:block}`;
       if (ptr !== null) return;
       ev.preventDefault(); try { e.setPointerCapture(ev.pointerId); } catch (x) { }
       ptr = ev.pointerId; t0 = performance.now(); maxM = 0; e.classList.add('down'); touched();
-      const c = st.ctl[side]; calc(ev); c && c.down && c.down(v);
+      // a stick with no down handler gets a move straight away, so a thumb that lands off-centre and holds still still moves
+      const c = st.ctl[side]; calc(ev); if (c) { if (c.down) c.down(v); else if (c.move) c.move(v); }
     });
     e.addEventListener('pointermove', ev => {
       if (ev.pointerId !== ptr) return; const c = st.ctl[side]; calc(ev); c && c.move && c.move(v);
@@ -1700,7 +1701,8 @@ body.nbp-port .nbp-tip{display:block}`;
       knob.style.transform = '';
       const tapped = performance.now() - t0 < 260 && maxM < 0.4;
       const c = st.ctl[side]; const last = v; v = { x: 0, y: 0, m: 0 };
-      c && c.up && c.up(last, tapped);
+      // letting go always re-centres: a stick with no up handler gets a zero move, so nothing keeps going
+      if (c) { if (c.up) c.up(last, tapped); else if (c.move) c.move({ x: 0, y: 0, m: 0 }); }
     };
     e.addEventListener('pointerup', end); e.addEventListener('pointercancel', end); e.addEventListener('lostpointercapture', end);
     e._release = () => { if (ptr === null) return; const p = ptr; ptr = null; e.classList.remove('down'); knob.style.transform = ''; v = { x: 0, y: 0, m: 0 }; try { e.releasePointerCapture(p); } catch (x) { } };
