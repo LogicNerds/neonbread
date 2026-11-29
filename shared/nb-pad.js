@@ -15,7 +15,7 @@
        the full screen height; the game canvas is shown whole ("contain") behind them.
 
    Stage games:  NBPad.init({ stage:'stage', canvas:'game', W0:1920, H0:1080, menuW:1080,
-                              theme:{a:'#39ff6a', b:'#ff4bd8'}, hud:{ rows:[[{x,y,w,h}, ...], ...] },
+                              theme:{a:'#39ff6a', b:'#ff4bd8'}, hud:{ rows:[[{x,y,w,h}, ...], ...], kMax },
                               onTouch(), pause() })
    Fluid games (GTA): NBPad.init({ fluid:true, onLayout(info), stripH(), ... }) — the game sizes itself.
    Controls: NBPad.set({ left:{down,move,up}, right:{down,move,up}|null,
@@ -286,6 +286,7 @@ body.nbp-port .nbp-tip{display:block}`;
     const fit = row => (vw - 2 * STRIP_PAD) / rowW(row);
     let K = Infinity; st.rows.forEach(row => { if (!isWide(row)) K = Math.min(K, fit(row)); });
     if (K === Infinity) K = 1;
+    if (st.cfg.hud && st.cfg.hud.kMax) K = Math.min(K, st.cfg.hud.kMax * vw / 390);
     return st.rows.map(row => Math.min(K, fit(row)));
   }
   function stripHeight(vw) {

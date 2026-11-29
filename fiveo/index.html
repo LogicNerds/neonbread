@@ -66,23 +66,8 @@ h1.big{font-size:72px;color:var(--blue);text-shadow:0 0 20px var(--blue),5px 5px
 #chips.on{display:flex}
 .chip{font-family:inherit;font-size:20px;padding:14px 20px;background:rgba(0,0,0,.6);color:#fff;border:4px solid #fff;cursor:pointer}
 .chip:hover{background:#fff;color:#000}
-#touch{position:fixed;inset:0;z-index:10;display:none;pointer-events:none}
-#touch.on{display:block}
-.tb{position:absolute;pointer-events:auto;touch-action:none;border:3px solid rgba(43,107,255,.95);background:rgba(43,107,255,.14);color:#8fb0ff;display:flex;align-items:center;justify-content:center;font-family:inherit;border-radius:12px;font-size:11px;text-align:center;line-height:1.7}
-.tb.down{background:rgba(43,107,255,.65);color:#fff}
-.tb.rd{border-color:rgba(255,42,61,.95);color:#ff7a86;background:rgba(255,42,61,.12)}
-.tb.rd.down{background:rgba(255,42,61,.65);color:#000}
-#tPause{top:max(10px,env(safe-area-inset-top));left:max(8px,env(safe-area-inset-left));width:calc(var(--cw) - 16px);height:48px;font-size:14px}
-#tPad{left:max(6px,env(safe-area-inset-left));width:calc(var(--cw) - 12px);bottom:max(12px,env(safe-area-inset-bottom));top:calc(max(10px,env(safe-area-inset-top)) + 60px);border-radius:16px;font-size:20px}
-#tPad i{position:absolute;color:rgba(143,176,255,.75);font-style:normal}
-#tPad .knob{position:absolute;width:44px;height:44px;border-radius:50%;background:rgba(43,107,255,.55);border:3px solid #2b6bff;transform:translate(-50%,-50%);left:50%;top:50%}
-#tRight{position:absolute;top:max(10px,env(safe-area-inset-top));bottom:max(12px,env(safe-area-inset-bottom));right:max(6px,env(safe-area-inset-right));width:calc(var(--cw) - 12px);display:flex;flex-direction:column;gap:10px;pointer-events:none}
-#tRight .tb{position:relative;flex:1;pointer-events:auto;font-size:13px}
-#rotate{position:fixed;inset:0;z-index:999;display:none;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle,#0a1640 0%,#04040c 75%);text-align:center}
-#rotate.on{display:flex}
-#rotate canvas{width:132px;height:156px;image-rendering:pixelated;animation:bob 1.4s ease-in-out infinite;margin-bottom:46px}
-#rotate p{font-size:18px;line-height:2.2;color:#7fa6ff;padding:0 20px}
-@keyframes bob{0%,100%{transform:translateY(0) rotate(-10deg)}50%{transform:translateY(-24px) rotate(10deg)}}
+/* phones held upright: the "turn sideways" tip on the title screen */
+.nbp-tip{font-size:22px;line-height:1.8;color:#05070f;background:#2b6bff;padding:10px 22px;margin:0 0 26px;max-width:900px}
 /* NB-FIT: 2-column menus when a screen is too tall; end screens side by side (readout left, title + buttons right) */
 .screen.two .menu:not(.nrow){display:grid;grid-auto-flow:column;column-gap:28px;justify-content:center;align-items:stretch}
 .screen.side{flex-direction:row;gap:90px}
@@ -1588,14 +1573,372 @@ h1.big{font-size:72px;color:var(--blue);text-shadow:0 0 20px var(--blue),5px 5px
 })();
 /* NB-SCORES END */
 </script>
+<script id="nb-pad">
+/* NB-PAD START v1 — Neon Bread Arcade touch controller + phone layout.
+   Canonical copy: LogicNerds/neonbread/shared/nb-pad.js. Each game inlines this block
+   (tools/inject-nb-pad.py) so every game stays one self-contained file.
+
+   One control layout in every game, upright and sideways:
+     left column: move stick | middle: PAUSE | right column: 4-button diamond (PS5 face-button
+     positions: tri top, cir right, crs bottom, sq left) over a right stick.
+   Slots a game doesn't use are shown dimmed.
+
+   Phone layouts (touch devices only):
+     sideways + controls showing: the game sits between the two control columns.
+     upright + controls showing ("handheld"): HUD strip on top, the 16:9 picture under it at full
+       width, the control panel filling the rest.
+     upright, no controls (menus): the stage becomes a tall portrait page (menuW wide) so menus use
+       the full screen height; the game canvas is shown whole ("contain") behind them.
+
+   Stage games:  NBPad.init({ stage:'stage', canvas:'game', W0:1920, H0:1080, menuW:1080,
+                              theme:{a:'#39ff6a', b:'#ff4bd8'}, hud:{ rows:[[{x,y,w,h}, ...], ...], kMax },
+                              onTouch(), pause() })
+   Fluid games (GTA): NBPad.init({ fluid:true, onLayout(info), stripH(), ... }) — the game sizes itself.
+   Controls: NBPad.set({ left:{down,move,up}, right:{down,move,up}|null,
+                         btns:{ tri:{label,down,up,alt}|null, cir, crs, sq } })
+             (locked:true shows the label dimmed and ignores presses)
+             sticks get v = {x,y,m} (x,y clamped to the unit circle, m = length); up(v, tapped).
+   NBPad.show(on) shows/hides the controls (and switches the phone layout).
+   HUD strip: in the game's render, if (L = NBPad.hudLayer()) draw the HUD into L instead of the main
+   context, then NBPad.hudFlush(mainCtx): the listed regions go to the strip, the rest is drawn back. */
+(function () {
+  'use strict';
+  if (window.NBPad) return;
+  const D = document;
+  const isCoarse = () => window.matchMedia('(pointer: coarse)').matches;
+  const COL_MIN = 150, PANEL_MIN = 290;
+  const SLOTS = ['tri', 'cir', 'crs', 'sq'];
+
+  const st = {
+    cfg: null, ctl: { left: null, right: null, btns: {} }, shown: false,
+    info: { mode: 'desk', s: 1, sw: 1920, sh: 1080, stripH: 0 },
+    layer: null, lctx: null, rows: null, ks: [],
+  };
+  let root, colL, colR, lStick, rStick, pauseB, strip, sctx, probe;
+  const btnEl = {};
+
+  // ------------------------------------------------------------------ DOM + CSS
+  const CSS = `
+#nbpad{position:fixed;inset:0;z-index:10;display:none;pointer-events:none;font-family:inherit}
+#nbpad.on{display:block}
+#nbpad .nbp-col{position:absolute;pointer-events:none}
+#nbpad .nbp-stick{position:absolute;pointer-events:auto;touch-action:none}
+#nbpad .nbp-stick .nbp-base{position:absolute;inset:6%;border-radius:50%;border:3px solid var(--nbp-a);background:radial-gradient(circle,rgba(0,0,0,.35) 0%,rgba(0,0,0,.2) 60%,var(--nbp-a2) 100%);box-shadow:0 0 14px var(--nbp-a2)}
+#nbpad .nbp-stick .nbp-knob{position:absolute;left:50%;top:50%;width:38%;height:38%;margin:-19% 0 0 -19%;border-radius:50%;background:var(--nbp-a);opacity:.85;pointer-events:none;box-shadow:0 0 12px var(--nbp-a)}
+#nbpad .nbp-stick.down .nbp-base{background:radial-gradient(circle,rgba(0,0,0,.35) 0%,var(--nbp-a2) 100%)}
+#nbpad .nbp-b{position:absolute;pointer-events:auto;touch-action:none;display:flex;align-items:center;justify-content:center;text-align:center;line-height:1.35;border:3px solid var(--nbp-a);border-radius:12px;background:rgba(0,0,0,.35);color:var(--nbp-a);font-family:inherit;white-space:nowrap;user-select:none;-webkit-user-select:none}
+#nbpad .nbp-b.alt{border-color:var(--nbp-b);color:var(--nbp-b)}
+#nbpad .nbp-b.down{background:var(--nbp-a);color:#000}
+#nbpad .nbp-b.alt.down{background:var(--nbp-b);color:#000}
+#nbpad .nbp-b.lit{background:var(--nbp-b);color:#000;border-color:var(--nbp-b)}
+#nbpad .off{opacity:.2;pointer-events:none}
+#nbpad .off .nbp-knob{display:none}
+#nbpad #nbpPause{border-radius:8px}
+#nbpStrip{position:fixed;left:0;top:0;z-index:9;display:none;background:#000;border-bottom:2px solid var(--nbp-a);image-rendering:pixelated}
+#nbpStrip.on{display:block}
+/* phone held upright, menus: end screens stack instead of sitting side by side */
+body.nbp-pmenu .screen.side{flex-direction:column;gap:40px}
+body.nbp-pmenu .screen.side .sideL{min-width:0}
+body.nbp-pmenu .screen.side .sideR{max-width:100%}
+/* "turn your phone sideways" tip on title screens: phones held upright only */
+.nbp-tip{display:none}
+body.nbp-port .nbp-tip{display:block}`;
+
+  function el(tag, id, cls, parent) {
+    const e = D.createElement(tag); if (id) e.id = id; if (cls) e.className = cls; (parent || D.body).appendChild(e); return e;
+  }
+  function build() {
+    const s = D.createElement('style'); s.id = 'nbpad-css'; s.textContent = CSS; D.head.appendChild(s);
+    root = el('div', 'nbpad');
+    colL = el('div', 'nbpColL', 'nbp-col', root);
+    colR = el('div', 'nbpColR', 'nbp-col', root);
+    lStick = mkStick('nbpL', root);
+    rStick = mkStick('nbpR', root);
+    SLOTS.forEach(k => { btnEl[k] = el('div', 'nbpB_' + k, 'nbp-b', root); bindBtn(k); });
+    pauseB = el('div', 'nbpPause', 'nbp-b', root); pauseB.textContent = 'II';
+    bindPress(pauseB, () => { st.cfg.pause && st.cfg.pause(); }, null);
+    strip = el('canvas', 'nbpStrip'); sctx = strip.getContext('2d');
+    probe = el('div', 'nbpProbe');
+    probe.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;visibility:hidden;pointer-events:none;' +
+      'padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)';
+  }
+  function safe() {
+    const cs = getComputedStyle(probe);
+    return { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 };
+  }
+  function touched() { try { st.cfg.onTouch && st.cfg.onTouch(); } catch (e) { } }
+
+  // ------------------------------------------------------------------ buttons
+  const held = {};   // element id -> pointerId
+  function bindPress(e, down, up) {
+    e.addEventListener('pointerdown', ev => {
+      ev.preventDefault(); try { e.setPointerCapture(ev.pointerId); } catch (x) { }
+      held[e.id] = ev.pointerId; e.classList.add('down'); touched(); down && down();
+    });
+    const end = ev => {
+      if (held[e.id] !== ev.pointerId) return; delete held[e.id]; e.classList.remove('down'); up && up();
+    };
+    e.addEventListener('pointerup', end); e.addEventListener('pointercancel', end); e.addEventListener('lostpointercapture', end);
+  }
+  function bindBtn(k) {
+    const e = btnEl[k];
+    bindPress(e, () => { const b = st.ctl.btns[k]; b && b.down && b.down(); }, () => { const b = st.ctl.btns[k]; b && b.up && b.up(); });
+  }
+
+  // ------------------------------------------------------------------ sticks
+  function mkStick(id, parent) {
+    const e = el('div', id, 'nbp-stick', parent);
+    el('div', null, 'nbp-base', e);
+    const knob = el('div', null, 'nbp-knob', e);
+    const side = id === 'nbpL' ? 'left' : 'right';
+    let ptr = null, t0 = 0, maxM = 0, v = { x: 0, y: 0, m: 0 };
+    const calc = ev => {
+      const r = e.getBoundingClientRect(), R = r.width * 0.36;
+      let x = (ev.clientX - (r.left + r.width / 2)) / R, y = (ev.clientY - (r.top + r.height / 2)) / R;
+      const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
+      v = { x, y, m: Math.min(1, m) }; maxM = Math.max(maxM, v.m);
+      knob.style.transform = `translate(${x * R}px,${y * R}px)`;
+      return v;
+    };
+    e.addEventListener('pointerdown', ev => {
+      if (ptr !== null) return;
+      ev.preventDefault(); try { e.setPointerCapture(ev.pointerId); } catch (x) { }
+      ptr = ev.pointerId; t0 = performance.now(); maxM = 0; e.classList.add('down'); touched();
+      const c = st.ctl[side]; calc(ev); c && c.down && c.down(v);
+    });
+    e.addEventListener('pointermove', ev => {
+      if (ev.pointerId !== ptr) return; const c = st.ctl[side]; calc(ev); c && c.move && c.move(v);
+    });
+    const end = ev => {
+      if (ev.pointerId !== ptr) return; ptr = null; e.classList.remove('down');
+      knob.style.transform = '';
+      const tapped = performance.now() - t0 < 260 && maxM < 0.4;
+      const c = st.ctl[side]; const last = v; v = { x: 0, y: 0, m: 0 };
+      c && c.up && c.up(last, tapped);
+    };
+    e.addEventListener('pointerup', end); e.addEventListener('pointercancel', end); e.addEventListener('lostpointercapture', end);
+    e._release = () => { if (ptr === null) return; const p = ptr; ptr = null; e.classList.remove('down'); knob.style.transform = ''; v = { x: 0, y: 0, m: 0 }; try { e.releasePointerCapture(p); } catch (x) { } };
+    return e;
+  }
+
+  // ------------------------------------------------------------------ controls config
+  function set(ctl) {
+    if ('left' in ctl) st.ctl.left = ctl.left;
+    if ('right' in ctl) st.ctl.right = ctl.right;
+    if (ctl.btns) {
+      // a button whose action changes mid-press must not keep a stale "down"
+      SLOTS.forEach(k => { if (k in ctl.btns) { const e = btnEl[k]; if (held[e.id] !== undefined) { delete held[e.id]; e.classList.remove('down'); } st.ctl.btns[k] = ctl.btns[k]; } });
+    }
+    paint();
+  }
+  function paint() {
+    lStick.classList.toggle('off', !st.ctl.left);
+    rStick.classList.toggle('off', !st.ctl.right);
+    SLOTS.forEach(k => {
+      const b = st.ctl.btns[k], e = btnEl[k];
+      e.classList.toggle('off', !b || !!b.locked); e.classList.toggle('alt', !!(b && b.alt));
+      e.innerHTML = b ? b.label : '';
+    });
+    fitLabels();
+  }
+  function lit(slot, on) { const e = btnEl[slot]; if (e) e.classList.toggle('lit', !!on); }
+  function fitLabels() {
+    SLOTS.concat(['pause']).forEach(k => {
+      const e = k === 'pause' ? pauseB : btnEl[k]; const w = parseFloat(e.style.width) || 0, h = parseFloat(e.style.height) || 0;
+      if (!w) return;
+      const lines = (e.innerHTML || '').split(/<br\s*\/?>/i).map(s => s.replace(/<[^>]*>/g, '').replace(/&[a-z]+;/g, 'x'));
+      const n = Math.max(1, ...lines.map(s => s.length)), rows = Math.max(1, lines.length);
+      e.style.fontSize = Math.max(6, Math.min(h * 0.34 / rows * 1.15, (w - 10) / n, 15)).toFixed(1) + 'px';
+    });
+  }
+  function release() {
+    if (!root) return;
+    lStick._release(); rStick._release();
+    for (const id in held) { const e = D.getElementById(id); if (e) e.classList.remove('down'); delete held[id]; }
+    const L = st.ctl.left, R = st.ctl.right, z = { x: 0, y: 0, m: 0 };
+    try { L && L.move && L.move(z); } catch (e) { }
+    try { R && R.cancel && R.cancel(); } catch (e) { }
+  }
+
+  // ------------------------------------------------------------------ layout
+  function place(e, x, y, w, h) { e.style.left = x + 'px'; e.style.top = y + 'px'; e.style.width = w + 'px'; e.style.height = h + 'px'; }
+  // left column: move stick. right column: diamond over the right stick. Both sticks share a centre line.
+  function placeCols(L, R, portrait) {
+    place(colL, L.x, L.y, L.w, L.h); place(colR, R.x, R.y, R.w, R.h);
+    const Dm = Math.min(R.w * 0.96, R.h * (portrait ? 0.5 : 0.47));
+    const bw = Dm * 0.47, bh = Dm * 0.3;
+    const stick = Math.min(R.w * 0.92, R.h - Dm - (portrait ? 26 : 14), portrait ? 190 : 150);
+    const gap = portrait ? Math.max(14, (R.h - Dm - stick) * 0.3) : Math.max(8, (R.h - Dm - stick) * 0.4);
+    const top = R.y + (R.h - Dm - gap - stick) / 2;
+    const dx = R.x + (R.w - Dm) / 2, dy = top;
+    place(btnEl.tri, dx + (Dm - bw) / 2, dy, bw, bh);
+    place(btnEl.sq, dx, dy + (Dm - bh) / 2, bw, bh);
+    place(btnEl.cir, dx + Dm - bw, dy + (Dm - bh) / 2, bw, bh);
+    place(btnEl.crs, dx + (Dm - bw) / 2, dy + Dm - bh, bw, bh);
+    const sy = top + Dm + gap;
+    place(rStick, R.x + (R.w - stick) / 2, sy, stick, stick);
+    const ls = Math.min(L.w * 0.95, portrait ? 200 : 160, L.h);
+    const cy = Math.min(sy + stick / 2, L.y + L.h - ls / 2);
+    place(lStick, L.x + (L.w - ls) / 2, cy - ls / 2, ls, ls);
+  }
+  function layout() {
+    const c = st.cfg; if (!c) return st.info;
+    const vw = window.innerWidth, vh = window.innerHeight, sf = safe();
+    const coarse = isCoarse(), port = vh > vw * 1.02, padOn = st.shown && coarse;
+    const mode = !coarse ? 'desk' : port ? (padOn ? 'pplay' : 'pmenu') : (padOn ? 'land' : 'lmenu');
+    const W0 = c.W0 || 1920, H0 = c.H0 || 1080;
+    const info = { mode, vw, vh, safe: sf, coarse, port, padOn, s: 1, sw: W0, sh: H0, stripH: 0, rect: null };
+    D.body.classList.toggle('nbp-port', coarse && port);
+    D.body.classList.toggle('nbp-pplay', mode === 'pplay');
+    D.body.classList.toggle('nbp-pmenu', mode === 'pmenu');
+    D.body.classList.toggle('nbp-land', mode === 'land');
+    let rect;
+    if (mode === 'pplay') {
+      let stripH = c.fluid ? (c.stripH ? c.stripH(vw) : 0) : stripHeight(vw);
+      // short phones: the strip shrinks so the controls keep at least PANEL_MIN under the picture
+      const room = vh - sf.t - vw * H0 / W0 - PANEL_MIN - Math.max(10, sf.b);
+      if (!c.fluid && st.rows && stripH > room && room > 30) { const f = room / stripH; st.ks = st.ks.map(k => k * f); stripH = Math.floor(room); }
+      info.stripH = stripH;
+      rect = { x: 0, y: sf.t + stripH, w: vw, h: vw * H0 / W0 };
+      info.s = vw / W0;
+      // control panel: everything under the picture
+      const py = rect.y + rect.h + 6, ph = vh - py - Math.max(10, sf.b);
+      const cw = vw * 0.42;
+      placeCols({ x: Math.max(4, sf.l), y: py, w: cw, h: ph }, { x: vw - cw - Math.max(4, sf.r), y: py, w: cw, h: ph }, true);
+      const pw = Math.min(64, vw * 0.15), phh = 30;
+      place(pauseB, (vw - pw) / 2, py + ph / 2 - phh / 2, pw, phh);
+      strip.classList.toggle('on', !c.fluid && !!st.rows);
+      if (!c.fluid && st.rows) sizeStrip(vw, stripH, sf.t);
+    } else {
+      strip.classList.remove('on');
+      if (mode === 'land') {
+        const s = Math.min((vw - 2 * COL_MIN) / W0, vh / H0), w = W0 * s, h = H0 * s;
+        rect = { x: (vw - w) / 2, y: (vh - h) / 2, w, h }; info.s = s;
+        const cw = rect.x;
+        placeCols({ x: Math.max(4, sf.l), y: Math.max(8, sf.t), w: cw - Math.max(4, sf.l) - 4, h: vh - Math.max(8, sf.t) - Math.max(10, sf.b) },
+          { x: vw - cw + 4, y: Math.max(8, sf.t), w: cw - Math.max(4, sf.r) - 8, h: vh - Math.max(8, sf.t) - Math.max(10, sf.b) }, false);
+        const pw = 64, phh = 28;
+        place(pauseB, (vw - pw) / 2, Math.max(4, sf.t), pw, phh);
+      } else if (mode === 'pmenu' && !c.fluid) {
+        const Wm = c.menuW || 1080, Hm = Math.round(Wm * vh / vw);
+        info.sw = Wm; info.sh = Hm; info.s = vw / Wm;
+        rect = { x: 0, y: 0, w: vw, h: vh };
+      } else {
+        const s = Math.min(vw / W0, vh / H0), w = W0 * s, h = H0 * s;
+        rect = { x: (vw - w) / 2, y: (vh - h) / 2, w, h }; info.s = s;
+      }
+    }
+    info.rect = rect;
+    if (!c.fluid) applyStage(info, W0, H0);
+    st.info = info;
+    fitLabels();
+    try { c.onLayout && c.onLayout(info); } catch (e) { console.error(e); }
+    window.dispatchEvent(new Event('nbpadlayout'));
+    return info;
+  }
+  function applyStage(info, W0, H0) {
+    const stage = D.getElementById(st.cfg.stage || 'stage'), cv = D.getElementById(st.cfg.canvas || 'game');
+    if (!stage) return;
+    const r = info.rect;
+    stage.style.left = r.x + 'px'; stage.style.top = r.y + 'px';
+    stage.style.width = info.sw + 'px'; stage.style.height = info.sh + 'px';
+    stage.style.transformOrigin = '0 0';
+    stage.style.transform = `scale(${info.s})`;
+    if (!cv) return;
+    if (info.mode === 'pmenu') {
+      const k = info.sw / W0, h = H0 * k;
+      cv.style.position = 'absolute'; cv.style.left = '0px'; cv.style.top = ((info.sh - h) / 2) + 'px';
+      cv.style.width = info.sw + 'px'; cv.style.height = h + 'px';
+    } else { cv.style.position = ''; cv.style.left = ''; cv.style.top = ''; cv.style.width = ''; cv.style.height = ''; }
+  }
+
+  // ------------------------------------------------------------------ HUD strip
+  const STRIP_PAD = 6, ROW_GAP = 4, GAPV = 30;
+  // every row is scaled to fit the width, but no row gets bigger than the tightest normal row, so text
+  // sizes match; a row holding a region marked wide:true (e.g. a full-width party bar) just fits itself
+  const rowW = row => row.reduce((a, r) => a + r.w, 0) + (row.length - 1) * GAPV;
+  const isWide = row => row.some(r => r.wide);
+  function rowScales(vw) {
+    const fit = row => (vw - 2 * STRIP_PAD) / rowW(row);
+    let K = Infinity; st.rows.forEach(row => { if (!isWide(row)) K = Math.min(K, fit(row)); });
+    if (K === Infinity) K = 1;
+    if (st.cfg.hud && st.cfg.hud.kMax) K = Math.min(K, st.cfg.hud.kMax * vw / 390);
+    return st.rows.map(row => Math.min(K, fit(row)));
+  }
+  function stripHeight(vw) {
+    if (!st.rows) return 0;
+    const ks = rowScales(vw); st.ks = ks;
+    return Math.ceil(st.rows.reduce((a, row, i) => a + Math.max(...row.map(r => r.h)) * ks[i], 0) + (st.rows.length - 1) * ROW_GAP + 2 * STRIP_PAD + 2);
+  }
+  function sizeStrip(vw, h, top) {
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    strip.style.top = '0px'; strip.style.width = vw + 'px'; strip.style.height = (h + top) + 'px';
+    const W = Math.round(vw * dpr), H = Math.round((h + top) * dpr);
+    if (strip.width !== W || strip.height !== H) { strip.width = W; strip.height = H; }
+    st.stripTop = top; st.dpr = dpr;
+  }
+  function hudLayer() {
+    if (st.info.mode !== 'pplay' || !st.rows || !st.cfg || st.cfg.fluid) return null;
+    const W0 = st.cfg.W0 || 1920, H0 = st.cfg.H0 || 1080;
+    if (!st.layer) { st.layer = D.createElement('canvas'); st.layer.width = W0; st.layer.height = H0; st.lctx = st.layer.getContext('2d'); }
+    st.lctx.setTransform(1, 0, 0, 1, 0, 0); st.lctx.clearRect(0, 0, W0, H0);
+    return st.lctx;
+  }
+  function hudFlush(main) {
+    if (!st.layer) return;
+    const vw = st.info.vw, dpr = st.dpr;
+    sctx.setTransform(1, 0, 0, 1, 0, 0); sctx.clearRect(0, 0, strip.width, strip.height);
+    sctx.imageSmoothingEnabled = true;
+    let y = (st.stripTop + STRIP_PAD) * dpr;
+    st.rows.forEach((row, ri) => {
+      const k = st.ks[ri] * dpr, rh = Math.max(...row.map(r => r.h)) * k;
+      const total = row.reduce((a, r) => a + r.w * k, 0);
+      const free = vw * dpr - 2 * STRIP_PAD * dpr - total;
+      let x = STRIP_PAD * dpr + (row.length === 1 ? (row[0].align === 'left' ? 0 : row[0].align === 'right' ? free : free / 2) : 0);
+      const gap = row.length > 1 ? free / (row.length - 1) : 0;
+      row.forEach(r => {
+        sctx.drawImage(st.layer, r.x, r.y, r.w, r.h, Math.round(x), Math.round(y + (rh - r.h * k) / 2), Math.round(r.w * k), Math.round(r.h * k));
+        x += r.w * k + gap;
+      });
+      y += rh + ROW_GAP * dpr;
+    });
+    st.rows.forEach(row => row.forEach(r => st.lctx.clearRect(r.x, r.y, r.w, r.h)));
+    main.drawImage(st.layer, 0, 0);
+  }
+
+  // ------------------------------------------------------------------ public
+  function init(cfg) {
+    st.cfg = cfg;
+    if (!root) build();
+    const t = cfg.theme || {};
+    const css = D.documentElement.style;
+    css.setProperty('--nbp-a', t.a || '#39ff6a'); css.setProperty('--nbp-b', t.b || t.a || '#ff4bd8');
+    css.setProperty('--nbp-a2', t.a2 || 'rgba(255,255,255,.12)');
+    st.rows = cfg.hud && cfg.hud.rows ? cfg.hud.rows : null;
+    window.addEventListener('resize', layout);
+    window.addEventListener('orientationchange', () => setTimeout(layout, 200));
+    paint(); layout();
+  }
+  function setHud(rows) { if (rows === st.rows) return; st.rows = rows; layout(); }
+  function show(on) {
+    if (!root) return;
+    on = !!on && isCoarse();
+    if (on === st.shown) return;
+    st.shown = on; root.classList.toggle('on', on);
+    if (!on) release();
+    layout();
+  }
+  window.NBPad = {
+    init, set, show, layout, release, lit, setHud, hudLayer, hudFlush,
+    get info() { return st.info; },
+    get shown() { return st.shown; },
+    sw: () => st.info.sw, sh: () => st.info.sh,
+  };
+})();
+/* NB-PAD END */
+</script>
 </head>
 <body>
-<div id="rotate"><canvas id="rotateChonx" width="22" height="26"></canvas><p>ROTATE YOUR PHONE<br>SHIFT STARTS NOW.</p></div>
-<div id="touch">
-  <div class="tb" id="tPause">II</div>
-  <div class="tb" id="tPad"><i style="top:6px;left:50%;transform:translateX(-50%)">&#9650;</i><i style="bottom:6px;left:50%;transform:translateX(-50%)">&#9660;</i><i style="left:6px;top:50%;transform:translateY(-50%)">&#9664;</i><i style="right:6px;top:50%;transform:translateY(-50%)">&#9654;</i><div class="knob" id="tKnob"></div></div>
-  <div id="tRight"><div class="tb rd" id="tReload">RELOAD</div><div class="tb" id="tCover">COVER<br>(HOLD)</div></div>
-</div>
 <div id="stage">
   <canvas id="game" width="1920" height="1080"></canvas>
   <div id="chips"><button class="chip" id="cPause">II</button></div>
@@ -1603,6 +1946,7 @@ h1.big{font-size:72px;color:var(--blue);text-shadow:0 0 20px var(--blue),5px 5px
   <div class="screen" id="title">
     <div class="logo">CHONX<b>FIVE O</b></div>
     <div class="tag">READY. AIM. CHONK.</div>
+    <div class="nbp-tip">TIP: TURN YOUR PHONE SIDEWAYS FOR A BIGGER SCREEN</div>
     <div class="menu" id="titleMenu"></div>
     <div class="best" id="titleBest"></div>
     <div class="hint" id="titleHint"></div>
@@ -1658,7 +2002,7 @@ const BEST_KEY = 'fiveo_best', MUTE_KEY = 'fiveo_mute', GORE_KEY = 'fiveo_gore';
 const DEAD = 0.25;
 
 const canvas = document.getElementById('game');
-const ctx = canvas.getContext('2d');
+let ctx = canvas.getContext('2d');
 const world = document.createElement('canvas');
 world.width = VW; world.height = VH;
 const wctx = world.getContext('2d');
@@ -1748,7 +2092,7 @@ const Input = {
   mouse: { x: VW / 2, y: VH / 2, down: false, rdown: false, moved: 0, inside: false },
   edge: { fire: false, pause: false, reload: false, skip: false },
   menu: { up: false, down: false, left: false, right: false, ok: false, back: false },
-  touch: { mx: 0, my: 0, fire: false, cover: false },
+  touch: { mx: 0, my: 0, rx: 0, ry: 0, fire: false, cover: false },
 };
 const KEYMOVE = { KeyW: [0, -1], KeyS: [0, 1], KeyA: [-1, 0], KeyD: [1, 0] };
 const KEYAIM = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
@@ -1856,39 +2200,38 @@ const coverHeld = () => Input.keys.KeyC || Input.keys.Space || (Input.pad.on && 
 // ---------------------------------------------------------------------
 // TOUCH: control columns at the sides
 // ---------------------------------------------------------------------
-const touchHeld = {};
-function bindTouch(el, onDown, onUp) {
-  el.addEventListener('pointerdown', e => {
-    e.preventDefault(); try { el.setPointerCapture(e.pointerId); } catch (err) { }
-    touchHeld[el.id] = e.pointerId; el.classList.add('down'); Input.dev = 'touch'; Audio2.unlock(); onDown && onDown();
-  });
-  const up = e => { if (touchHeld[el.id] !== e.pointerId) return; delete touchHeld[el.id]; el.classList.remove('down'); onUp && onUp(); };
-  el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up); el.addEventListener('lostpointercapture', up);
-}
-let padPtr = null;
+// ---- touch controls: the shared Neon Bread pad ----
+// left stick moves Chonx; right stick drags the crosshair and fires when you let go (a quick tap on it
+// fires again at the same spot). Tapping the picture still moves the crosshair there and fires.
+const HUD_ROWS = [[{ x: 30, y: 28, w: 500, h: 176, align: 'left' }], [{ x: 1380, y: 36, w: 510, h: 116, align: 'right' }]];
+const HUD_ROWS_BOSS = HUD_ROWS.concat([[{ x: 640, y: 30, w: 640, h: 80 }]]);
 function releaseAllTouch() {
-  document.querySelectorAll('.tb.down').forEach(e => e.classList.remove('down'));
-  for (const k in touchHeld) delete touchHeld[k];
-  const T = Input.touch; T.mx = T.my = 0; T.fire = T.cover = false; padPtr = null; tapPtr = null;
-  const kn = $('tKnob'); if (kn) { kn.style.left = '50%'; kn.style.top = '50%'; }
+  const T = Input.touch; T.mx = T.my = T.rx = T.ry = 0; T.fire = T.cover = false; tapPtr = null;
+  if (window.NBPad) NBPad.release();
 }
 function setupTouch() {
-  const pad = $('tPad'), kn = $('tKnob');
-  const upd = e => {
-    const r = pad.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-    let dx = (e.clientX - cx) / (r.width * 0.36), dy = (e.clientY - cy) / (Math.min(r.height, r.width * 1.2) * 0.36);
-    const m = Math.hypot(dx, dy); if (m > 1) { dx /= m; dy /= m; }
-    const dd = Math.hypot(dx, dy) < 0.2 ? 0 : 1;
-    Input.touch.mx = dx * dd; Input.touch.my = dy * dd;
-    kn.style.left = (50 + dx * 36) + '%'; kn.style.top = (50 + dy * 36 * r.width / r.height * 1.2) + '%';
-  };
-  pad.addEventListener('pointerdown', e => { e.preventDefault(); try { pad.setPointerCapture(e.pointerId); } catch (err) { } padPtr = e.pointerId; Input.dev = 'touch'; Audio2.unlock(); upd(e); });
-  pad.addEventListener('pointermove', e => { if (padPtr === e.pointerId) upd(e); });
-  const end = e => { if (padPtr !== e.pointerId) return; padPtr = null; Input.touch.mx = Input.touch.my = 0; kn.style.left = '50%'; kn.style.top = '50%'; };
-  pad.addEventListener('pointerup', end); pad.addEventListener('pointercancel', end); pad.addEventListener('lostpointercapture', end);
-  bindTouch($('tReload'), () => { Input.edge.reload = true; });
-  bindTouch($('tCover'), () => { Input.touch.cover = true; }, () => { Input.touch.cover = false; });
-  $('tPause').addEventListener('pointerdown', e => { e.preventDefault(); Input.edge.pause = true; });
+  NBPad.init({
+    stage: 'stage', canvas: 'game', W0: 1920, H0: 1080, menuW: 1080,
+    theme: { a: '#2b6bff', b: '#ff2a3d', a2: 'rgba(43,107,255,.2)' },
+    hud: { rows: HUD_ROWS, kMax: 0.5 },
+    onTouch: () => { Input.dev = 'touch'; Audio2.unlock(); },
+    pause: () => { Input.edge.pause = true; },
+    onLayout: () => { HUDK = isCoarse() ? 1.35 : 1; },
+  });
+  const aim = v => { Input.touch.rx = v.m < 0.12 ? 0 : v.x; Input.touch.ry = v.m < 0.12 ? 0 : v.y; };
+  NBPad.set({
+    left: { move: v => { const dd = v.m < 0.2 ? 0 : 1; Input.touch.mx = v.x * dd; Input.touch.my = v.y * dd; } },
+    right: {
+      down: aim, move: aim,
+      up: () => { Input.touch.rx = Input.touch.ry = 0; Input.edge.fire = true; Input.edge.skip = true; },
+      cancel: () => { Input.touch.rx = Input.touch.ry = 0; },
+    },
+    btns: {
+      sq: { label: 'RELOAD', down: () => { Input.edge.reload = true; } },
+      cir: { label: 'COVER', alt: true, down: () => { Input.touch.cover = true; }, up: () => { Input.touch.cover = false; } },
+      tri: null, crs: null,
+    },
+  });
 }
 const isCoarse = () => window.matchMedia('(pointer: coarse)').matches;
 
@@ -1993,27 +2336,18 @@ function toggleFullscreen() {
   } catch (e) { }
 }
 let HUDK = 1;
-const TOUCH_COL_MIN = 150;
-function layout() {
-  const vw = window.innerWidth, vh = window.innerHeight;
-  let s = Math.min(vw / 1920, vh / 1080);
-  if (isCoarse() && vw > vh && $('touch').classList.contains('on')) s = Math.min((vw - 2 * TOUCH_COL_MIN) / 1920, vh / 1080);
-  $('stage').style.transform = `translate(-50%,-50%) scale(${s})`;
-  document.documentElement.style.setProperty('--cw', Math.max(0, (vw - 1920 * s) / 2) + 'px');
-  $('rotate').classList.toggle('on', isCoarse() && vh > vw);
-  HUDK = isCoarse() ? 1.35 : 1;
-}
-window.addEventListener('resize', layout);
-window.addEventListener('orientationchange', () => setTimeout(layout, 200));
+// stage layout (sideways / upright handheld / upright menus / desktop) lives in the shared pad
+function layout() { NBPad.layout(); }
 // NB-FIT: keeps every menu screen inside the 1920x1080 stage on any screen.
 // 1) If a screen is too tall, its menu buttons go to 2 columns (first half left, second half right,
 //    so up/down still walks the list in order). 2) Anything still too big is zoomed down to fit.
 // On touch, the stage only leaves room for the side control columns while those controls are showing,
 // so menus get the full screen height.
 const NBFit = (() => {
-  const stage = document.getElementById('stage'), AV_H = 1010, AV_W = 1850;
+  const stage = document.getElementById('stage');
+  const AVH = () => NBPad.sh() - 70, AVW = () => NBPad.sw() - 70;
   function extent(sc) {
-    const r = sc.getBoundingClientRect(), k = r.height / 1080 || 1;
+    const r = sc.getBoundingClientRect(), k = r.height / NBPad.sh() || 1;
     let t = Infinity, b = -Infinity, l = Infinity, rr = -Infinity;
     for (const c of sc.children) {
       const cs = getComputedStyle(c);
@@ -2031,12 +2365,12 @@ const NBFit = (() => {
     const menus = [...sc.querySelectorAll('.menu:not(.nrow)')];
     menus.forEach(m => { m.style.gridTemplateRows = ''; });
     let e = extent(sc);
-    if (e.h > AV_H) {
+    if (e.h > AVH()) {
       let two = false;
       menus.forEach(m => { const n = m.children.length; if (n >= 4) { m.style.gridTemplateRows = 'repeat(' + Math.ceil(n / 2) + ', auto)'; two = true; } });
       if (two) { sc.classList.add('two'); e = extent(sc); }
     }
-    const z = Math.min(1, e.h ? AV_H / e.h : 1, e.w ? AV_W / e.w : 1);
+    const z = Math.min(1, e.h ? AVH() / e.h : 1, e.w ? AVW() / e.w : 1);
     if (z < 0.995) for (const c of sc.children) c.style.zoom = z.toFixed(3);
   }
   let busy = false, queued = false;
@@ -2054,8 +2388,8 @@ const NBFit = (() => {
   });
   obs.observe(stage, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] });
   // the control columns come and go with the touch controls, so re-run the stage layout when they do
-  const touch = document.getElementById('touch');
-  if (touch) new MutationObserver(() => { layout(); }).observe(touch, { attributes: true, attributeFilter: ['class'] });
+  // the phone layout changes when the controls come and go (or the phone turns): re-fit then
+  window.addEventListener('nbpadlayout', queue);
   window.addEventListener('resize', queue);
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(queue);
   return { fit: queue };
@@ -3118,6 +3452,7 @@ function updateAim() {
   if (Input.dev === 'mouse' || (Input.mouse.moved > 0 && Input.mouse.inside)) { Aim.x = clamp(Input.mouse.x, 0, VW - 1); Aim.y = clamp(Input.mouse.y, 0, VH - 1); return; }
   let vx = 0, vy = 0;
   if (Input.pad.on) { vx += Input.pad.rx || 0; vy += Input.pad.ry || 0; }
+  vx += Input.touch.rx || 0; vy += Input.touch.ry || 0;   // touch: right stick
   for (const k in KEYAIM) if (Input.keys[k]) { vx += KEYAIM[k][0]; vy += KEYAIM[k][1]; }
   const m = Math.hypot(vx, vy);
   if (m > 0) {
@@ -4073,6 +4408,40 @@ function btnName(act) {
   if (Input.dev === 'pad') return padPS() ? { cover: 'HOLD CIRCLE', reload: '[SQUARE]' }[act] : { cover: 'HOLD B', reload: '[X]' }[act];
   return { cover: 'HOLD C', reload: '[R]' }[act];
 }
+let NO_XHAIR = false;
+// phone held upright: the corner HUD goes to the strip above the picture (drawn at HUDK 1); the crosshair stays
+function drawHUDMaybeStrip() {
+  const hudL = NBPad.hudLayer();
+  if (!hudL) { drawHUD(); return; }
+  NBPad.setHud(STG.boss && !STG.boss.dead ? HUD_ROWS_BOSS : HUD_ROWS);
+  const main = ctx, k = HUDK; ctx = hudL; HUDK = 1; NO_XHAIR = true;
+  try { drawHUD(); } finally { ctx = main; HUDK = k; NO_XHAIR = false; }
+  NBPad.hudFlush(ctx);
+  drawCrosshair(PL);
+}
+function drawCrosshair(P) {
+  if (!P.dead) {
+    const over = Targets.some(t => (t.kind === 'enemy' || t.kind === 'boss' || t.kind === 'proj') && inR(t.r, Aim.x, Aim.y, t.shrink || 0));
+    const overCiv = Targets.some(t => t.kind === 'civ' && inR(t.r, Aim.x, Aim.y, t.shrink || 0));
+    const cx = Aim.x * SCALE, cy = Aim.y * SCALE, col = overCiv ? '#39ff6a' : over ? '#ff2a3d' : '#ffffff', R = P.ducking ? 16 : 22;
+    const ret = FX.eq.reticle;
+    if (ret === 'donut') {
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 16; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.stroke();
+      ctx.strokeStyle = '#e8a860'; ctx.lineWidth = 12; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.stroke();
+      ctx.strokeStyle = over ? '#ff2a3d' : overCiv ? '#39ff6a' : '#ff8ac8'; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.stroke();
+      ['#2bf3ff', '#ffe14d', '#ffffff', '#7dff4a', '#ff2a3d', '#2bf3ff'].forEach((c, i) => { const a = i * 1.05 + 0.3; ctx.fillStyle = c; ctx.fillRect(cx + Math.cos(a) * R - 2, cy + Math.sin(a) * R - 2, 4, 4); });
+    } else {
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.stroke();
+      ctx.strokeStyle = col; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.stroke();
+    }
+    if (ret === 'badge') { ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(cx, cy, 11, 13, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#ffd23a'; ctx.beginPath(); ctx.ellipse(cx, cy, 9, 11, 0, 0, 7); ctx.fill(); ctx.fillStyle = col === '#ffffff' ? '#2b6bff' : col; ctx.fillRect(cx - 3, cy - 3, 6, 6); }
+    if (ret === 'star') { ctx.fillStyle = '#000'; ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 6 : 14; ctx.lineTo(cx + Math.cos(a) * (r + 2), cy + Math.sin(a) * (r + 2)); } ctx.fill(); ctx.fillStyle = '#ffd23a'; ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 5 : 12; ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } ctx.fill(); }
+    if (ret === 'skull') { ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(cx, cy - 2, 11, 0, 7); ctx.fill(); ctx.fillRect(cx - 7, cy + 4, 14, 8); ctx.fillStyle = '#f4f4f4'; ctx.beginPath(); ctx.arc(cx, cy - 2, 9, 0, 7); ctx.fill(); ctx.fillRect(cx - 5, cy + 4, 10, 6); ctx.fillStyle = '#111'; ctx.fillRect(cx - 6, cy - 4, 4, 4); ctx.fillRect(cx + 2, cy - 4, 4, 4); }
+    ctx.fillStyle = '#000'; [[-R - 14, -3, 16, 6], [R - 2, -3, 16, 6], [-3, -R - 14, 6, 16], [-3, R - 2, 6, 16]].forEach(([x, y, w, h]) => ctx.fillRect(cx + x - 1, cy + y - 1, w + 2, h + 2));
+    ctx.fillStyle = col; [[-R - 14, -2, 16, 4], [R - 2, -2, 16, 4], [-2, -R - 14, 4, 16], [-2, R - 2, 4, 16]].forEach(([x, y, w, h]) => ctx.fillRect(cx + x, cy + y, w, h));
+    ctx.fillRect(cx - 2, cy - 2, 4, 4);
+  }
+}
 function drawHUD() {
   const P = PL;
   // HP + body armor (same size bar under it, only while you have some)
@@ -4117,28 +4486,7 @@ function drawHUD() {
     txt(f.text, sx, sy - (f.max - f.life) * 0.8, 22, f.color, 'center');
     ctx.globalAlpha = 1;
   }
-  // crosshair
-  if (!P.dead) {
-    const over = Targets.some(t => (t.kind === 'enemy' || t.kind === 'boss' || t.kind === 'proj') && inR(t.r, Aim.x, Aim.y, t.shrink || 0));
-    const overCiv = Targets.some(t => t.kind === 'civ' && inR(t.r, Aim.x, Aim.y, t.shrink || 0));
-    const cx = Aim.x * SCALE, cy = Aim.y * SCALE, col = overCiv ? '#39ff6a' : over ? '#ff2a3d' : '#ffffff', R = P.ducking ? 16 : 22;
-    const ret = FX.eq.reticle;
-    if (ret === 'donut') {
-      ctx.strokeStyle = '#000'; ctx.lineWidth = 16; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.stroke();
-      ctx.strokeStyle = '#e8a860'; ctx.lineWidth = 12; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.stroke();
-      ctx.strokeStyle = over ? '#ff2a3d' : overCiv ? '#39ff6a' : '#ff8ac8'; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.stroke();
-      ['#2bf3ff', '#ffe14d', '#ffffff', '#7dff4a', '#ff2a3d', '#2bf3ff'].forEach((c, i) => { const a = i * 1.05 + 0.3; ctx.fillStyle = c; ctx.fillRect(cx + Math.cos(a) * R - 2, cy + Math.sin(a) * R - 2, 4, 4); });
-    } else {
-      ctx.strokeStyle = '#000'; ctx.lineWidth = 8; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.stroke();
-      ctx.strokeStyle = col; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.stroke();
-    }
-    if (ret === 'badge') { ctx.fillStyle = '#000'; ctx.beginPath(); ctx.ellipse(cx, cy, 11, 13, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#ffd23a'; ctx.beginPath(); ctx.ellipse(cx, cy, 9, 11, 0, 0, 7); ctx.fill(); ctx.fillStyle = col === '#ffffff' ? '#2b6bff' : col; ctx.fillRect(cx - 3, cy - 3, 6, 6); }
-    if (ret === 'star') { ctx.fillStyle = '#000'; ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 6 : 14; ctx.lineTo(cx + Math.cos(a) * (r + 2), cy + Math.sin(a) * (r + 2)); } ctx.fill(); ctx.fillStyle = '#ffd23a'; ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 5 : 12; ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r); } ctx.fill(); }
-    if (ret === 'skull') { ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(cx, cy - 2, 11, 0, 7); ctx.fill(); ctx.fillRect(cx - 7, cy + 4, 14, 8); ctx.fillStyle = '#f4f4f4'; ctx.beginPath(); ctx.arc(cx, cy - 2, 9, 0, 7); ctx.fill(); ctx.fillRect(cx - 5, cy + 4, 10, 6); ctx.fillStyle = '#111'; ctx.fillRect(cx - 6, cy - 4, 4, 4); ctx.fillRect(cx + 2, cy - 4, 4, 4); }
-    ctx.fillStyle = '#000'; [[-R - 14, -3, 16, 6], [R - 2, -3, 16, 6], [-3, -R - 14, 6, 16], [-3, R - 2, 6, 16]].forEach(([x, y, w, h]) => ctx.fillRect(cx + x - 1, cy + y - 1, w + 2, h + 2));
-    ctx.fillStyle = col; [[-R - 14, -2, 16, 4], [R - 2, -2, 16, 4], [-2, -R - 14, 4, 16], [-2, R - 2, 4, 16]].forEach(([x, y, w, h]) => ctx.fillRect(cx + x, cy + y, w, h));
-    ctx.fillRect(cx - 2, cy - 2, 4, 4);
-  }
+  if (!NO_XHAIR) drawCrosshair(P);
   // banner
   if (G.banner) {
     const bn = G.banner, kk = Math.min(1, (bn.max - bn.t) / 8, bn.t / 12);
@@ -4213,7 +4561,7 @@ function showTitle() {
   const best = Best.get();
   $('titleBest').textContent = best ? 'BEST: ' + best.toLocaleString('en-US') : '';
   $('titleHint').innerHTML = isCoarse()
-    ? 'LEFT PAD MOVES CHONX &middot; TAP THE SCREEN TO SHOOT &middot; RELOAD + COVER ON THE RIGHT'
+    ? 'LEFT STICK MOVES CHONX &middot; RIGHT STICK AIMS, LET GO TO SHOOT (OR TAP THE SCREEN) &middot; RELOAD + COVER'
     : 'KEYS: WASD MOVE &middot; MOUSE AIM &middot; CLICK FIRE &middot; R / RIGHT CLICK RELOAD &middot; HOLD C OR SPACE COVER &middot; ESC PAUSE<br>' + (Input.pad.on && !Input.pad.ps
       ? 'CONTROLLER: LEFT STICK MOVES &middot; RIGHT STICK AIMS &middot; RT FIRE &middot; X RELOAD &middot; HOLD B COVER &middot; MENU PAUSE'
       : 'CONTROLLER: LEFT STICK MOVES &middot; RIGHT STICK AIMS &middot; R2 FIRE &middot; SQUARE RELOAD &middot; HOLD CIRCLE COVER &middot; OPTIONS PAUSE');
@@ -4313,7 +4661,7 @@ function endRunNoFold() { const s = G.state; G.state = 'menu'; endRun(false); vo
 // ---------------------------------------------------------------- touch + chips
 function setTouchUI(on) {
   const playing = on && G.state === 'play';
-  $('touch').classList.toggle('on', playing && isCoarse() && !Input.pad.on);
+  NBPad.show(playing && isCoarse() && !Input.pad.on);
   $('chips').classList.toggle('on', playing && !isCoarse());
   if (!playing) releaseAllTouch();
 }
@@ -4349,7 +4697,7 @@ function step() {
 }
 function render() {
   const inGame = (G.state === 'play' || G.state === 'paused' || G.state === 'menu') && PL && STG && STG.si !== undefined && G.run;
-  if (inGame) { renderWorld(); ctx.drawImage(world, 0, 0, 1920, 1080); if (G.state === 'play' || G.state === 'paused') drawHUD(); else { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(0, 0, 1920, 1080); } }
+  if (inGame) { renderWorld(); ctx.drawImage(world, 0, 0, 1920, 1080); if (G.state === 'play' || G.state === 'paused') drawHUDMaybeStrip(); else { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(0, 0, 1920, 1080); } }
   else if (STG) {
     renderFloor(G.t); renderWalls();
     const items = [];
@@ -4379,7 +4727,6 @@ function frame(now) {
 function boot() {
   try { Audio2.muted = localStorage.getItem(MUTE_KEY) === '1'; music.muted = Audio2.muted; G.gore = localStorage.getItem(GORE_KEY) === 'low' ? 'low' : 'max'; } catch (e) { }
   buildSprites(); refreshFX();
-  const rc = $('rotateChonx'); rc.width = S.chonx.w; rc.height = S.chonx.h; rc.getContext('2d').drawImage(S.chonx.img, 0, 0);
   setupTouch();
   $('cPause').addEventListener('click', e => { e.preventDefault(); if (G.state === 'play') pauseGame(); });
   layout();
