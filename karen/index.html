@@ -114,7 +114,7 @@ h1.big{font-size:72px;color:var(--pink);text-shadow:0 0 20px var(--pink);margin-
     pedxing: { title: 'PED X-ING', color: '#d4ff00' },
     fiveo: { title: 'CHONX FIVE O', color: '#2b6bff' },
   };
-  const ARCADE_URL = 'https://www.neonbreadent.com/';
+  const ARCADE_URL = location.origin + '/';
   const NAME_LEN = 6;
   const CHARS = ' ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
   const NAME_KEY = 'nb_name';
@@ -219,7 +219,7 @@ h1.big{font-size:72px;color:var(--pink);text-shadow:0 0 20px var(--pink);margin-
   }
 
   // ---------------------------------------------------------------- tickets
-  // One wallet per device, shared by every game on neonbreadent.com (they all share localStorage).
+  // One wallet per device, shared by every game on the arcade site (they all share localStorage).
   // A run pays score / rate (aiming for ~20-40 on an average run, min 5, max 150) plus bonuses.
   // Party mode never calls submit(), so party runs earn nothing.
   const TK_KEY = 'nb_tickets_v1';
@@ -4032,7 +4032,7 @@ function pauseGame() {
     { label: 'EXIT TO ARCADE', action: exitToArcade, cls: 'mint' },
   ], resumeGame);
 }
-function exitToArcade() { location.href = 'https://www.neonbreadent.com/'; }
+function exitToArcade() { location.href = location.origin + '/'; }
 function resumeGame() { hideScreens(); G.state = 'playing'; Audio2.resumeMusic(); clearEdges(); setTouchUI(true); }
 
 function setTouchUI(on) {

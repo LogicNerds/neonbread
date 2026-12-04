@@ -1,6 +1,6 @@
 # Neon Bread Studios — Arcade
 
-The site behind **www.neonbreadent.com**: a neon 80s arcade floor with Chonx '26, Chonx: Cheeky Ops, Yeet The Baby, Grandma Theft Automatic, Body The Karen, Ped X-ing, and Chonx Five O.
+The site behind **www.neon-bread.com**: a neon 80s arcade floor with Chonx '26, Chonx: Cheeky Ops, Yeet The Baby, Grandma Theft Automatic, Body The Karen, Ped X-ing, and Chonx Five O.
 
 ## Layout
 - `index.html`: the arcade. One self-contained page, with the cabinet art drawn in code.

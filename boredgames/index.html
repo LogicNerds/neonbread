@@ -76,7 +76,7 @@ body{display:flex;flex-direction:column;align-items:center;min-height:100%;
 const $ = id => document.getElementById(id);
 const items = [$('tBruh'), $('exit')];
 let foc = 0;
-const go = el => { if (el === $('tBruh')) location.href = 'bruh/'; else location.href = 'https://www.neonbreadent.com/'; };
+const go = el => { if (el === $('tBruh')) location.href = 'bruh/'; else location.href = location.origin + '/'; };
 function paint() { items.forEach((el, i) => el.classList.toggle('foc', i === foc)); }
 items.forEach((el, i) => { el.addEventListener('click', () => go(el)); el.addEventListener('mouseenter', () => { foc = i; paint(); }); });
 addEventListener('keydown', e => {
