@@ -38,9 +38,9 @@
   const saved = lsGet(CONSENT_KEY);
   if (saved === 'granted' || saved === 'denied') gtag('consent', 'update', { analytics_storage: saved });
   gtag('js', new Date());
-  const cfg = { allow_google_signals: false, allow_ad_personalization_signals: false };
-  if (dev) cfg.traffic_type = 'internal';
-  gtag('config', ID, cfg);
+  // traffic_type has to be 'set' (it applies to every hit, page_view included); inside config it never reaches the hits
+  if (dev) gtag('set', { traffic_type: 'internal' });
+  gtag('config', ID, { allow_google_signals: false, allow_ad_personalization_signals: false });
   try {
     const s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + ID;
     (document.head || document.documentElement).appendChild(s);
