@@ -39,8 +39,10 @@
   if (saved === 'granted' || saved === 'denied') gtag('consent', 'update', { analytics_storage: saved });
   gtag('js', new Date());
   // traffic_type has to be 'set' (it applies to every hit, page_view included); inside config it never reaches the hits
+  // The automatic page_view from config skips it too (checked live Dec 5 2026), so dev devices send their page_view by hand.
   if (dev) gtag('set', { traffic_type: 'internal' });
-  gtag('config', ID, { allow_google_signals: false, allow_ad_personalization_signals: false });
+  gtag('config', ID, { allow_google_signals: false, allow_ad_personalization_signals: false, send_page_view: !dev });
+  if (dev) gtag('event', 'page_view', { traffic_type: 'internal' });
   try {
     const s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + ID;
     (document.head || document.documentElement).appendChild(s);
