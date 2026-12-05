@@ -428,7 +428,7 @@
     const code = newCode(), me = newId(10), game = S.opt.game;
     get('rooms/' + code + '/game').then(ex => {
       if (ex != null) { if ((tries || 0) < 6) return createRoom(name, (tries || 0) + 1); throw new Error('busy'); }
-      return put('rooms/' + code, { game, host: me, status: 'lobby', gen: 0, created: TS, players: { [me]: { name, order: TS, hb: TS } } }).then(() => enter(code, me));
+      return put('rooms/' + code, { game, host: me, status: 'lobby', gen: 0, created: TS, players: { [me]: { name, order: TS, hb: TS } } }).then(() => { if (window.NBA) NBA.event('party_room', { action: 'created', game }); enter(code, me); });
     }).catch(() => msg('NO SIGNAL', 'COULDN\'T REACH THE PARTY SERVER.<br>CHECK YOUR CONNECTION AND TRY AGAIN.', showMenu));
   }
 
@@ -458,7 +458,7 @@
       if (here.length >= S.opt.max) return joinCode(code, 'THAT ROOM IS FULL');
       if (here.some(id => r.players[id].name === name)) return entry({ kind: 'name', title: 'YOUR NAME', len: NAME_LEN, value: name, okLabel: 'JOIN', err: name + ' IS ALREADY IN THIS ROOM', back: () => joinCode(code), ok: n => joinRoom(code, n) });
       const me = newId(10);
-      return put('rooms/' + code + '/players/' + me, { name, order: TS, hb: TS }).then(() => enter(code, me));
+      return put('rooms/' + code + '/players/' + me, { name, order: TS, hb: TS }).then(() => { if (window.NBA) NBA.event('party_room', { action: 'joined', game: S.opt.game, via: S.fromLink ? 'link' : 'code' }); enter(code, me); });
     }).catch(() => joinCode(code, 'NO SIGNAL. TRY AGAIN.'));
   }
 

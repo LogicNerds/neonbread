@@ -197,7 +197,7 @@
       w.bal += q.total; w.earned += q.total; w.runs++;
       if (!tagged) w.best[game] = Math.max(w.best[game] || 0, score); w.day[game] = pacificDay();
       if (q.lines.some(l => l.gold)) w.golden++;
-      if (q.lines.some(l => l.chal)) w.chal[game] = pacificDay();
+      if (q.lines.some(l => l.chal)) { w.chal[game] = pacificDay(); if (window.NBA) NBA.event('daily_challenge', { action: 'completed', game }); }
       tkSave(w); return w.bal;
     },
   };
@@ -761,7 +761,7 @@
       const auth = Acct.auth = firebase.auth();
       try { auth.useDeviceLanguage(); } catch (e) { }
       auth.onAuthStateChanged(u => { Acct.user = u || null; setStatus(u ? 'in' : 'out'); if (u) sync(); });
-      auth.getRedirectResult().then(r => { if (r && r.user) afterSignIn(); }).catch(() => { });
+      auth.getRedirectResult().then(r => { if (r && r.user) afterSignIn(r, 'google'); }).catch(() => { });
       if (auth.isSignInWithEmailLink(location.href)) finishEmailLink();
       return auth;
     })().catch(e => { Acct.init = null; throw e; });
@@ -1421,7 +1421,7 @@
   function googleSignIn() {
     const auth = Acct.auth; if (!auth) return;
     const pv = new firebase.auth.GoogleAuthProvider(); pv.setCustomParameters({ prompt: 'select_account' });
-    auth.signInWithPopup(pv).then(afterSignIn).catch(e => {
+    auth.signInWithPopup(pv).then(r => afterSignIn(r, 'google')).catch(e => {
       const c = e && e.code;
       if (c === 'auth/popup-blocked' || c === 'auth/operation-not-supported-in-this-environment') { auth.signInWithRedirect(pv).catch(e2 => renderSignIn(null, authErr(e2))); return; }
       if (c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request') return;
@@ -1455,11 +1455,13 @@
   function completeLink(email) {
     if (!NB.active) { ensureDom(); open(null); NB._st = { menu: true }; NB._mode = 'menu'; }
     renderMenu({ title: 'SIGNING IN...', msg: esc(email.toUpperCase()), buttons: [{ label: 'WAIT', dis: true, fn: () => { } }] });
-    Acct.auth.signInWithEmailLink(email, location.href).then(() => { lsPut(PEND_KEY, null); cleanUrl(); afterSignIn(); })
+    Acct.auth.signInWithEmailLink(email, location.href).then(r => { lsPut(PEND_KEY, null); cleanUrl(); afterSignIn(r, 'email_link'); })
       .catch(e => { cleanUrl(); renderMenu({ title: "COULDN'T SIGN IN", msg: authErr(e), buttons: [{ label: 'OK', fn: close }] }); });
   }
   // right after signing in: wait for the first sync, then show what happened
-  async function afterSignIn() {
+  // cred: what Firebase returned for the sign-in. A brand-new account counts as a sign-up for analytics (sign-ins don't).
+  async function afterSignIn(cred, method) {
+    try { if (window.NBA && cred && cred.additionalUserInfo && cred.additionalUserInfo.isNewUser) NBA.event('sign_up', { method }); } catch (e) { }
     if (!NB.active) { ensureDom(); open(null); NB._st = { menu: true }; NB._mode = 'menu'; }
     renderMenu({ title: 'SIGNED IN', msg: 'SAVING YOUR STUFF...', buttons: [{ label: 'WAIT', dis: true, fn: () => { } }] });
     for (let i = 0; i < 40 && !Acct.user; i++) await new Promise(r => setTimeout(r, 100));

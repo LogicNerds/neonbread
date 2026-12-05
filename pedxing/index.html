@@ -2,6 +2,146 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
+<script id="nb-analytics">
+/* NB-ANALYTICS START v1 — Neon Bread Arcade analytics (Google Analytics 4, gtag.js).
+   Canonical copy: LogicNerds/neonbread/shared/nb-analytics.js. Every page inlines this block (tools/inject-nb-analytics.py)
+   so each game stays one self-contained file.
+   - Page views: automatic (each game has its own folder, so the Pages report shows visits per game).
+   - Events: game_start, game_end, daily_challenge, party_room, sign_up. Games call NBA.start / NBA.end / NBA.quit.
+   - Consent: analytics cookies are off by default in the EU/EEA, UK and Switzerland (Google applies the region from the
+     visitor's IP). A small banner asks there; it only shows on the arcade, Bored Games and privacy pages (never inside a
+     game) and only when the device's time zone is in Europe. Ad features are off everywhere.
+   - Dev devices: open any page with ?nbdev=1 once and that device's hits are tagged internal (?nbdev=0 undoes it). */
+(function () {
+  'use strict';
+  if (window.NBA) return;
+  const ID = 'G-YEK2C0XFD1';
+  const CONSENT_KEY = 'nb_consent', DEV_KEY = 'nb_dev';
+  // EU/EEA + UK + Switzerland (ISO 3166-1 codes) — where analytics cookies need a yes first
+  const REGIONS = ['AT', 'BE', 'BG', 'HR', 'CY', 'CZ', 'DK', 'EE', 'FI', 'FR', 'DE', 'GR', 'HU', 'IE', 'IT', 'LV', 'LT', 'LU', 'MT', 'NL', 'PL', 'PT', 'RO', 'SK', 'SI', 'ES', 'SE', 'IS', 'LI', 'NO', 'GB', 'CH'];
+  const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const lsSet = (k, v) => { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { } };
+
+  // ---- dev device flag (?nbdev=1 / ?nbdev=0), removed from the address bar right away
+  let devMsg = null;
+  try {
+    const u = new URL(location.href), v = u.searchParams.get('nbdev');
+    if (v != null) {
+      lsSet(DEV_KEY, v === '0' ? null : '1');
+      devMsg = v === '0' ? 'ANALYTICS: THIS DEVICE COUNTS AGAIN' : 'ANALYTICS: THIS DEVICE IS NOW A DEV DEVICE (NOT COUNTED)';
+      u.searchParams.delete('nbdev'); history.replaceState(history.state, '', u.toString());
+    }
+  } catch (e) { }
+  const dev = lsGet(DEV_KEY) === '1';
+
+  // ---- gtag
+  window.dataLayer = window.dataLayer || [];
+  function gtag() { window.dataLayer.push(arguments); }
+  window.gtag = window.gtag || gtag;
+  gtag('consent', 'default', { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'granted' });
+  gtag('consent', 'default', { ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', analytics_storage: 'denied', region: REGIONS, wait_for_update: 500 });
+  const saved = lsGet(CONSENT_KEY);
+  if (saved === 'granted' || saved === 'denied') gtag('consent', 'update', { analytics_storage: saved });
+  gtag('js', new Date());
+  const cfg = { allow_google_signals: false, allow_ad_personalization_signals: false };
+  if (dev) cfg.traffic_type = 'internal';
+  gtag('config', ID, cfg);
+  try {
+    const s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + ID;
+    (document.head || document.documentElement).appendChild(s);
+  } catch (e) { }
+
+  function event(name, params) { try { gtag('event', name, Object.assign({}, params || {})); } catch (e) { } }
+
+  // ---- runs: one at a time per page. Starting a new one while another is open ends the old one as 'quit'.
+  let run = null;
+  const secs = () => run ? Math.max(0, Math.round((Date.now() - run.t) / 1000)) : 0;
+  const NBA = {
+    id: ID, dev, event,
+    // mode: 'solo' | 'party' (same screen) | 'online' | 'cpu'. extra: optional params ({ continued: true } ...)
+    start(game, mode, extra) {
+      if (run) NBA.end('quit');
+      run = { game, mode: mode || 'solo', t: Date.now() };
+      event('game_start', Object.assign({ game, mode: run.mode }, extra || {}));
+    },
+    // result: 'win' | 'lose' | 'complete' | 'quit'. Does nothing when no run is open, so calling it twice is safe.
+    end(result, score, extra) {
+      if (!run) return;
+      const p = Object.assign({ game: run.game, mode: run.mode, result: result || 'complete', duration_sec: secs() }, extra || {});
+      if (score != null && isFinite(score)) p.score = Math.max(0, Math.floor(score));
+      run = null;
+      event('game_end', p);
+    },
+    quit() { NBA.end('quit'); },
+    // party results. ranked: players best first ({ id, score }). meId: this phone's player in an online room
+    // (online: win/lose and this player's score); without it (same-screen party): 'complete' and the top score.
+    endParty(ranked, meId) {
+      if (!run || !ranked || !ranked.length) return;
+      const extra = { players: ranked.length };
+      if (meId) { const mine = ranked.find(p => p.id === meId); NBA.end(ranked[0].id === meId ? 'win' : 'lose', mine ? mine.score : null, extra); }
+      else NBA.end('complete', ranked[0].score, extra);
+    },
+    active: () => !!run,
+    consent: () => lsGet(CONSENT_KEY),
+    showBanner: () => banner(true),
+  };
+  window.NBA = NBA;
+  // leaving the page (exit to arcade, closing the tab, back button) mid-run counts as quitting
+  window.addEventListener('pagehide', () => { if (run) { NBA.end('quit'); } });
+
+  // ---- consent banner (EU/EEA/UK/CH time zones, non-game pages only)
+  const NON_EU = /^Europe\/(Moscow|Minsk|Kiev|Kyiv|Simferopol|Istanbul|Chisinau|Tiraspol|Kaliningrad|Samara|Volgograd|Saratov|Ulyanovsk|Astrakhan|Kirov|Belgrade|Sarajevo|Skopje|Podgorica|Tirane)$/;
+  function euZone() {
+    let tz = ''; try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (e) { }
+    return (/^Europe\//.test(tz) && !NON_EU.test(tz)) || /^Atlantic\/(Canary|Madeira|Azores|Reykjavik)$/.test(tz) || /^Arctic\/Longyearbyen$/.test(tz);
+  }
+  const bannerPage = () => !!document.querySelector('meta[name="nb-consent-page"]');
+  NBA.needsBanner = euZone;
+  const CSS = '#nbca{position:fixed;left:50%;bottom:max(12px,env(safe-area-inset-bottom));transform:translateX(-50%);z-index:2147483000;width:min(680px,calc(100% - 20px));box-sizing:border-box;' +
+    'display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px 14px;padding:12px 14px;background:#0b0620;border:3px solid #00e5ff;box-shadow:0 0 18px rgba(0,229,255,.5);' +
+    'font-family:"Press Start 2P",monospace;color:#e9e4ff;font-size:9px;line-height:1.7;text-align:center}' +
+    '#nbca p{margin:0;flex:1 1 300px}#nbca a{color:#00e5ff}#nbca button{font-family:inherit;font-size:9px;padding:9px 12px;cursor:pointer;background:#00e5ff;color:#06010d;border:0}' +
+    '#nbca button.alt{background:transparent;color:#a99be0;border:2px solid #3a2f78}#nbca button:focus-visible{outline:2px solid #ff2bd6;outline-offset:2px}';
+  function banner(force) {
+    if (!force && (!bannerPage() || !euZone() || lsGet(CONSENT_KEY))) return;
+    if (document.getElementById('nbca')) return;
+    const go = () => {
+      if (!document.getElementById('nbcaS')) { const st = document.createElement('style'); st.id = 'nbcaS'; st.textContent = CSS; document.head.appendChild(st); }
+      const d = document.createElement('div'); d.id = 'nbca'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Cookies');
+      d.innerHTML = '<p>WE USE GOOGLE ANALYTICS COOKIES TO COUNT VISITS AND SEE WHICH GAMES GET PLAYED. NO ADS. <a href="/privacy/">PRIVACY</a></p>' +
+        '<button type="button" data-v="granted">OK</button><button type="button" class="alt" data-v="denied">NO THANKS</button>';
+      d.addEventListener('click', e => {
+        const v = e.target && e.target.getAttribute && e.target.getAttribute('data-v'); if (!v) return;
+        e.stopPropagation(); lsSet(CONSENT_KEY, v); gtag('consent', 'update', { analytics_storage: v }); d.remove();
+      });
+      // keys pressed on the banner's buttons must not drive the page behind it
+      d.addEventListener('keydown', e => e.stopPropagation());
+      document.body.appendChild(d);
+    };
+    if (document.body) go(); else document.addEventListener('DOMContentLoaded', go);
+  }
+  // footer/privacy links: anything with data-nb-cookies opens the banner; marked .nb-eu-only shows only in EU time zones
+  function wireLinks() {
+    document.querySelectorAll('[data-nb-cookies]').forEach(el => {
+      if (el.classList.contains('nb-eu-only') && euZone()) el.style.display = '';
+      if (el._nbca) return; el._nbca = 1;
+      el.addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); const o = document.getElementById('nbca'); if (o) o.remove(); banner(true); });
+    });
+  }
+  function toast(msg) {
+    const go = () => {
+      const t = document.createElement('div');
+      t.textContent = msg;
+      t.style.cssText = 'position:fixed;left:50%;top:14px;transform:translateX(-50%);z-index:2147483001;padding:10px 14px;background:#0b0620;border:3px solid #39ff6a;color:#39ff6a;font:9px/1.6 "Press Start 2P",monospace;text-align:center;max-width:calc(100% - 20px)';
+      document.body.appendChild(t); setTimeout(() => t.remove(), 4000);
+    };
+    if (document.body) go(); else document.addEventListener('DOMContentLoaded', go);
+  }
+  const boot = () => { banner(false); wireLinks(); if (devMsg) toast(devMsg); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+})();
+/* NB-ANALYTICS END */
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#000000">
 <title>Ped X-ing</title>
@@ -318,7 +458,7 @@ h1.big{font-size:72px;color:var(--sign);text-shadow:0 0 20px var(--sign);margin-
       w.bal += q.total; w.earned += q.total; w.runs++;
       if (!tagged) w.best[game] = Math.max(w.best[game] || 0, score); w.day[game] = pacificDay();
       if (q.lines.some(l => l.gold)) w.golden++;
-      if (q.lines.some(l => l.chal)) w.chal[game] = pacificDay();
+      if (q.lines.some(l => l.chal)) { w.chal[game] = pacificDay(); if (window.NBA) NBA.event('daily_challenge', { action: 'completed', game }); }
       tkSave(w); return w.bal;
     },
   };
@@ -882,7 +1022,7 @@ h1.big{font-size:72px;color:var(--sign);text-shadow:0 0 20px var(--sign);margin-
       const auth = Acct.auth = firebase.auth();
       try { auth.useDeviceLanguage(); } catch (e) { }
       auth.onAuthStateChanged(u => { Acct.user = u || null; setStatus(u ? 'in' : 'out'); if (u) sync(); });
-      auth.getRedirectResult().then(r => { if (r && r.user) afterSignIn(); }).catch(() => { });
+      auth.getRedirectResult().then(r => { if (r && r.user) afterSignIn(r, 'google'); }).catch(() => { });
       if (auth.isSignInWithEmailLink(location.href)) finishEmailLink();
       return auth;
     })().catch(e => { Acct.init = null; throw e; });
@@ -1542,7 +1682,7 @@ h1.big{font-size:72px;color:var(--sign);text-shadow:0 0 20px var(--sign);margin-
   function googleSignIn() {
     const auth = Acct.auth; if (!auth) return;
     const pv = new firebase.auth.GoogleAuthProvider(); pv.setCustomParameters({ prompt: 'select_account' });
-    auth.signInWithPopup(pv).then(afterSignIn).catch(e => {
+    auth.signInWithPopup(pv).then(r => afterSignIn(r, 'google')).catch(e => {
       const c = e && e.code;
       if (c === 'auth/popup-blocked' || c === 'auth/operation-not-supported-in-this-environment') { auth.signInWithRedirect(pv).catch(e2 => renderSignIn(null, authErr(e2))); return; }
       if (c === 'auth/popup-closed-by-user' || c === 'auth/cancelled-popup-request') return;
@@ -1576,11 +1716,13 @@ h1.big{font-size:72px;color:var(--sign);text-shadow:0 0 20px var(--sign);margin-
   function completeLink(email) {
     if (!NB.active) { ensureDom(); open(null); NB._st = { menu: true }; NB._mode = 'menu'; }
     renderMenu({ title: 'SIGNING IN...', msg: esc(email.toUpperCase()), buttons: [{ label: 'WAIT', dis: true, fn: () => { } }] });
-    Acct.auth.signInWithEmailLink(email, location.href).then(() => { lsPut(PEND_KEY, null); cleanUrl(); afterSignIn(); })
+    Acct.auth.signInWithEmailLink(email, location.href).then(r => { lsPut(PEND_KEY, null); cleanUrl(); afterSignIn(r, 'email_link'); })
       .catch(e => { cleanUrl(); renderMenu({ title: "COULDN'T SIGN IN", msg: authErr(e), buttons: [{ label: 'OK', fn: close }] }); });
   }
   // right after signing in: wait for the first sync, then show what happened
-  async function afterSignIn() {
+  // cred: what Firebase returned for the sign-in. A brand-new account counts as a sign-up for analytics (sign-ins don't).
+  async function afterSignIn(cred, method) {
+    try { if (window.NBA && cred && cred.additionalUserInfo && cred.additionalUserInfo.isNewUser) NBA.event('sign_up', { method }); } catch (e) { }
     if (!NB.active) { ensureDom(); open(null); NB._st = { menu: true }; NB._mode = 'menu'; }
     renderMenu({ title: 'SIGNED IN', msg: 'SAVING YOUR STUFF...', buttons: [{ label: 'WAIT', dis: true, fn: () => { } }] });
     for (let i = 0; i < 40 && !Acct.user; i++) await new Promise(r => setTimeout(r, 100));
@@ -2074,7 +2216,7 @@ h1.big{font-size:72px;color:var(--sign);text-shadow:0 0 20px var(--sign);margin-
     const code = newCode(), me = newId(10), game = S.opt.game;
     get('rooms/' + code + '/game').then(ex => {
       if (ex != null) { if ((tries || 0) < 6) return createRoom(name, (tries || 0) + 1); throw new Error('busy'); }
-      return put('rooms/' + code, { game, host: me, status: 'lobby', gen: 0, created: TS, players: { [me]: { name, order: TS, hb: TS } } }).then(() => enter(code, me));
+      return put('rooms/' + code, { game, host: me, status: 'lobby', gen: 0, created: TS, players: { [me]: { name, order: TS, hb: TS } } }).then(() => { if (window.NBA) NBA.event('party_room', { action: 'created', game }); enter(code, me); });
     }).catch(() => msg('NO SIGNAL', 'COULDN\'T REACH THE PARTY SERVER.<br>CHECK YOUR CONNECTION AND TRY AGAIN.', showMenu));
   }
 
@@ -2104,7 +2246,7 @@ h1.big{font-size:72px;color:var(--sign);text-shadow:0 0 20px var(--sign);margin-
       if (here.length >= S.opt.max) return joinCode(code, 'THAT ROOM IS FULL');
       if (here.some(id => r.players[id].name === name)) return entry({ kind: 'name', title: 'YOUR NAME', len: NAME_LEN, value: name, okLabel: 'JOIN', err: name + ' IS ALREADY IN THIS ROOM', back: () => joinCode(code), ok: n => joinRoom(code, n) });
       const me = newId(10);
-      return put('rooms/' + code + '/players/' + me, { name, order: TS, hb: TS }).then(() => enter(code, me));
+      return put('rooms/' + code + '/players/' + me, { name, order: TS, hb: TS }).then(() => { if (window.NBA) NBA.event('party_room', { action: 'joined', game: S.opt.game, via: S.fromLink ? 'link' : 'code' }); enter(code, me); });
     }).catch(() => joinCode(code, 'NO SIGNAL. TRY AGAIN.'));
   }
 
@@ -4109,6 +4251,7 @@ function startDemo(shift, seed) {
   resetWorld(seed != null ? seed : Math.floor(Math.random() * 1e9)); P.z = 40; P.v = 16; G.spawnZ = P.z + 20;
 }
 function showTitle() {
+  if (window.NBA) NBA.quit();   // quitting mid-run (no-op when no run is open)
   G.state = 'title'; Music.stop(); Audio2.engineOff(); releaseAllTouch();
   G.mode = 'solo';
   if (!G.demo) startDemo();
@@ -4365,6 +4508,7 @@ function showStandings() {
 function showPartyResults() {
   G.state = 'results'; startDemo(); Audio2.sfx('whistle');
   const rk = partyRanking(), top = rk[0], second = rk[1];
+  if (window.NBA) NBA.endParty(rk, ON.room ? ON.room.me : null);
   const tiedOut = rk.filter(p => p.score === top.score && bestShift(p) === bestShift(top));
   const tie = second && second.score === top.score;
   const days = G.days.map(d => SHIFTS[d.shift].d);
@@ -4429,6 +4573,7 @@ const ghostsLabel = () => 'GHOSTS: ' + (G.ghosts === 'off' ? 'OFF' : 'ON');
 function toggleGhosts() { G.ghosts = G.ghosts === 'off' ? 'on' : 'off'; store.set(KEY.ghosts, G.ghosts); relabel(); }
 const onlineColor = id => { const i = ON.room.players().findIndex(p => p.id === id); return PARTY_COLORS[(i < 0 ? 0 : i) % PARTY_COLORS.length]; };
 function onlineStart(room) {
+  if (window.NBA) NBA.start('pedxing', 'online');
   ON.room = room; ON.gh = {}; ON.sendT = 0; ON.carSent = false; ON.hmK = 0; ON.hmSeen = {}; ON.labels = [];
   if (ON.sub !== room) { ON.sub = room; room.on('change', onlineChange); }
   refreshPEQ(); hideScreens();
@@ -4592,6 +4737,7 @@ function drawTurnCard() {
 // --- the week
 function startSolo() { G.mode = 'solo'; G.players = null; startWeek(); }
 function startWeek() {
+  if (window.NBA) NBA.start('pedxing', G.mode === 'party' ? 'party' : 'solo', G.mode === 'party' && G.players ? { players: G.players.length } : null);
   refreshPEQ();
   if (G.mode === 'party') { newPartyWeek(); return; }
   G.score = 0; G.totals = []; G.shift = 0; G.bestCombo = 0; G.cleanShift = false;
@@ -4699,6 +4845,7 @@ function newBestLine() {
   return nb && G.score > 0 ? '<div class="row"><span class="gold">NEW BEST WEEK!</span><span></span></div>' : '<div class="row"><span>BEST WEEK</span><span>' + fmt(Math.max(best, G.score)) + '</span></div>';
 }
 function weekEnd() {
+  if (window.NBA) NBA.end('complete', G.score);
   G.state = 'week'; Music.stop(); Audio2.engineOff();
   $('weekMsg').textContent = 'Five shifts. ' + (G.score > 0 ? 'Payroll has been notified.' : 'Somehow you made nothing.');
   $('weekStats').innerHTML = finalRows() + '<div class="row tot"><span>WEEK TOTAL</span><span class="gold">' + fmt(G.score) + '</span></div>' + newBestLine() +
