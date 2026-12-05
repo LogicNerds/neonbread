@@ -11,7 +11,7 @@
    - Consent: analytics cookies are off by default in the EU/EEA, UK and Switzerland (Google applies the region from the
      visitor's IP). A small banner asks there; it only shows on the arcade, Bored Games and privacy pages (never inside a
      game) and only when the device's time zone is in Europe. Ad features are off everywhere.
-   - Dev devices: open any page with ?nbdev=1 once and that device's hits are tagged internal (?nbdev=0 undoes it). */
+   - Dev devices: open any page with ?nbdev=1 once and that device stops sending anything to Google (?nbdev=0 undoes it). */
 (function () {
   'use strict';
   if (window.NBA) return;
@@ -43,12 +43,10 @@
   const saved = lsGet(CONSENT_KEY);
   if (saved === 'granted' || saved === 'denied') gtag('consent', 'update', { analytics_storage: saved });
   gtag('js', new Date());
-  // traffic_type has to be 'set' (it applies to every hit, page_view included); inside config it never reaches the hits
-  // The automatic page_view from config skips it too (checked live Dec 5 2026), so dev devices send their page_view by hand.
-  if (dev) gtag('set', { traffic_type: 'internal' });
-  gtag('config', ID, { allow_google_signals: false, allow_ad_personalization_signals: false, send_page_view: !dev });
-  if (dev) gtag('event', 'page_view', { traffic_type: 'internal' });
-  try {
+  gtag('config', ID, { allow_google_signals: false, allow_ad_personalization_signals: false });
+  // Dev devices never load Google's tag, so nothing they do is sent (events still land in window.dataLayer for checking).
+  // Tagging them with traffic_type instead leaked: the first hit of every page load went out untagged (checked live Dec 5 2026).
+  if (!dev) try {
     const s = document.createElement('script'); s.async = true; s.src = 'https://www.googletagmanager.com/gtag/js?id=' + ID;
     (document.head || document.documentElement).appendChild(s);
   } catch (e) { }
