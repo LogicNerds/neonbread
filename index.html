@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#06010d">
 <meta name="description" content="Neon Bread Studios arcade: Chonx '26, Chonx: Cheeky Ops, Yeet The Baby, Grandma Theft Automatic, Body The Karen and Ped X-ing. Free browser games with global high scores.">
 <title>Neon Bread Studios — Arcade</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2306010d'/%3E%3Crect x='3' y='4' width='10' height='9' rx='2' fill='%23ff2bd6'/%3E%3Crect x='5' y='6' width='6' height='5' fill='%2300e5ff'/%3E%3C/svg%3E">
+<link rel="icon" href="neon-bread-logos/neonbread-toast-icon.png"><link rel="alternate icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' fill='%2306010d'/%3E%3Crect x='3' y='4' width='10' height='9' rx='2' fill='%23ff2bd6'/%3E%3Crect x='5' y='6' width='6' height='5' fill='%2300e5ff'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
@@ -93,8 +93,6 @@ body.port #ring{padding:24px 0 10px}
 .unit.sel .cab-top,.unit.sel .cab-body,.unit.sel .cab-base{box-shadow:0 0 calc(var(--cw) * .14) var(--c)}
 .tagline{width:calc(var(--cw) * 1.15);min-height:3.6em;text-align:center;font-size:calc(var(--cw) * .04);line-height:1.8;color:#d8ccff;text-shadow:0 0 8px rgba(0,0,0,.9)}
 .unit.sel .tagline{color:#fff}
-.daily{margin-top:.5em;font-size:.85em;color:#ffb13b;letter-spacing:.06em}
-.daily.done{color:#5fe0b7}
 .hs{font-family:inherit;font-size:calc(var(--cw) * .045);padding:calc(var(--cw) * .04) calc(var(--cw) * .06);background:rgba(0,0,0,.55);color:var(--c);border:calc(var(--cw) * .012) solid var(--c);cursor:pointer;box-shadow:0 0 12px var(--c);letter-spacing:.06em}
 .hs:hover,.hs:focus-visible{background:var(--c);color:#06010d;outline:none}
 .hs.ghost{visibility:hidden}
@@ -269,6 +267,99 @@ body.port #sign{margin-top:calc(max(10px,env(safe-area-inset-top)) + 52px)}
 #flash.on{opacity:.9;transition:none}
 #toast{position:fixed;left:50%;bottom:12%;transform:translateX(-50%);z-index:65;font-size:14px;padding:14px 20px;background:#06010d;border:3px solid var(--pink);color:var(--pink);box-shadow:0 0 18px var(--pink);opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap}
 #toast.on{opacity:1}
+
+/* ================= SITE REDESIGN (Option C mockup): nav bar, one ring, category badges + filter chips ================= */
+#room{min-height:calc(100vh - 64px);min-height:calc(100dvh - 64px)}
+/* --- nav bar: its own strip, nothing sits on top of the logo --- */
+#nav{position:sticky;top:0;z-index:60;display:flex;align-items:center;gap:clamp(12px,2vw,30px);height:64px;
+  padding:0 max(16px,env(safe-area-inset-right)) 0 max(16px,env(safe-area-inset-left));
+  background:rgba(10,3,24,.92);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);
+  border-bottom:2px solid var(--pink);box-shadow:0 0 22px rgba(255,43,214,.35)}
+.brand{display:flex;align-items:center;flex:none}
+.brand img{height:44px;width:auto;display:block}
+.links{display:flex;align-items:center;gap:clamp(8px,1.6vw,26px)}
+.links a{display:flex;align-items:center;gap:8px;font-size:clamp(9px,.78vw,12px);color:#d8ccff;text-decoration:none;padding:12px 4px 9px;
+  letter-spacing:.06em;border-bottom:3px solid transparent;white-space:nowrap}
+.links a:hover,.links a.on{color:#fff;border-bottom-color:var(--k,var(--cyan));text-shadow:0 0 8px var(--k,var(--cyan))}
+.links canvas{height:16px;width:auto;image-rendering:pixelated;image-rendering:crisp-edges}
+.nav-r{display:flex;align-items:center;gap:10px;margin-left:auto}
+.burger{display:none;width:44px;height:44px;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:0;
+  background:rgba(6,1,13,.75);border:3px solid var(--pink);cursor:pointer;box-shadow:0 0 10px rgba(255,43,214,.5)}
+.burger i{display:block;width:20px;height:3px;background:var(--pink)}
+#nav.open .burger i:nth-child(2){opacity:0}
+@media (max-width:1040px){
+  .burger{display:flex}
+  .links{display:none;position:absolute;top:100%;left:0;right:0;flex-direction:column;align-items:stretch;gap:0;padding:6px 0 12px;
+    background:#0a0318;border-bottom:2px solid var(--pink);box-shadow:0 18px 30px rgba(0,0,0,.6)}
+  #nav.open .links{display:flex}
+  .links a{font-size:13px;padding:16px max(24px,env(safe-area-inset-left));border-bottom:0;border-left:4px solid transparent}
+  .links a:hover,.links a.on{border-left-color:var(--k,var(--cyan))}
+  .links canvas{height:20px}
+}
+@media (max-width:520px){
+  #nav{height:56px;gap:8px}
+  .brand img{height:36px}
+  .nav-r{gap:6px}
+  .nav-r .chip{font-size:8px;padding:8px 7px;border-width:2px}
+  .burger{width:38px;height:38px;border-width:2px}
+}
+@media (orientation:landscape) and (max-height:500px){
+  #nav{height:46px}
+  .brand img{height:30px}
+  .nav-r .chip{font-size:8px;padding:7px 8px;border-width:2px}
+  .burger{width:34px;height:34px;border-width:2px}
+}
+/* --- category colours: LOAVES yellow, SLICES pink, CRUMBS cyan --- */
+[data-f="loaf"],[data-k="loaf"],.links a[data-f="loaf"]{--k:#ffe14d}
+[data-f="slice"],[data-k="slice"],.links a[data-f="slice"]{--k:#ff2bd6}
+[data-f="crumb"],[data-k="crumb"],.links a[data-f="crumb"]{--k:#00e5ff}
+.links a[data-pick="bored"]{--k:#b04bff}
+.links a[data-pick="counter"]{--k:#ffb13b}
+/* --- the badge over each cabinet --- */
+#row{height:calc(var(--cw) * 2.78)}
+body.land #row{height:var(--rowh,calc(var(--cw) * 2.78))}
+.badge{display:flex;align-items:center;gap:calc(var(--cw) * .03);height:calc(var(--cw) * .1);padding:0 calc(var(--cw) * .045);font-size:calc(var(--cw) * .042);
+  letter-spacing:.1em;color:#fff7dc;background:rgba(6,1,13,.88);border:calc(var(--cw) * .01) solid var(--k);box-shadow:0 0 calc(var(--cw) * .04) var(--k);
+  text-shadow:0 0 6px var(--k)}
+.badge canvas{height:calc(var(--cw) * .065);width:auto;image-rendering:pixelated;image-rendering:crisp-edges}
+.badge.none{visibility:hidden}
+#row.swap{animation:swapIn .35s ease-out}
+@keyframes swapIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.arrow.off{display:none}
+footer{text-align:center}
+
+/* --- daily challenge: one featured challenge for the whole site, pops up in front of the ring once a day --- */
+.chip.dailybtn{color:#ffb13b;border-color:#ffb13b;box-shadow:0 0 10px rgba(255,177,59,.5)}
+.chip.dailybtn:hover{background:#ffb13b;color:#06010d}
+.chip.dailybtn.done{color:#5fe0b7;border-color:#5fe0b7;box-shadow:0 0 10px rgba(95,224,183,.5)}
+.chip.dailybtn.done:hover{background:#5fe0b7;color:#06010d}
+#dc{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;padding:16px;background:rgba(6,0,18,.55);-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+#dc.on{display:flex}
+.dc-card{position:relative;width:min(540px,94vw);max-height:calc(100dvh - 32px);overflow:auto;display:flex;flex-direction:column;align-items:center;gap:clamp(10px,2vh,18px);
+  padding:clamp(18px,3.4vh,30px) clamp(16px,3vw,32px);background:linear-gradient(180deg,#1d0a3c,#0c0420);border:4px solid #ffb13b;
+  box-shadow:0 0 0 4px #06010d,0 0 40px rgba(255,177,59,.55),0 30px 80px rgba(0,0,0,.7);text-align:center;animation:dcIn .32s cubic-bezier(.2,1.4,.4,1)}
+@keyframes dcIn{from{transform:scale(.8);opacity:0}to{transform:none;opacity:1}}
+.dc-h{font-size:clamp(14px,2.4vw,22px);letter-spacing:.14em;color:#fff1c9;text-shadow:0 0 4px #fff,0 0 14px #ffb13b,0 0 32px #ff8a2b;animation:buzz 6s infinite}
+.dc-mq{width:82%;padding:10px 6%;background:#120626;border:4px solid var(--c);box-shadow:0 0 18px var(--c),inset 0 0 20px rgba(0,0,0,.8)}
+.dc-mq canvas{display:block;width:100%;height:auto;image-rendering:pixelated;image-rendering:crisp-edges;filter:drop-shadow(0 0 6px var(--c))}
+.dc-badge{--cw:220px}
+.dc-t{font-size:clamp(13px,2.1vw,20px);line-height:1.7;color:#fff}
+.dc-n{font-size:clamp(12px,1.7vw,16px);color:#ffe14d;text-shadow:0 0 10px #ffb000}
+.dc-row{display:flex;gap:14px;width:100%;justify-content:center;flex-wrap:wrap}
+.dc-b{font-family:inherit;min-width:min(190px,40vw);min-height:48px;font-size:clamp(11px,1.4vw,15px);padding:14px 18px;cursor:pointer;letter-spacing:.08em;background:rgba(6,1,13,.7);color:var(--k);border:3px solid var(--k);box-shadow:0 0 12px color-mix(in srgb,var(--k) 50%,transparent)}
+.dc-b.go{--k:#39ff6a}.dc-b.later{--k:#c9b8ff}
+.dc-b.foc,.dc-b:hover{background:var(--k);color:#06010d;box-shadow:0 0 22px var(--k)}
+.dc-f{font-size:9px;color:#8f82c9;letter-spacing:.08em;line-height:1.8}
+.dc-done{font-size:clamp(12px,1.8vw,16px);color:#5fe0b7;text-shadow:0 0 10px #5fe0b7}
+@media (orientation:landscape) and (max-height:500px){
+  .dc-card{flex-direction:row;flex-wrap:wrap;width:min(720px,94vw);gap:10px 16px;padding:14px 18px}
+  .dc-h{width:100%;font-size:13px}.dc-mq{width:42%;padding:8px}.dc-info{flex:1;display:flex;flex-direction:column;gap:10px;align-items:center}
+  .dc-t{font-size:12px}.dc-n{font-size:11px}.dc-b{min-height:40px;font-size:10px;padding:10px 12px;min-width:120px}.dc-f{width:100%}
+}
+.dc-info{display:contents}
+@media (orientation:landscape) and (max-height:500px){.dc-info{display:flex}}
+/* the ring sits right under the nav and the cabinets grow to fill the height (no dead space up top) */
+body.land #ring{align-items:flex-start;padding-top:clamp(10px,2vh,22px)}
 </style>
 <script id="nb-scores">
 /* NB-SCORES START v1 — Neon Bread Arcade global leaderboards.
@@ -597,31 +688,61 @@ body.port #sign{margin-top:calc(max(10px,env(safe-area-inset-top)) + 52px)}
   Tickets.inSeason = it => !it.season || (pacificDay() >= it.from && pacificDay() <= it.to);
   Tickets.seasonLabel = it => { if (!it.season) return ''; const f = d => ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][+d.slice(5, 7) - 1] + ' ' + +d.slice(8); return SEASONS[it.season][2] + ' &middot; ' + (it.from === it.to ? f(it.from) : f(it.from) + '-' + f(it.to)); };
 
-  // ---- daily challenges: one per game, the same for everyone that day (picked from the date), reset midnight Pacific.
-  // Each checks the run's score and the stats the game hands to submit(). Tagged runs can't complete them.
-  const CHALLENGES = {
-    yeet: [['THROW 500 FT', 75, s => s.longest >= 500], ['THROW 750 FT', 100, s => s.longest >= 750], ['THROW 1,000 FT', 150, s => s.longest >= 1000],
-      ['SCORE 20,000', 75, s => s.score >= 20000], ['SCORE 30,000', 125, s => s.score >= 30000], ['EVERY THROW OVER 200 FT', 100, s => s.shortest >= 200]],
-    chonx: [['BEAT A MINI-BOSS', 75, s => s.bosses >= 1], ['BEAT 2 MINI-BOSSES', 125, s => s.bosses >= 2], ['40 KILLS IN ONE RUN', 75, s => s.kills >= 40],
-      ['SCORE 30,000', 75, s => s.score >= 30000], ['SCORE 60,000', 125, s => s.score >= 60000], ['BEAT BRAYN', 150, s => s.victory]],
-    cheekyops: [['FINISH 3 MISSIONS', 75, s => s.missions >= 3], ['FINISH 5 MISSIONS', 100, s => s.missions >= 5], ['3 HEADSHOTS', 75, s => s.heads >= 3],
-      ['6 HEADSHOTS', 125, s => s.heads >= 6], ['SCORE 60,000', 100, s => s.score >= 60000], ['GET THE GOOD ENDING', 150, s => s.good]],
-    gta: [['SCORE 40,000', 75, s => s.score >= 40000], ['SCORE 70,000', 125, s => s.score >= 70000], ['FILL 60 SEATS', 100, s => s.seats >= 60],
-      ['FILL 80 SEATS', 125, s => s.seats >= 80], ['BEAT BIG BERTHA', 150, s => s.bertha], ['FILL ALL 100 SEATS', 150, s => s.seats >= 100]],
-    karen: [['CLEAR 2 STORES', 75, s => s.stores >= 2], ['CLEAR 3 STORES', 100, s => s.stores >= 3], ['3 HEADSHOTS', 75, s => s.heads >= 3],
-      ['6 HEADSHOTS', 125, s => s.heads >= 6], ['SCORE 12,000', 75, s => s.score >= 12000], ['CLEAR ALL 5 STORES', 150, s => s.stores >= 5]],
-    pedxing: [['x3 COMBO', 50, s => s.combo >= 3], ['x4 COMBO', 75, s => s.combo >= 4], ['x5 COMBO', 125, s => s.combo >= 5],
-      ['A CLEAN SHIFT', 100, s => s.clean], ['SCORE 40,000', 75, s => s.score >= 40000], ['SCORE 70,000', 125, s => s.score >= 70000]],
-    fiveo: [['CLEAR A CALL', 75, s => s.stages >= 1], ['CLEAR 2 CALLS', 125, s => s.stages >= 2], ['40 TAKEDOWNS', 75, s => s.kills >= 40],
-      ['15 HEADSHOTS', 100, s => s.heads >= 15], ['SCORE 40,000', 100, s => s.score >= 40000], ['PUT MANGE IN CUFFS', 150, s => s.mange]],
+  // ---- daily challenge (Dec 5 2026): ONE featured challenge for the whole site, a different game each day, the same for
+  // everyone, new at midnight Pacific. Replaces the old one-per-game dailies. [game, challenge, tickets, check]; each check
+  // reads the run's score and the stats the game hands to submit(). Tagged runs can't complete it.
+  const FEATURED = [
+    ['chonx', 'SCORE 100,000', 250, s => s.score >= 100000], ['chonx', '75 KILLS IN ONE RUN', 200, s => s.kills >= 75],
+    ['chonx', 'BEAT 3 MINI-BOSSES', 250, s => s.bosses >= 3], ['chonx', 'BEAT BRAYN', 400, s => s.victory],
+    ['chonx', 'BEAT BRAYN WITH 100+ KILLS', 500, s => s.victory && s.kills >= 100], ['chonx', 'COLLECT 500 BRAIN CELLS', 250, s => s.cells >= 500],
+    ['cheekyops', '10 HEADSHOTS', 250, s => s.heads >= 10], ['cheekyops', 'FINISH 7 MISSIONS', 300, s => s.missions >= 7],
+    ['cheekyops', 'FINISH ALL 10 MISSIONS', 400, s => s.missions >= 10], ['cheekyops', 'SCORE 100,000', 300, s => s.score >= 100000],
+    ['cheekyops', 'GET THE GOOD ENDING', 400, s => s.good], ['cheekyops', 'FINISH 5 MISSIONS WITH 8+ HEADSHOTS', 350, s => s.missions >= 5 && s.heads >= 8],
+    ['fiveo', 'CLEAR 3 CALLS', 250, s => s.stages >= 3], ['fiveo', '75 TAKEDOWNS', 250, s => s.kills >= 75],
+    ['fiveo', '25 HEADSHOTS', 250, s => s.heads >= 25], ['fiveo', 'SCORE 70,000', 300, s => s.score >= 70000],
+    ['fiveo', 'PUT MANGE IN CUFFS', 400, s => s.mange], ['fiveo', 'CLEAR 2 CALLS WITH 20+ HEADSHOTS', 350, s => s.stages >= 2 && s.heads >= 20],
+    ['yeet', 'THROW 1,250 FT', 250, s => s.longest >= 1250], ['yeet', 'SCORE 40,000', 250, s => s.score >= 40000],
+    ['yeet', 'EVERY THROW OVER 300 FT', 300, s => s.shortest >= 300], ['yeet', 'SCORE 25,000 WITH NO THROW UNDER 150 FT', 300, s => s.score >= 25000 && s.shortest >= 150],
+    ['yeet', '10 BOUNCES IN ONE THROW', 250, s => s.maxBounce >= 10],
+    ['gta', 'SCORE 85,000', 250, s => s.score >= 85000], ['gta', 'SCORE 100,000', 300, s => s.score >= 100000],
+    ['gta', 'FILL 90 SEATS', 300, s => s.seats >= 90], ['gta', 'FILL ALL 100 SEATS', 400, s => s.seats >= 100],
+    ['gta', 'BEAT BIG BERTHA WITH 90+ SEATS', 400, s => s.bertha && s.seats >= 90],
+    ['karen', 'CLEAR 4 STORES', 250, s => s.stores >= 4], ['karen', '10 HEADSHOTS', 250, s => s.heads >= 10],
+    ['karen', 'SCORE 20,000', 300, s => s.score >= 20000], ['karen', 'CLEAR ALL 5 STORES', 350, s => s.stores >= 5],
+    ['karen', 'ALL 5 STORES WITH 8+ HEADSHOTS', 450, s => s.stores >= 5 && s.heads >= 8],
+    ['pedxing', 'x6 COMBO', 250, s => s.combo >= 6], ['pedxing', 'x8 COMBO', 350, s => s.combo >= 8],
+    ['pedxing', 'SCORE 100,000', 300, s => s.score >= 100000], ['pedxing', 'CLEAN SHIFT WITH 50,000+', 350, s => s.clean && s.score >= 50000],
+    ['pedxing', 'x5 COMBO ON A CLEAN SHIFT', 400, s => s.clean && s.combo >= 5],
+  ];
+  // one fixed order (same for everyone): shuffled from a fixed seed, then fixed so one game never runs two days in a row,
+  // wrap-around included. Nothing repeats for FEATURED.length days.
+  const FEAT_ORDER = (() => {
+    let seed = 20261205; const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const idx = FEATURED.map((_, i) => i); for (let i = idx.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+    const g = i => FEATURED[idx[(i + idx.length) % idx.length]][0];
+    for (let pass = 0; pass < 20; pass++) {
+      let clean = true;
+      for (let i = 0; i < idx.length; i++) {
+        if (g(i) !== g(i - 1)) continue;
+        clean = false;
+        for (let j = 0; j < idx.length; j++) {
+          if (j === i) continue; [idx[i], idx[j]] = [idx[j], idx[i]];
+          if (g(i) !== g(i - 1) && g(i) !== g(i + 1) && g(j) !== g(j - 1) && g(j) !== g(j + 1)) break;
+          [idx[i], idx[j]] = [idx[j], idx[i]];
+        }
+      }
+      if (clean) break;
+    }
+    return idx;
+  })();
+  // today's featured challenge: { game, t, n, ok, done, day }
+  Tickets.featured = day => {
+    const d = day || pacificDay(), k = Math.round(Date.parse(d + 'T00:00:00Z') / 864e5), L = FEATURED.length;
+    const [game, t, n, ok] = FEATURED[FEAT_ORDER[((k % L) + L) % L]];
+    return { game, t, n, ok, day: d, done: tkLoad().chal[game] === d };
   };
-  Tickets.challenge = (game, day) => {
-    const list = CHALLENGES[game]; if (!list) return null;
-    const d = day || pacificDay(); let h = 2166136261;
-    for (const ch of d + game) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
-    const [t, n, ok] = list[h % list.length];
-    return { t, n, ok, done: tkLoad().chal[game] === d };
-  };
+  // only the featured game has a challenge today (games call this when a run ends)
+  Tickets.challenge = (game, day) => { const f = Tickets.featured(day); return f.game === game ? f : null; };
   Tickets.shelves = { seasonal: 'SEASONAL', cheats: 'CHEAT CARDS', junk: 'JUNK', collect: 'COLLECTIBLES', top: 'TOP SHELF', chonx: "CHONX '26", cheekyops: 'CHEEKY OPS', yeet: 'YEET THE BABY', gta: 'GRANDMA THEFT AUTO', karen: 'BODY THE KAREN', pedxing: 'PED X-ING', fiveo: 'CHONX FIVE O' };
   Tickets.slots = {
     yeet: { hat: 'HATS', face: 'FACE', outfit: 'OUTFIT', trail: 'FLIGHT TRAIL' },
@@ -1767,17 +1888,24 @@ body.port #sign{margin-top:calc(max(10px,env(safe-area-inset-top)) + 52px)}
 </script>
 </head>
 <body>
+<nav id="nav">
+  <a class="brand" href="#top" id="brand" aria-label="Neon Bread"><img src="neon-bread-logos/neonbread-logo-nav.png" alt="Neon Bread"></a>
+  <div class="links" id="links">
+    <a href="#loaves" data-f="loaf"><canvas data-ico="loaf"></canvas>LOAVES</a>
+    <a href="#slices" data-f="slice"><canvas data-ico="slice"></canvas>SLICES</a>
+    <a href="#crumbs" data-f="crumb"><canvas data-ico="crumb"></canvas>CRUMBS</a>
+    <a href="#bored" data-pick="bored">BORED GAMES</a>
+    <a href="#prizes" data-pick="counter">PRIZES</a>
+  </div>
+  <div class="nav-r"><button class="chip dailybtn" id="dailyBtn" aria-haspopup="dialog">DAILY</button><button class="chip acct" id="acct">SIGN IN</button><button class="chip" id="snd">SOUND: ON</button><button class="burger" id="burger" aria-label="Menu" aria-expanded="false"><i></i><i></i><i></i></button></div>
+</nav>
 <div id="room">
   <div id="wall"></div><div id="horizon"></div><div id="floor"></div>
-  <header id="sign">
-    <h1><span class="tube a" id="tubeA">NEON BREAD STUDIOS</span><span class="tube b" id="tubeB">ARCADE</span></h1>
-    <div id="tag">FREE PLAY &middot; GLOBAL HIGH SCORES</div>
-  </header>
   <main id="ring"><button class="arrow" id="arL" aria-label="Previous game">&#9664;</button><div id="row"></div><button class="arrow" id="arR" aria-label="Next game">&#9654;</button></main>
   <div id="help"><span>&#9664; &#9654; PICK A GAME &middot; ENTER / A: INSERT COIN &middot; H / Y: HIGH SCORES &middot; M: SOUND</span></div>
   <footer><span>NEON BREAD STUDIOS &copy; 2026</span></footer>
 </div>
-<div id="bar"><button class="chip acct" id="acct">SIGN IN</button><button class="chip" id="snd">SOUND: ON</button></div>
+<div id="dc" role="dialog" aria-modal="true" aria-label="Daily challenge"><div class="dc-card" id="dcCard"></div></div>
 <div id="pc" aria-hidden="true"><div id="pcP"></div></div>
 <div id="vignette"></div><div id="scan"></div><div id="flash"></div><div id="toast"></div>
 
@@ -1788,7 +1916,7 @@ body.port #sign{margin-top:calc(max(10px,env(safe-area-inset-top)) + 52px)}
 // =====================================================================
 const $ = id => document.getElementById(id);
 const GAMES = [
-  { id: 'chonx', url: 'chonx26/', title: "CHONX '26", c: '#39ff6a', b1: '#b04bff', b2: '#39ff6a', tag: "THE INTERNET IS COOKED. CHONX ISN'T." },
+  { id: 'chonx', url: 'chonx26/', title: "CHONX '26", c: '#39ff6a', b1: '#b04bff', b2: '#39ff6a', tag: 'THE INTERNET IS COOKED.' },
   { id: 'cheekyops', url: 'cheekyops/', title: 'CHONX: CHEEKY OPS', c: '#ff2a3d', b1: '#00e5ff', b2: '#ffd23a', tag: 'ONE SHOT. ONE CHEEK.' },
   { id: 'yeet', url: 'yeet/', title: 'YEET THE BABY', c: '#ff6b9d', b1: '#4ecdc4', b2: '#ffd700', tag: '"FLIGHT SCHOOL STARTS EARLY"' },
   { id: 'gta', url: 'gta/', title: 'GRANDMA THEFT AUTOMATIC', c: '#ffcc4d', b1: '#5fe0b7', b2: '#ff7a6b', tag: 'BORROW EVERY GRANDMA IN TOWN BEFORE THANKSGIVING DINNER.' },
@@ -1799,6 +1927,53 @@ const GAMES = [
   { id: 'bored', door: true, url: 'boredgames/', title: 'BORED GAMES', c: '#b04bff', tag: 'THE BACK ROOM. BOARD GAMES FOR THE WHOLE CREW.' },
 ];
 let sel = 0;
+// the ring runs LOAVES, SLICES, CRUMBS, then the prize counter and Bored Games
+const ORDER = ['chonx', 'cheekyops', 'fiveo', 'yeet', 'gta', 'karen', 'pedxing', 'counter', 'bored'];
+GAMES.sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
+// bread sizes: LOAVES = Chonx's main story, SLICES = his side missions, CRUMBS = games without him
+const CAT = { chonx: 'loaf', cheekyops: 'slice', fiveo: 'slice', yeet: 'crumb', gta: 'crumb', karen: 'crumb', pedxing: 'crumb' };
+const CAT_NAME = { loaf: 'LOAF', slice: 'SLICE', crumb: 'CRUMB' };
+let ring = [];
+const BREAD = { o: '#2a1206', C: '#d98a3b', c: '#9a5520', b: '#b8682a', w: '#ffe7a8', W: '#fff5d6' };
+const ICO = {
+  loaf: spr([
+    '....oooooooo....',
+    '..ooCCCCCCCCoo..',
+    '.oCCcCCCcCCCcCo.',
+    'oCCCCcCCCcCCCcCo',
+    'oCCCCCcCCCcCCCCo',
+    'oCCCCCCCCCCCCCCo',
+    'oCCCCCCCCCCCCCCo',
+    'obCCCCCCCCCCCCbo',
+    'obbbbbbbbbbbbbbo',
+    '.oooooooooooooo.'], BREAD),
+  slice: spr([
+    '..oooooooo..',
+    '.oCCCCCCCCo.',
+    'oCWwwwwwwwCo',
+    'oCwwwwwwwwCo',
+    'oCwwwwwwwwCo',
+    '.oCwwwwwwCo.',
+    '.oCwwwwwwCo.',
+    '.oCwwwwwwCo.',
+    '.oCwwwwwwCo.',
+    '.oCwwwwwwCo.',
+    '.oCCCCCCCCo.',
+    '..oooooooo..'], BREAD),
+  crumb: spr([
+    '..oo........',
+    '.oCCo...oo..',
+    '.oCwo..oCCo.',
+    '..oo...owCo.',
+    '.........oo.',
+    '....oo......',
+    '...oCwo.....',
+    '....oo......'], BREAD),
+};
+function drawIcons() {
+  document.querySelectorAll('canvas[data-ico]').forEach(c => { const s = ICO[c.dataset.ico]; if (!s) return; c.width = s.width; c.height = s.height; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(s, 0, 0); });
+}
+const ringIdx = el => ring.findIndex(u => u.el === el);
 const SCORES = {};   // game -> { week: [...], all: [...] }
 
 // ---------------------------------------------------------------- sprites (string maps)
@@ -2363,7 +2538,9 @@ function buildRow() {
     const u = document.createElement('section'); u.className = 'unit' + (g.soon ? ' soon' : ''); u.tabIndex = -1;
     u.style.setProperty('--c', g.c); u.style.setProperty('--b', g.b1);
     u.setAttribute('aria-label', g.title + (g.soon ? ' (coming soon)' : ''));
+    const k = CAT[g.id];
     u.innerHTML =
+      '<div class="badge" data-k="' + k + '"><canvas data-ico="' + k + '"></canvas>' + CAT_NAME[k] + '</div>' +
       '<div class="cab" role="button" aria-label="Play ' + g.title + '">' +
         '<div class="cab-top"><canvas class="marq" width="96" height="26"></canvas></div>' +
         '<div class="cab-body"><div class="bezel"><canvas class="scr" width="' + SW + '" height="' + SH + '"></canvas></div>' +
@@ -2371,7 +2548,7 @@ function buildRow() {
           '<div class="coin"><div class="slot"><i></i><i></i></div><div class="ins">' + (g.soon ? 'COMING SOON' : 'INSERT COIN') + '</div></div></div>' +
         '<div class="cab-base"></div>' +
       '</div>' +
-      '<div class="tagline"><span>' + g.tag + '</span>' + (g.soon ? '' : '<div class="daily" data-daily="' + g.id + '"></div>') + '</div>' +
+      '<div class="tagline"><span>' + g.tag + '</span>' + '' + '</div>' +
       '<button class="hs' + (g.soon ? ' ghost' : '') + '"' + (g.soon ? ' tabindex="-1" aria-hidden="true"' : '') + '>HIGH SCORES</button>';
     row.appendChild(u);
     const marq = u.querySelector('.marq'), scr = u.querySelector('.scr');
@@ -2379,8 +2556,8 @@ function buildRow() {
     const sx = scr.getContext('2d'); sx.imageSmoothingEnabled = false;
     units.push({ g, el: u, sx, phase: Math.random() * 10 });
     const cab = u.querySelector('.cab');
-    cab.addEventListener('click', () => { if (swiped) return; Snd.unlock(); if (i === sel) insertCoin(); else select(i); });
-    u.querySelector('.hs').addEventListener('click', e => { e.stopPropagation(); if (i !== sel) return; Snd.unlock(); openScores(); });
+    cab.addEventListener('click', () => { if (swiped) return; Snd.unlock(); const j = ringIdx(u); if (j === sel) insertCoin(); else if (j >= 0) select(j); });
+    u.querySelector('.hs').addEventListener('click', e => { e.stopPropagation(); if (ringIdx(u) !== sel) return; Snd.unlock(); openScores(); });
   });
 }
 // the Bored Games door: a neon sign over a back-room door (leads to /boredgames/)
@@ -2389,7 +2566,7 @@ function buildDoor(g, i, row) {
   u.style.setProperty('--c', g.c);
   u.setAttribute('aria-label', 'Bored Games: the board game back room');
   u.innerHTML =
-    '<div class="dr" role="button" aria-label="Go to Bored Games">' +
+    '<div class="badge none"></div><div class="dr" role="button" aria-label="Go to Bored Games">' +
       '<div class="dr-sign"><b>BORED</b><b>GAMES</b></div>' +
       '<div class="dr-frame"><div class="dr-door"><i class="dr-win"></i><i class="dr-knob"></i><i class="dr-plate">STAFF<br>&amp; FRIENDS</i></div></div>' +
     '</div>' +
@@ -2397,7 +2574,7 @@ function buildDoor(g, i, row) {
     '<button class="hs ghost" tabindex="-1" aria-hidden="true">HIGH SCORES</button>';
   row.appendChild(u);
   units.push({ g, el: u, sx: null, phase: 0 });
-  u.querySelector('.dr').addEventListener('click', () => { if (swiped) return; Snd.unlock(); if (i === sel) insertCoin(); else select(i); });
+  u.querySelector('.dr').addEventListener('click', () => { if (swiped) return; Snd.unlock(); const j = ringIdx(u); if (j === sel) insertCoin(); else if (j >= 0) select(j); });
 }
 // the prize counter: Chonx behind a glass case, prices on the wall and in the case
 function buildCounter(g, i, row) {
@@ -2405,7 +2582,7 @@ function buildCounter(g, i, row) {
   u.style.setProperty('--c', g.c);
   u.setAttribute('aria-label', 'Prize counter');
   u.innerHTML =
-    '<div class="ctr" role="button" aria-label="Open the prize counter">' +
+    '<div class="badge none"></div><div class="ctr" role="button" aria-label="Open the prize counter">' +
       '<div class="ctr-sign"><b>PRIZES</b></div>' +
       '<canvas class="ctr-scene" width="' + CW + '" height="' + CH + '"></canvas>' +
       '<div class="ctr-bal">TICKETS: <span class="ctr-n">0</span></div>' +
@@ -2415,17 +2592,13 @@ function buildCounter(g, i, row) {
   row.appendChild(u);
   const sx = u.querySelector('.ctr-scene').getContext('2d'); sx.imageSmoothingEnabled = false;
   units.push({ g, el: u, sx, phase: 0 });
-  u.querySelector('.ctr').addEventListener('click', () => { if (swiped) return; Snd.unlock(); if (i === sel) insertCoin(); else select(i); });
+  u.querySelector('.ctr').addEventListener('click', () => { if (swiped) return; Snd.unlock(); const j = ringIdx(u); if (j === sel) insertCoin(); else if (j >= 0) select(j); });
   paintBalance(); paintDaily();
 }
-// today's daily challenge under each cabinet (same for everyone, resets midnight Pacific)
+// the DAILY button in the nav: green with a check once today's featured challenge is done
 function paintDaily() {
-  if (!window.NBTickets || !NBTickets.challenge) return;
-  document.querySelectorAll('[data-daily]').forEach(e => {
-    const c = NBTickets.challenge(e.dataset.daily); if (!c) return;
-    e.innerHTML = c.done ? 'DAILY CHALLENGE DONE &#10003;' : 'TODAY: ' + c.t + ' &middot; +' + c.n + ' TIX';
-    e.classList.toggle('done', c.done);
-  });
+  const b = $('dailyBtn'), f = featured(); if (!b) return;
+  b.classList.toggle('done', !!(f && f.done)); b.innerHTML = f && f.done ? 'DAILY &#10003;' : 'DAILY';
 }
 if (window.NBTickets) { NBTickets.onChange(paintDaily); setInterval(paintDaily, 60000); }
 function paintBalance() {
@@ -2570,34 +2743,47 @@ function counterScene(x, t, quiet) {
 // the ring: `target` counts whole steps (it can go past the ends, so it wraps around smoothly);
 // `pos` eases toward it every frame
 let target = 0, pos = 0, swiped = false;
-const N = () => units.length;
-function rot(d) { target += d; setSel(); }
+const N = () => ring.length;
+function rot(d) { if (N() < 2) return; target += d; setSel(); }
 function select(i) { const n = N(); let d = ((i - sel) % n + n) % n; if (d > n / 2) d -= n; rot(d); }
 function setSel() {
   const n = N(), i = ((target % n) + n) % n;
   if (i !== sel) Snd.blip(520, .05);
   sel = i;
-  units.forEach((u, k) => u.el.classList.toggle('sel', k === sel));
+  units.forEach(u => u.el.classList.remove('sel')); if (ring[sel]) { ring[sel].el.classList.add('sel'); if (typeof navMark === 'function') navMark(ring[sel].g.id); }
 }
 function placeRing() {
   const n = N(); if (!n) return;
   pos += (target - pos) * 0.16; if (Math.abs(target - pos) < 0.001) pos = target;
   const cw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--cw')) || 260;
   const port = document.body.classList.contains('port'), R = cw * (port ? 0.85 : 1.55);
-  units.forEach((u, i) => {
-    let d = (i - pos) % n; if (d > n / 2) d -= n; if (d < -n / 2) d += n;
-    const th = d / n * Math.PI * 2, c = Math.cos(th), sn = Math.sin(th);
-    const x = sn * R, z = (c - 1) * R * 0.9, ry = -th * 180 / Math.PI * 0.45;
+  ring.forEach((u, i) => {
+    let x = 0, z = 0, ry = 0, k = 1;
+    if (n === 2) { let d = (i - pos) % 2; if (d > 1) d -= 2; if (d < -1) d += 2; x = d * cw * 1.25; z = -Math.abs(d) * cw * 0.7; ry = -d * 22; k = 1 - Math.abs(d) * 0.55; }
+    else if (n > 2) {
+      let d = (i - pos) % n; if (d > n / 2) d -= n; if (d < -n / 2) d += n;
+      const th = d / n * Math.PI * 2, c = Math.cos(th);
+      x = Math.sin(th) * R; z = (c - 1) * R * 0.9; ry = -th * 180 / Math.PI * 0.45; k = (c + 1) / 2;
+    }
     u.el.style.transform = `translate3d(${x.toFixed(1)}px,0,${z.toFixed(1)}px) rotateY(${ry.toFixed(1)}deg)`;
-    u.el.style.zIndex = String(Math.round((c + 1) * 50));
-    const k = (c + 1) / 2;
+    u.el.style.zIndex = String(Math.round(k * 100));
     u.el.style.opacity = (0.3 + 0.7 * Math.pow(k, 1.4)).toFixed(3);
     u.el.style.filter = i === sel && Math.abs(target - pos) < 0.2 ? 'none' : `brightness(${(0.45 + 0.55 * k).toFixed(2)})`;
   });
 }
+// filter chips: ALL puts every cabinet (plus the prize counter and Bored Games) on the ring; a bread size shows only its games
+function setFilter(f, pick) {
+  ring = units.filter(u => f === 'all' || CAT[u.g.id] === f);
+  units.forEach(u => { u.el.style.display = ring.includes(u) ? '' : 'none'; });
+  let j = pick ? Math.max(0, ring.findIndex(u => u.g.id === pick)) : 0;
+  target = pos = j; sel = -1; setSel();
+  $('arL').classList.toggle('off', ring.length < 2); $('arR').classList.toggle('off', ring.length < 2);
+  const row = $('row'); row.classList.remove('swap'); void row.offsetWidth; row.classList.add('swap');
+}
+
 let leaving = false;
 function insertCoin() {
-  const u = units[sel], g = u.g;
+  const u = ring[sel], g = u.g;
   if (leaving) return;
   if (g.counter) { openCounter(); return; }
   if (g.soon) {
@@ -3263,7 +3449,7 @@ function pcDrawClerk(t) {
 }
 
 function openScores() {
-  const g = units[sel].g; if (g.soon || g.counter || g.door || !window.NBScores) return;
+  const g = ring[sel].g; if (g.soon || g.counter || g.door || !window.NBScores) return;
   Snd.blip(880, .06);
   NBScores.showBoard({ game: g.id, onClose: () => refreshScores(g.id) });
 }
@@ -3308,9 +3494,14 @@ addEventListener('keydown', e => {
     if (m) { e.preventDefault(); if (!(e.repeat && (m === 'a' || m === 'b'))) { Snd.unlock(); pcAct(m); } }
     return;
   }
-  Snd.unlock();
-  const port = document.body.classList.contains('port');
   const k = e.code;
+  if (DC.open) {
+    const m = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', Enter: 'a', NumpadEnter: 'a', Space: 'a', Escape: 'b', Backspace: 'b' }[k];
+    if (m) { e.preventDefault(); if (!(e.repeat && (m === 'a' || m === 'b'))) { Snd.unlock(); dcAct(m); } }
+    return;
+  }
+  if ((k === 'Enter' || k === 'Space') && e.target && e.target.closest && e.target.closest('#nav')) return;
+  Snd.unlock();
   if (k === 'ArrowRight' || k === 'KeyD') { e.preventDefault(); rot(1); }
   else if (k === 'ArrowLeft' || k === 'KeyA') { e.preventDefault(); rot(-1); }
   else if (k === 'Enter' || k === 'Space' || k === 'NumpadEnter') { e.preventDefault(); if (e.repeat) return; if (e.target && e.target.classList && e.target.classList.contains('hs')) return; insertCoin(); }
@@ -3333,12 +3524,16 @@ function pollPad() {
   const s = { l: b(14) || ax < -.5, r: b(15) || ax > .5, u: b(12) || ay < -.5, d: b(13) || ay > .5, a: b(0) || b(9), y: b(3) || b(2), b: b(1), lb: b(4), rb: b(5) };
   if (padPrev.block) { padPrev = s; return; }   // just closed the scores overlay: ignore buttons still held
   const hit = k => s[k] && !padPrev[k];
+  if (DC.open) {
+    ['l', 'r'].forEach(k => { if (hit(k)) dcAct(k); });
+    if (hit('a')) dcAct('a'); if (hit('b')) dcAct('b');
+    padPrev = s; return;
+  }
   if (PC.open) {
     ['l', 'r', 'u', 'd', 'lb', 'rb'].forEach(k => { if (hit(k)) pcAct(k); });
     if (hit('a')) pcAct('a'); if (hit('b')) pcAct('b');
     padPrev = s; return;
   }
-  const port = document.body.classList.contains('port');
   if (hit('r')) rot(1);
   if (hit('l')) rot(-1);
   if (hit('a')) { Snd.unlock(); insertCoin(); }
@@ -3403,6 +3598,19 @@ $('acct').addEventListener('click', e => { e.stopPropagation(); Snd.unlock(); op
 paintAcct();
 $('arL').addEventListener('click', e => { e.stopPropagation(); Snd.unlock(); rot(-1); });
 $('arR').addEventListener('click', e => { e.stopPropagation(); Snd.unlock(); rot(1); });
+// filter chips, nav links (the nav also jumps to Bored Games / the prize counter), hamburger on phones
+document.querySelectorAll('#links a').forEach(a => a.addEventListener('click', e => {
+  e.preventDefault(); Snd.unlock(); Snd.blip(440, .05);
+  const id = a.dataset.pick || ORDER.find(g => CAT[g] === a.dataset.f);
+  const j = ring.findIndex(u => u.g.id === id); if (j >= 0) select(j);
+  navMark(id);
+  $('nav').classList.remove('open'); $('burger').setAttribute('aria-expanded', 'false');
+}));
+$('burger').addEventListener('click', e => { e.stopPropagation(); const o = $('nav').classList.toggle('open'); $('burger').setAttribute('aria-expanded', o ? 'true' : 'false'); });
+$('brand').addEventListener('click', e => { e.preventDefault(); Snd.unlock(); select(0); });
+// the nav link for whatever's front and center lights up
+function navMark(id) { const k = CAT[id]; document.querySelectorAll('#links a').forEach(a => a.classList.toggle('on', a.dataset.pick ? a.dataset.pick === id : a.dataset.f === k)); }
+addEventListener('click', e => { if (!e.target.closest('#nav')) $('nav').classList.remove('open'); });
 // swipe left / right on the ring
 let swipe = null;
 $('ring').addEventListener('pointerdown', e => { if (e.target.closest('.arrow')) return; swipe = { x: e.clientX, y: e.clientY, id: e.pointerId }; swiped = false; });
@@ -3423,7 +3631,7 @@ function layout() {
   const vw = innerWidth, vh = innerHeight, port = vh > vw * 1.05 || vw < 640;
   document.body.classList.toggle('port', port); document.body.classList.toggle('land', !port);
   let cw;
-  if (port) cw = Math.min(vw * .52, 300, (vh - 220) / 2.75);
+  if (port) cw = Math.min(vw * .52, 300, (vh - $('nav').getBoundingClientRect().bottom - scrollY - 90) / 2.9);
   else {
     // cabinet height is about 2.05 x its width, plus tagline and button; the ring is about 5 cabinets wide
     // room for the sign above the ring; on short screens (phones on their side) measure what's really there
@@ -3431,11 +3639,28 @@ function layout() {
     const h = sel => { const el = document.querySelector(sel); return el ? el.getBoundingClientRect().height : 0; };
     // phones on their side: the sign, hint bar and footer are hidden, so the ring gets the whole height (Nov 29)
     const phone = short && matchMedia('(pointer: coarse)').matches;
-    const reserve = phone ? 14 : short ? $('sign').getBoundingClientRect().bottom + 14 + h('#help') + h('footer') + 16 : Math.min(vh * .36, 310);
-    const byW = (vw - (phone ? 110 : 40)) / (phone ? 4.6 : 5.2), byH = (vh - reserve) / (phone ? 2.42 : 2.75);
+    const top = $('nav').getBoundingClientRect().bottom + scrollY + 30;
+    const reserve = phone ? top + 14 : short ? top + 14 + h('#help') + h('footer') + 16 : top + 24 + h('#help') + h('footer');
+    const byW = (vw - (phone ? 110 : 40)) / (phone ? 4.6 : 5.2), byH = (vh - reserve) / (phone ? 2.6 : 2.82);
     cw = Math.max(short ? 60 : 110, Math.min(byW, byH, 330));
   }
   document.documentElement.style.setProperty('--cw', cw.toFixed(1) + 'px');
+  // desktop / TV: measure a real cabinet and grow it to fill the space between the nav and the hint bar
+  const u = ring[0] && ring[0].el;
+  if (!port && u && !(vh < 500 && matchMedia('(pointer: coarse)').matches)) {
+    const hh = sel => { const el = document.querySelector(sel); return el ? el.getBoundingClientRect().height : 0; };
+    const r = $('ring'), ringTop = r.getBoundingClientRect().top + scrollY + parseFloat(getComputedStyle(r).paddingTop);
+    document.documentElement.style.removeProperty('--rowh'); $('ring').style.paddingTop = '';
+    const avail = vh - ringTop - hh('#help') - hh('footer') - 34, uh = u.offsetHeight;
+    if (uh > 0) {
+      const nw = Math.max(vh < 500 ? 60 : 110, Math.min(cw * avail / uh, (vw - 40) / 4.7, 380)), nh = uh * nw / cw;
+      document.documentElement.style.setProperty('--rowh', nh.toFixed(1) + 'px');
+      // wide-but-short is the usual case; on a squarer window the width runs out first, so split the spare height above and below
+      r.style.paddingTop = avail - nh > 24 ? 'calc(clamp(10px,2vh,22px) + ' + ((avail - nh) / 2).toFixed(0) + 'px)' : '';
+      cw = nw;
+      document.documentElement.style.setProperty('--cw', cw.toFixed(1) + 'px');
+    }
+  }
 }
 addEventListener('resize', layout);
 addEventListener('orientationchange', () => setTimeout(layout, 200));
@@ -3453,13 +3678,55 @@ function lightSign() {
   setTimeout(() => $('tag').classList.add('on'), 1500);
 }
 
+
+// ---------------------------------------------------------------- daily challenge (site-wide, one featured game a day)
+// the list and the rotation live in the shared ticket code (NBTickets.featured), so the games pay out the same challenge
+function featured() { return window.NBTickets && NBTickets.featured ? NBTickets.featured() : null; }
+const DC = { open: false, foc: 0 };
+function openDaily() {
+  const f = featured(); if (!f) return;
+  const g = GAMES.find(x => x.id === f.game), card = $('dcCard'), k = CAT[g.id];
+  card.style.setProperty('--c', g.c);
+  card.innerHTML =
+    '<div class="dc-h">DAILY CHALLENGE</div>' +
+    '<div class="dc-mq"><canvas width="96" height="26"></canvas></div>' +
+    '<div class="dc-info">' +
+      '<div class="badge dc-badge" data-k="' + k + '"><canvas data-ico="' + k + '"></canvas>' + CAT_NAME[k] + '</div>' +
+      '<div class="dc-t">' + f.t + '</div>' +
+      (f.done ? '<div class="dc-done">DONE TODAY &#10003;</div>' : '<div class="dc-n">+' + f.n + ' TICKETS</div>') +
+      '<div class="dc-row">' + (f.done ? '' : '<button class="dc-b go" data-a="go">ACCEPT</button>') + '<button class="dc-b later" data-a="later">' + (f.done ? 'CLOSE' : 'LATER') + '</button></div>' +
+    '</div>' +
+    '<div class="dc-f">ONE GAME A DAY &middot; NEW CHALLENGE AT MIDNIGHT PACIFIC</div>';
+  drawMarquee(card.querySelector('.dc-mq canvas'), g);
+  card.querySelectorAll('canvas[data-ico]').forEach(c => { const s = ICO[c.dataset.ico]; c.width = s.width; c.height = s.height; const x = c.getContext('2d'); x.imageSmoothingEnabled = false; x.drawImage(s, 0, 0); });
+  card.querySelectorAll('.dc-b').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); Snd.unlock(); dcAct(b.dataset.a); }));
+  DC.open = true; DC.foc = 0; dcPaint();
+  $('dc').classList.add('on');
+  const j = ring.findIndex(u => u.g.id === g.id); if (j >= 0) select(j);   // the ring turns to the game behind the card
+  try { localStorage.setItem('nb_daily_seen', f.day); } catch (e) { }
+}
+function closeDaily() { DC.open = false; $('dc').classList.remove('on'); padReset(); }
+function dcPaint() { $('dcCard').querySelectorAll('.dc-b').forEach((b, i) => b.classList.toggle('foc', i === DC.foc)); }
+function dcAct(a) {
+  const btns = [...$('dcCard').querySelectorAll('.dc-b')];
+  if (a === 'l' || a === 'r') { DC.foc = (DC.foc + (a === 'r' ? 1 : -1) + btns.length) % btns.length; Snd.blip(520, .05); dcPaint(); return; }
+  if (a === 'a') a = btns[DC.foc] && btns[DC.foc].dataset.a;
+  if (a === 'b' || a === 'later') { Snd.blip(400, .05); closeDaily(); return; }
+  if (a === 'go') { closeDaily(); const g = (featured() || {}).game, j = ring.findIndex(u => u.g.id === g); if (j >= 0) { select(j); target = pos = Math.round(target); } setTimeout(insertCoin, 250); }
+}
+$('dailyBtn').addEventListener('click', e => { e.stopPropagation(); Snd.unlock(); openDaily(); });
+$('dc').addEventListener('click', e => { if (e.target.id === 'dc') closeDaily(); });
+// pops up once a day per device, unless it's already done today
+function maybeDaily() { const f = featured(); paintDaily(); if (!f) return; let seen = null; try { seen = localStorage.getItem('nb_daily_seen'); } catch (e) { } if (!f.done && seen !== f.day) setTimeout(openDaily, 900); }
 // ---------------------------------------------------------------- boot
 function boot() {
   Snd.init();
   layout();
   buildRow();
-  setSel(); units[0].el.classList.add('sel');
-  lightSign();
+  drawIcons();
+  setFilter('all');
+  layout();
+  maybeDaily();
   refreshScores();
   setInterval(() => { if (!document.hidden) refreshScores(); }, 120000);
   requestAnimationFrame(render);

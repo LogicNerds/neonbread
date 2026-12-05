@@ -423,31 +423,61 @@ h1.big{font-size:72px;color:var(--pink);text-shadow:0 0 20px var(--pink);margin-
   Tickets.inSeason = it => !it.season || (pacificDay() >= it.from && pacificDay() <= it.to);
   Tickets.seasonLabel = it => { if (!it.season) return ''; const f = d => ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'][+d.slice(5, 7) - 1] + ' ' + +d.slice(8); return SEASONS[it.season][2] + ' &middot; ' + (it.from === it.to ? f(it.from) : f(it.from) + '-' + f(it.to)); };
 
-  // ---- daily challenges: one per game, the same for everyone that day (picked from the date), reset midnight Pacific.
-  // Each checks the run's score and the stats the game hands to submit(). Tagged runs can't complete them.
-  const CHALLENGES = {
-    yeet: [['THROW 500 FT', 75, s => s.longest >= 500], ['THROW 750 FT', 100, s => s.longest >= 750], ['THROW 1,000 FT', 150, s => s.longest >= 1000],
-      ['SCORE 20,000', 75, s => s.score >= 20000], ['SCORE 30,000', 125, s => s.score >= 30000], ['EVERY THROW OVER 200 FT', 100, s => s.shortest >= 200]],
-    chonx: [['BEAT A MINI-BOSS', 75, s => s.bosses >= 1], ['BEAT 2 MINI-BOSSES', 125, s => s.bosses >= 2], ['40 KILLS IN ONE RUN', 75, s => s.kills >= 40],
-      ['SCORE 30,000', 75, s => s.score >= 30000], ['SCORE 60,000', 125, s => s.score >= 60000], ['BEAT BRAYN', 150, s => s.victory]],
-    cheekyops: [['FINISH 3 MISSIONS', 75, s => s.missions >= 3], ['FINISH 5 MISSIONS', 100, s => s.missions >= 5], ['3 HEADSHOTS', 75, s => s.heads >= 3],
-      ['6 HEADSHOTS', 125, s => s.heads >= 6], ['SCORE 60,000', 100, s => s.score >= 60000], ['GET THE GOOD ENDING', 150, s => s.good]],
-    gta: [['SCORE 40,000', 75, s => s.score >= 40000], ['SCORE 70,000', 125, s => s.score >= 70000], ['FILL 60 SEATS', 100, s => s.seats >= 60],
-      ['FILL 80 SEATS', 125, s => s.seats >= 80], ['BEAT BIG BERTHA', 150, s => s.bertha], ['FILL ALL 100 SEATS', 150, s => s.seats >= 100]],
-    karen: [['CLEAR 2 STORES', 75, s => s.stores >= 2], ['CLEAR 3 STORES', 100, s => s.stores >= 3], ['3 HEADSHOTS', 75, s => s.heads >= 3],
-      ['6 HEADSHOTS', 125, s => s.heads >= 6], ['SCORE 12,000', 75, s => s.score >= 12000], ['CLEAR ALL 5 STORES', 150, s => s.stores >= 5]],
-    pedxing: [['x3 COMBO', 50, s => s.combo >= 3], ['x4 COMBO', 75, s => s.combo >= 4], ['x5 COMBO', 125, s => s.combo >= 5],
-      ['A CLEAN SHIFT', 100, s => s.clean], ['SCORE 40,000', 75, s => s.score >= 40000], ['SCORE 70,000', 125, s => s.score >= 70000]],
-    fiveo: [['CLEAR A CALL', 75, s => s.stages >= 1], ['CLEAR 2 CALLS', 125, s => s.stages >= 2], ['40 TAKEDOWNS', 75, s => s.kills >= 40],
-      ['15 HEADSHOTS', 100, s => s.heads >= 15], ['SCORE 40,000', 100, s => s.score >= 40000], ['PUT MANGE IN CUFFS', 150, s => s.mange]],
+  // ---- daily challenge (Dec 5 2026): ONE featured challenge for the whole site, a different game each day, the same for
+  // everyone, new at midnight Pacific. Replaces the old one-per-game dailies. [game, challenge, tickets, check]; each check
+  // reads the run's score and the stats the game hands to submit(). Tagged runs can't complete it.
+  const FEATURED = [
+    ['chonx', 'SCORE 100,000', 250, s => s.score >= 100000], ['chonx', '75 KILLS IN ONE RUN', 200, s => s.kills >= 75],
+    ['chonx', 'BEAT 3 MINI-BOSSES', 250, s => s.bosses >= 3], ['chonx', 'BEAT BRAYN', 400, s => s.victory],
+    ['chonx', 'BEAT BRAYN WITH 100+ KILLS', 500, s => s.victory && s.kills >= 100], ['chonx', 'COLLECT 500 BRAIN CELLS', 250, s => s.cells >= 500],
+    ['cheekyops', '10 HEADSHOTS', 250, s => s.heads >= 10], ['cheekyops', 'FINISH 7 MISSIONS', 300, s => s.missions >= 7],
+    ['cheekyops', 'FINISH ALL 10 MISSIONS', 400, s => s.missions >= 10], ['cheekyops', 'SCORE 100,000', 300, s => s.score >= 100000],
+    ['cheekyops', 'GET THE GOOD ENDING', 400, s => s.good], ['cheekyops', 'FINISH 5 MISSIONS WITH 8+ HEADSHOTS', 350, s => s.missions >= 5 && s.heads >= 8],
+    ['fiveo', 'CLEAR 3 CALLS', 250, s => s.stages >= 3], ['fiveo', '75 TAKEDOWNS', 250, s => s.kills >= 75],
+    ['fiveo', '25 HEADSHOTS', 250, s => s.heads >= 25], ['fiveo', 'SCORE 70,000', 300, s => s.score >= 70000],
+    ['fiveo', 'PUT MANGE IN CUFFS', 400, s => s.mange], ['fiveo', 'CLEAR 2 CALLS WITH 20+ HEADSHOTS', 350, s => s.stages >= 2 && s.heads >= 20],
+    ['yeet', 'THROW 1,250 FT', 250, s => s.longest >= 1250], ['yeet', 'SCORE 40,000', 250, s => s.score >= 40000],
+    ['yeet', 'EVERY THROW OVER 300 FT', 300, s => s.shortest >= 300], ['yeet', 'SCORE 25,000 WITH NO THROW UNDER 150 FT', 300, s => s.score >= 25000 && s.shortest >= 150],
+    ['yeet', '10 BOUNCES IN ONE THROW', 250, s => s.maxBounce >= 10],
+    ['gta', 'SCORE 85,000', 250, s => s.score >= 85000], ['gta', 'SCORE 100,000', 300, s => s.score >= 100000],
+    ['gta', 'FILL 90 SEATS', 300, s => s.seats >= 90], ['gta', 'FILL ALL 100 SEATS', 400, s => s.seats >= 100],
+    ['gta', 'BEAT BIG BERTHA WITH 90+ SEATS', 400, s => s.bertha && s.seats >= 90],
+    ['karen', 'CLEAR 4 STORES', 250, s => s.stores >= 4], ['karen', '10 HEADSHOTS', 250, s => s.heads >= 10],
+    ['karen', 'SCORE 20,000', 300, s => s.score >= 20000], ['karen', 'CLEAR ALL 5 STORES', 350, s => s.stores >= 5],
+    ['karen', 'ALL 5 STORES WITH 8+ HEADSHOTS', 450, s => s.stores >= 5 && s.heads >= 8],
+    ['pedxing', 'x6 COMBO', 250, s => s.combo >= 6], ['pedxing', 'x8 COMBO', 350, s => s.combo >= 8],
+    ['pedxing', 'SCORE 100,000', 300, s => s.score >= 100000], ['pedxing', 'CLEAN SHIFT WITH 50,000+', 350, s => s.clean && s.score >= 50000],
+    ['pedxing', 'x5 COMBO ON A CLEAN SHIFT', 400, s => s.clean && s.combo >= 5],
+  ];
+  // one fixed order (same for everyone): shuffled from a fixed seed, then fixed so one game never runs two days in a row,
+  // wrap-around included. Nothing repeats for FEATURED.length days.
+  const FEAT_ORDER = (() => {
+    let seed = 20261205; const rnd = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const idx = FEATURED.map((_, i) => i); for (let i = idx.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [idx[i], idx[j]] = [idx[j], idx[i]]; }
+    const g = i => FEATURED[idx[(i + idx.length) % idx.length]][0];
+    for (let pass = 0; pass < 20; pass++) {
+      let clean = true;
+      for (let i = 0; i < idx.length; i++) {
+        if (g(i) !== g(i - 1)) continue;
+        clean = false;
+        for (let j = 0; j < idx.length; j++) {
+          if (j === i) continue; [idx[i], idx[j]] = [idx[j], idx[i]];
+          if (g(i) !== g(i - 1) && g(i) !== g(i + 1) && g(j) !== g(j - 1) && g(j) !== g(j + 1)) break;
+          [idx[i], idx[j]] = [idx[j], idx[i]];
+        }
+      }
+      if (clean) break;
+    }
+    return idx;
+  })();
+  // today's featured challenge: { game, t, n, ok, done, day }
+  Tickets.featured = day => {
+    const d = day || pacificDay(), k = Math.round(Date.parse(d + 'T00:00:00Z') / 864e5), L = FEATURED.length;
+    const [game, t, n, ok] = FEATURED[FEAT_ORDER[((k % L) + L) % L]];
+    return { game, t, n, ok, day: d, done: tkLoad().chal[game] === d };
   };
-  Tickets.challenge = (game, day) => {
-    const list = CHALLENGES[game]; if (!list) return null;
-    const d = day || pacificDay(); let h = 2166136261;
-    for (const ch of d + game) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619) >>> 0; }
-    const [t, n, ok] = list[h % list.length];
-    return { t, n, ok, done: tkLoad().chal[game] === d };
-  };
+  // only the featured game has a challenge today (games call this when a run ends)
+  Tickets.challenge = (game, day) => { const f = Tickets.featured(day); return f.game === game ? f : null; };
   Tickets.shelves = { seasonal: 'SEASONAL', cheats: 'CHEAT CARDS', junk: 'JUNK', collect: 'COLLECTIBLES', top: 'TOP SHELF', chonx: "CHONX '26", cheekyops: 'CHEEKY OPS', yeet: 'YEET THE BABY', gta: 'GRANDMA THEFT AUTO', karen: 'BODY THE KAREN', pedxing: 'PED X-ING', fiveo: 'CHONX FIVE O' };
   Tickets.slots = {
     yeet: { hat: 'HATS', face: 'FACE', outfit: 'OUTFIT', trail: 'FLIGHT TRAIL' },
@@ -3101,7 +3131,7 @@ function resetBaby() {
   G.event = null; grabber = null; flock = null; G.bounces = 0; G.liveFt = 0;
 }
 
-function resetPlayerStats() { G.round = 1; G.throws = []; G.totalBounces = 0; G.score = 0; G.distance = 0; G.catches = 0; }
+function resetPlayerStats() { G.round = 1; G.throws = []; G.totalBounces = 0; G.maxBounce = 0; G.score = 0; G.distance = 0; G.catches = 0; }
 // SOLO, or (re)start a PARTY game with the same players. Fresh seeds every game.
 function newGame() {
   hideScreens();
@@ -3418,7 +3448,7 @@ function endThrow(kind, it) {
   }
   const ft = Math.max(0, Math.round((baby.x - P_X) / PX_PER_FT));
   const pts = ft * PTS_PER_FT + G.bounces * PTS_PER_BOUNCE;
-  G.throws.push(ft); G.distance += ft; G.totalBounces += G.bounces; G.score += pts; G.liveFt = ft;
+  G.throws.push(ft); G.distance += ft; G.totalBounces += G.bounces; G.maxBounce = Math.max(G.maxBounce || 0, G.bounces);   // most bounces in one throw (daily challenge) G.score += pts; G.liveFt = ft;
   floatText(baby.x, baby.y - 22, ft + ' FT', '#ffffff', 110);
   floatText(baby.x, baby.y - 34, '+' + pts, '#ffd700', 110);
   if (G.bounces) floatText(baby.x, baby.y - 46, G.bounces + 'X BOUNCE +' + G.bounces * PTS_PER_BOUNCE, '#ffe14d', 110);
@@ -3558,7 +3588,7 @@ function showCPS() {
   // global leaderboard: name entry + board on top of the CPS screen
   const longest = Math.max(0, ...G.throws);
   const feats = longest >= 1000 ? [{ t: '1,000 FT THROW', n: 40 }] : longest >= 500 ? [{ t: '500 FT THROW', n: 15 }] : [];
-  if (window.NBScores) NBScores.submit({ game: 'yeet', score: G.score, feats, stats: { longest, shortest: G.throws.length ? Math.min(...G.throws) : 0 } });
+  if (window.NBScores) NBScores.submit({ game: 'yeet', score: G.score, feats, stats: { longest, shortest: G.throws.length ? Math.min(...G.throws) : 0, maxBounce: G.maxBounce || 0 } });
 }
 
 
@@ -3805,7 +3835,7 @@ function onlineNewTurn(g) {
   onlinePlayers();
   G.cur = Math.max(0, G.players.findIndex(p => p.id === ON.pid));
   const pl = G.players[G.cur];
-  G.throws = pl ? pl.throws.slice() : []; G.score = pl ? pl.score : 0; G.totalBounces = 0; G.distance = 0; G.catches = 0;
+  G.throws = pl ? pl.throws.slice() : []; G.score = pl ? pl.score : 0; G.totalBounces = 0; G.maxBounce = 0; G.distance = 0; G.catches = 0;
   G.event = null; resetBaby(); items = []; G.phase = 'return';   // glide home, then the turn card
 }
 // the camera is home: show who's up (the thrower presses to start; everyone else watches)
