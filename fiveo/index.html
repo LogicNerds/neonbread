@@ -4537,7 +4537,7 @@ function endRun(victory) {
   const bossCount = R.bosses - (R.mange ? 1 : 0);
   if (bossCount > 0) feats.push({ t: 'BOSSES DOWN x' + bossCount, n: 20 * bossCount });
   if (R.mange) feats.push({ t: 'MANGE IN CUFFS', n: 100 });
-  if (window.NBA) NBA.end(victory ? 'win' : R.down ? 'lose' : 'quit', R.score);   // END SHIFT counts as quit (the score still posts)
+  if (window.NBA) NBA.end(victory ? 'win' : R.down ? 'lose' : 'complete', R.score);   // END SHIFT counts as a finished game (the score posts)
   const done = () => { G.run = null; showTitle(); };
   if (window.NBScores && R.score > 0) NBScores.submit({ game: 'fiveo', score: R.score, stats: { stages: R.stages, kills: R.kills, heads: R.heads, mange: !!R.mange }, feats, onClose: done });
   else done();
