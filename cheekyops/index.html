@@ -3371,7 +3371,7 @@ function sideTakedownHint(P) {
   return '';
 }
 function sideAlarm() {
-  if (!SIDE.alarm) { Audio2.sfx('alarm'); banner('ALARM!  TARGET WILL BE SPOOKED', '#ff2a3d'); }
+  if (!SIDE.alarm) { Audio2.sfx('alarm'); banner('ALARM!', '#ff2a3d'); }
   SIDE.alarm = true; SIDE.alarmClear = 0;
   if (G.mission) G.mission.alarmed = true;
   SIDE.guards.forEach(g => { if (!g.dead) { g.chase = true; g.cd = irand(20, 50); } });
@@ -3554,16 +3554,13 @@ function enterSide(mi) {
 }
 
 // =====================================================================
-// SCOPE — sway, hold breath, bullet drop, wind, bullet travel time
+// SCOPE — sway and hold breath; the shot lands on the red dot
 // The mission scene is a 480x270 canvas; the scope magnifies part of it.
 // =====================================================================
 const SW = 480, SH = 270, MIL = 2, BULLET_MS = 800;   // 1 mil = 2 scene px; bullet speed in m/s
 const RET_R = 104;                                       // scope radius in world px
 const SC = { scene: null, sctx: null, decal: null, dctx: null, bg: null, fg: null };
 function zoomsFor() { const z = [2, 4]; if (G.save.upg.scope >= 1) z.push(6); if (G.save.upg.scope >= 2) z.push(8); return z; }
-function rangeAt(y) { const m = SC.m; return Math.round(clamp(lerp(m.rFar, m.rNear, (y - 100) / (SH - 100)), Math.min(m.rNear, m.rFar), Math.max(m.rNear, m.rFar))); }
-function dropPx(rng) { return Math.pow(rng / 200, 2) * MIL; }
-function windPx(w, rng) { return w * rng / 1000 * 0.9 * MIL; }
 
 function startScope() {
   const mi = G.mission.i, m = MISSIONS[mi];
@@ -3575,17 +3572,14 @@ function startScope() {
   SC.bg = art.bg; SC.fg = art.fg; SC.cover = art.cover || [];
   Object.assign(SC, {
     ax: m.aim ? m.aim[0] : SW / 2, ay: m.aim ? m.aim[1] : SH / 2, zi: 0, zooms: zoomsFor(), t: 0,
-    breath: 1, tired: false, rounds: (m.ammo || 3) + G.save.upg.mag, boltT: 0, recoil: 0,
+    breath: 1, tired: false, swayK: 1, rounds: (m.ammo || 3) + G.save.upg.mag, boltT: 0, recoil: 0,
     timer: (m.time || 60) * 60, actors: [], shots: [], puffs: [], parts: [], spooked: false,
     ended: false, endT: 0, win: false, reason: '', kills: 0, heads: 0, fired: 0, exitArm: 0, caption: null,
     pendingWin: false, bcamDone: false, killPts: 0, flashT: 0, holding: false, timeLeft: 0, view: null,
     wind: Math.round(rand(m.wind[0], m.wind[1]) * (Math.random() < 0.5 ? -1 : 1) * 10) / 10,
     flags: {},
   });
-  if (G.mission.alarmed) SC.spooked = true;
-  m.init(SC);
-  if (G.mission.alarmed && m.onSpook) m.onSpook(SC, true);
-  if (G.mission.alarmed) SC.actors.forEach(a => { if (a.kind === 'target' && !a.dead && a.flee) a.mode = 'flee'; });
+  m.init(SC);   // every scope attempt starts clean: nothing from the side-scroll carries over
   buildTouchSet('scope');
   if (Input.dev === 'mouse') requestLock();
   Input.mouse.dx = Input.mouse.dy = 0; Input.touch.dragDx = Input.touch.dragDy = 0;
@@ -3595,12 +3589,9 @@ function showScopeCaption(text, t = 160) { SC.caption = { text, t, max: t }; }
 
 function scopeSway() {
   const steady = G.save.upg.steady, base = 3.0 * (1 - 0.22 * steady);
-  let A = base;
-  if (SC.holding) A *= 0.12;
-  else if (SC.tired) A *= 1.8;
   if (OCH.nosway) return { x: 0, y: 0 };   // No Sway cheat code
-  const w = 0.026, t = SC.t;
-  return { x: A * Math.sin(t * w) + Math.sin(t * 0.31) * 0.15, y: A * 0.6 * Math.sin(t * w * 2) + Math.cos(t * 0.27) * 0.15 };
+  const k = SC.swayK, w = 0.026, t = SC.t;   // swayK eases to 0 while breath is held: dead still
+  return { x: k * (base * Math.sin(t * w) + Math.sin(t * 0.31) * 0.15), y: k * (base * 0.6 * Math.sin(t * w * 2) + Math.cos(t * 0.27) * 0.15) };
 }
 function updateScope() {
   const S = SC, m = S.m;
@@ -3633,6 +3624,10 @@ function updateScope() {
     S.holding = false; S.breath = Math.min(1, S.breath + 1 / 240);
     if (S.tired && S.breath >= 0.5) S.tired = false;
   }
+  // sway strength: 0 while holding breath, worse while catching breath
+  const swayWant = S.holding ? 0 : S.tired ? 1.8 : 1;
+  S.swayK += (swayWant - S.swayK) * (S.holding ? 0.25 : 0.08);
+  if (S.holding && S.swayK < 0.01) S.swayK = 0;
   // bolt + recoil
   if (S.boltT > 0) { S.boltT--; if (S.boltT === 30) Audio2.sfx('bolt'); }
   S.recoil *= 0.86;
@@ -3669,14 +3664,13 @@ function tryFire() {
   if (S.rounds <= 0) { Audio2.sfx('empty'); return; }
   const sw = scopeSway();
   const cx = S.ax + sw.x, cy = S.ay + sw.y - S.recoil;
-  const rng = rangeAt(cy);
-  const ix = cx + windPx(S.wind, rng) + rand(-0.3, 0.3), iy = cy + dropPx(rng) + rand(-0.3, 0.3);
+  // the shot lands exactly on the red dot, instantly (no drop, wind, travel time or spread)
   S.rounds--; S.fired++; S.boltT = 60; S.recoil = 9;
   const sil = G.save.upg.silencer > 0;
-  Audio2.sfx(sil ? 'rifleS' : 'rifle', rng / 500); shake(6);
-  S.shots.push({ x: ix, y: iy, t: Math.max(2, Math.round(rng / BULLET_MS * 60)), rng });
+  Audio2.sfx(sil ? 'rifleS' : 'rifle', 0.7); shake(6);
   if (!S.spooked) { S.spooked = true; spookAll(S); }
   else S.actors.forEach(a => { if (a.kind === 'civ' && !a.dead) a.mode = 'panic'; });
+  resolveShot({ x: cx, y: cy });
 }
 function spookAll(S) {
   const mult = G.save.upg.silencer > 0 ? 1.5 : 2;
@@ -3978,24 +3972,12 @@ function drawReticleMark(c, cx, cy) {
 }
 function drawScopeHUD() {
   const S = SC, Z = S.zooms[S.zi], m = S.m;
-  const rng = rangeAt(S.view ? S.view.y : S.ay);
   // left column
   txt('MISSION ' + (S.mi + 1) + ': ' + m.name, 40, 60, 26, '#ffd23a');
   txt(m.obj, 40, 104, 18, '#fff');
   const secs = Math.max(0, Math.ceil(S.timer / 60));
   txt('TIME ' + secs, 40, 150, 26, secs <= 10 ? '#ff2a3d' : '#00e5ff');
   txt('ATTEMPT ' + (G.save.missions[S.mi].attempts + 1) + ' / 3', 40, 192, 18, '#ff8a8a');
-  // range + wind
-  txt('RANGE', 40, 820, 18, '#9fb'); txt(rng + ' M', 40, 862, 36, '#fff');
-  txt('DROP ' + (dropPx(rng) / MIL).toFixed(1) + ' MIL', 40, 902, 16, '#9fb');
-  txt('WIND', 40, 960, 18, '#9fb');
-  const wv = S.wind, arrow = wv > 0 ? '>>' : wv < 0 ? '<<' : '--';
-  txt(arrow + ' ' + Math.abs(wv).toFixed(1) + ' M/S', 40, 1002, 30, '#fff');
-  // a little flag that blows with the wind
-  const fx = 420, fy = 940; ctx.fillStyle = '#ccc'; ctx.fillRect(fx, fy, 6, 70);
-  ctx.fillStyle = '#ff2a3d';
-  const len = 20 + Math.abs(wv) * 9, dir = Math.sign(wv) || 1;
-  for (let i = 0; i < 4; i++) { const wob = Math.sin(G.t * 0.2 + i) * (2 + Math.abs(wv)); ctx.fillRect(fx + (dir > 0 ? 6 + i * len / 4 : -i * len / 4 - len / 4), fy + 4 + wob, len / 4 + 1, 22 - i * 3); }
   // right column: rounds, zoom, breath
   txt('ROUNDS', 1880, 130, 18, '#9fb', 'right');
   for (let i = 0; i < S.rounds; i++) { ctx.fillStyle = '#d8b040'; ctx.fillRect(1860 - i * 26, 146, 14, 40); ctx.fillStyle = '#b08020'; ctx.fillRect(1860 - i * 26, 146, 14, 12); }
@@ -4094,7 +4076,7 @@ const MISSIONS = [
   {
     name: 'DOCKSIDE', d: 0, mx: 8, my: 33, pic: 'gutterson', ammo: 3, time: 60, rNear: 170, rFar: 330, wind: [0, 3],
     who: 'TARGET: GUTTERSON', brief: "Gutterson's a sewer rat. He fences C.L.A.W.'s stolen data drives out of the dockside crates. Slow, greedy, never looks up. Good one to warm up on.",
-    obj: 'ELIMINATE GUTTERSON', scopeTip: 'RANGE 200M = AIM 1 DOT HIGH. WIND PUSHES THE SHOT.', aim: [240, 200],
+    obj: 'ELIMINATE GUTTERSON', scopeTip: 'PUT THE RED DOT ON HIM. HOLD BREATH TO STEADY.', aim: [240, 200],
     art() {
       const { bg, c } = harborBase(11), [fg, f] = sceneCanvas();
       [[60, 196, 34, 22, '#a8402a'], [150, 214, 40, 26, '#2a6aa8'], [300, 200, 30, 20, '#c8a02a'], [380, 222, 46, 30, '#a8402a']].forEach(([x, y, w, h, col]) => crate(f, x, y, w, h, col));
@@ -4242,7 +4224,7 @@ const MISSIONS = [
   {
     name: 'MOTORCADE', d: 1, mx: 78, my: 22, pic: 'fitch', ammo: 3, time: 45, rNear: 260, rFar: 300, wind: [2, 6],
     who: 'TARGET: FITCH', brief: "Fitch is a ferret banker who washes C.L.A.W.'s money. Armored vest, armored limo. The back window is glass. Break it, then put one in his head. The limo stops at the light. That's your window.",
-    obj: 'BREAK THE LIMO WINDOW, THEN FITCH', scopeTip: 'LEAD THE CAR. IT STOPS AT THE LIGHT.', aim: [200, 226],
+    obj: 'BREAK THE LIMO WINDOW, THEN FITCH', scopeTip: 'IT STOPS AT THE RED LIGHT. GLASS FIRST.', aim: [200, 226],
     art() {
       const { bg, c } = downtownBase(55), [fg, f] = sceneCanvas();
       c.fillStyle = '#1a1a20'; c.fillRect(0, 214, SW, 34); c.fillStyle = '#c8a02a'; for (let x = 0; x < SW; x += 16) c.fillRect(x, 230, 8, 1);
@@ -4416,16 +4398,29 @@ const MISSIONS = [
       return false;
     },
     onSpook(S) { S.flags.search = true; showScopeCaption('THEY HEARD THAT. GUARDS SEARCHING', 100); },
+    // after a shot, guards walk to a window on their floor, check it for 4s, then move to another.
+    // Staring builds the red meter (5s total = spotted); walking between windows drains it.
     update(S) {
       if (!S.flags.search || S.ended) return;
-      const W = MISSIONS[7].wins;
+      const W = MISSIONS[7].wins, SPOT = 300, CHECK = 240;
       for (const g of S.actors) {
         if (g.kind !== 'enemy' || g.dead) continue;
-        const w = W.find(w2 => g.x >= w2.x + 4 && g.x < w2.x + w2.w - 4 && g.y >= w2.y && g.y <= w2.y + w2.h + 2);
-        if (w) { g.path = null; g.stare++; g.face = 1; if (g.stare >= 200) { endAttempt(false, 'A GUARD SPOTTED YOU'); return; } }
-        else {
-          g.stare = Math.max(0, g.stare - 2);
-          if (!g.path) { const tw = pick(W.filter(w2 => Math.abs(w2.y + w2.h - g.y) < 8)) || W[0]; g.path = [[tw.x + tw.w / 2, g.y, 0]]; g.pi = 0; g.spd = 0.3; }
+        const floorWins = W.filter(w2 => Math.abs(w2.y + w2.h - g.y) < 8);
+        if (!g.goal) {   // search just started: head for the nearest window on this floor
+          g.goal = floorWins.reduce((p, q) => Math.abs(q.x + q.w / 2 - g.x) < Math.abs(p.x + p.w / 2 - g.x) ? q : p);
+          g.path = [[g.goal.x + g.goal.w / 2, g.y, 0]]; g.pi = 0; g.pause = 0; g.spd = 0.3; g.checking = false;
+        }
+        if (g.checking) {
+          g.face = 1; g.stare++;
+          if (g.stare >= SPOT) { endAttempt(false, 'A GUARD SPOTTED YOU'); return; }
+          if (--g.checkT <= 0) {   // done with this window: move on to another one
+            g.checking = false;
+            g.goal = pick(floorWins.filter(w2 => w2 !== g.goal));
+            g.path = [[g.goal.x + g.goal.w / 2, g.y, 0]]; g.pi = 0; g.pause = 0;
+          }
+        } else {
+          g.stare = Math.max(0, g.stare - 0.5);
+          if (Math.abs(g.x - (g.goal.x + g.goal.w / 2)) < 1) { g.checking = true; g.checkT = CHECK; g.path = null; }
         }
       }
     },
@@ -4436,12 +4431,12 @@ const MISSIONS = [
         else { c.fillStyle = '#111'; c.fillRect(k.x + 2, k.y + 2, k.w - 4, k.h - 4); }
       }
       // flashlight beams from guards staring out
-      for (const g of S.actors) if (g.kind === 'enemy' && !g.dead && g.stare > 0) {
-        c.fillStyle = `rgba(255,240,160,${0.15 + 0.5 * g.stare / 200})`; c.beginPath(); c.moveTo(g.x + 4, g.y - 10); c.lineTo(g.x + 30, g.y - 26); c.lineTo(g.x + 30, g.y + 4); c.fill();
+      for (const g of S.actors) if (g.kind === 'enemy' && !g.dead && g.checking) {
+        c.fillStyle = `rgba(255,240,160,${0.15 + 0.5 * g.stare / 300})`; c.beginPath(); c.moveTo(g.x + 4, g.y - 10); c.lineTo(g.x + 30, g.y - 26); c.lineTo(g.x + 30, g.y + 4); c.fill();
       }
     },
     drawFront(S, c) {
-      for (const g of S.actors) if (g.kind === 'enemy' && !g.dead && g.stare > 0) { c.fillStyle = '#000'; c.fillRect(Math.round(g.x - 6), Math.round(g.y - 22), 12, 3); c.fillStyle = '#ff2a3d'; c.fillRect(Math.round(g.x - 5), Math.round(g.y - 21), Math.round(10 * g.stare / 200), 1); }
+      for (const g of S.actors) if (g.kind === 'enemy' && !g.dead && g.stare > 0) { c.fillStyle = '#000'; c.fillRect(Math.round(g.x - 6), Math.round(g.y - 22), 12, 3); c.fillStyle = '#ff2a3d'; c.fillRect(Math.round(g.x - 5), Math.round(g.y - 21), Math.round(10 * g.stare / 300), 1); }
       if (S.flags.dark) { c.fillStyle = 'rgba(0,0,0,.35)'; c.fillRect(96, 56, 288, 210); }
     },
     ammoOk(S) { return false; },
