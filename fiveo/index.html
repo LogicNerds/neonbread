@@ -2978,7 +2978,7 @@ function renderFloor(t) {
     if (y <= HY) {
       // ceiling of an interior zone ahead, else sky
       const dz = (ceilH - Cam.h) * F / (HY - y + 0.5);
-      const zone = dz < FAR ? zoneAt(Cam.z + dz) : null;
+      const zone = dz > 0 && dz < FAR ? zoneAt(Cam.z + dz) : null;   // outdoor 'ceiling' (a low roof wall) below the camera = sky
       const th = zone && THEMES[zone.theme];
       if (th && !th.out && th.c) {
         const fog = fogK(dz), step = dz / F, wx0 = Cam.x - HX * step, wz = Cam.z + dz, lut = th.lut;
@@ -3924,6 +3924,15 @@ const BOSSES = {
     b.update = () => {
       if (b.flash > 0) b.flash--;
       if (b.dead) { b.deadT++; return; }
+      const standing = [0, 1, 2].filter(i => b.hide[i].dmg < 2);
+      if (!standing.length && !b.open) {   // all her cover is wrecked: out in the open from here on
+        b.open = true; hint('HER COVER IS GONE!', 110);
+        if (b.st !== 'aim1' && b.st !== 'aim2' && b.st !== 'run') { b.st = 'aim1'; b.aim = 0; }
+      }
+      if (!b.open && b.hide[b.ci].dmg >= 2 && (b.st === 'hide' || b.st === 'peek' || b.st === 'out' || b.st === 'back')) {
+        // her unit just got wrecked: break cover and run for the nearest one still standing
+        b.ci = standing.reduce((p, q) => Math.abs(b.hide[q].x - b.x) < Math.abs(b.hide[p].x - b.x) ? q : p); b.st = 'run';
+      }
       const cov = b.hide[b.ci];
       switch (b.st) {
         case 'hide': if (--b.tm <= 0) { if (Math.random() < 0.35) { b.st = 'peek'; b.tm = 50; } else { b.st = 'out'; b.k = 0; b.outX = cov.x + (cov.x > 0 ? -1 : cov.x < 0 ? 1 : (Math.random() < .5 ? -1 : 1)) * 1.6; } } break;
@@ -3935,8 +3944,17 @@ const BOSSES = {
           if (b.aim >= 1) { gunAt(14); b.fire = 10; if (b.st === 'aim1') { b.st = 'aim2'; b.aim = 0; } else { b.st = 'back'; } }
           break;
         }
-        case 'back': b.k = Math.max(0, b.k - 0.08); b.x = lerp(cov.x, b.outX, b.k); if (b.k <= 0) { if (Math.random() < 0.4) { b.st = 'run'; b.ci = (b.ci + irand(1, 2)) % 3; } else { b.st = 'hide'; b.tm = irand(50, 100); } } break;
-        case 'run': { const tx = b.hide[b.ci].x; b.x += clamp(tx - b.x, -7 * STEP, 7 * STEP); b.walkT = (b.walkT || 0) + 1; if (Math.abs(tx - b.x) < 0.05) { b.st = 'hide'; b.tm = irand(40, 80); } break; }
+        case 'back':
+          if (b.open) { b.ci = pick([0, 1, 2].filter(i => i !== b.ci)); b.st = 'run'; break; }   // no cover: move to another spot
+          b.k = Math.max(0, b.k - 0.08); b.x = lerp(cov.x, b.outX, b.k);
+          if (b.k <= 0) { const others = standing.filter(i => i !== b.ci); if (others.length && Math.random() < 0.4) { b.st = 'run'; b.ci = pick(others); } else { b.st = 'hide'; b.tm = irand(50, 100); } }
+          break;
+        case 'run': {
+          const tx = b.open ? b.hide[b.ci].x + (b.hide[b.ci].x > 0 ? -1.6 : 1.6) : b.hide[b.ci].x;
+          b.x += clamp(tx - b.x, -7 * STEP, 7 * STEP); b.walkT = (b.walkT || 0) + 1;
+          if (Math.abs(tx - b.x) < 0.05) { if (b.open) { b.st = 'aim1'; b.aim = 0; } else { b.st = 'hide'; b.tm = irand(40, 80); } }
+          break;
+        }
       }
       if (b.fire > 0) b.fire--;
     };
@@ -4344,11 +4362,12 @@ function renderWorld() {
   renderFloor(G.t);
   renderWalls();
   Targets.length = 0; Brk.length = 0;
+  const cz = curZone(), cutZ = cz.stairsUp && !G.climb ? cz.z1 : Infinity;   // the roof is wider than the hall: don't draw it through the walls
   Pools.forEach(p => { if (p.z - Cam.z > 0.4) drawFlat(p.x, p.z, p.r, p.r * 0.7, p.col, 0.9); });
   STG.projs.forEach(p => { if (p.kind === 'bottle' || p.kind === 'dyn') drawFlat(p.to.x, p.to.z, 0.3 + 0.5 * p.t / p.T, 0.25 + 0.4 * p.t / p.T, '#000', 0.45); if (p.kind === 'drop') { const k = p.t / p.T; drawFlat(p.x, p.z, 0.6 + k * 0.8, 0.5 + k * 0.9, k > 0.75 && Math.floor(G.t / 3) % 2 ? '#ff2a3d' : '#000', 0.35 + k * 0.3); } });
-  STG.picks.forEach(k => drawFlat(k.x, k.z, 0.5, 0.35, PICK[k.k].col, 0.25 + 0.15 * Math.sin(G.t * 0.1)));
+  STG.picks.forEach(k => k.z < cutZ && drawFlat(k.x, k.z, 0.5, 0.35, PICK[k.k].col, 0.25 + 0.15 * Math.sin(G.t * 0.1)));
   const items = [];
-  const vis = z => z - Cam.z > 0.35 && z - Cam.z < FAR;
+  const vis = z => z - Cam.z > 0.35 && z - Cam.z < FAR && z < cutZ;
   STG.objs.forEach(o => { const fz = o.z - o.d / 2; if (vis(fz)) items.push({ dz: fz - Cam.z, fn: () => { const spr = o.def.spr(o), r = drawBill(spr, o.x, 0, fz); if (r && o.dmg < 2 || r && o.k === 'car') Targets.push({ kind: 'cover', dz: r.dz, r: { x: r.x, y: r.y + r.h * 0.08, w: r.w, h: r.h * 0.92 }, ref: o }); } }); });
   STG.props.forEach(p => { if (vis(p.z)) items.push({ dz: p.z - Cam.z, fn: () => drawBill(PROPS[p.k](), p.x, 0, p.z) }); });
   STG.picks.forEach(k => { if (vis(k.z)) items.push({ dz: k.z - Cam.z, fn: () => drawBill(S.pick[k.k], k.x, 0.25 + Math.sin((G.t + k.t) * 0.08) * 0.08, k.z) }); });
