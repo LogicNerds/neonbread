@@ -3234,8 +3234,9 @@ function coverFor(P) {
   }
   return best && best.o;
 }
-function blocked(x, z) {
-  for (const o of STG.objs) if (Math.abs(x - o.x) < o.w / 2 + 0.35 && Math.abs(z - o.z) < o.d / 2 + 0.35) return true;
+const overlaps = (o, x, z) => Math.abs(x - o.x) < o.w / 2 + 0.35 && Math.abs(z - o.z) < o.d / 2 + 0.35;
+function blocked(x, z, ignore) {
+  for (const o of STG.objs) if (overlaps(o, x, z) && !(ignore && ignore.includes(o))) return true;
   if (STG.boss && STG.boss.blocks && STG.boss.blocks(x, z)) return true;
   return false;
 }
@@ -3277,8 +3278,9 @@ function updatePlayer() {
     const zNew = zoneAt(nz), hwN = Math.min(zNew.hw, zoneAt(P.z).hw) - 0.7;
     nx = clamp(nx, -(zoneAt(P.z).hw - 0.7), zoneAt(P.z).hw - 0.7);
     if (Math.abs(nx) > zNew.hw - 0.7) { if (zNew.hw < zoneAt(P.z).hw) nz = P.z; nx = clamp(nx, -(zNew.hw - 0.7), zNew.hw - 0.7); }
-    if (!blocked(nx, P.z)) P.x = nx;
-    if (!blocked(P.x, nz)) P.z = nz;
+    const stuckIn = STG.objs.filter(o => overlaps(o, P.x, P.z));   // safety net: you can always walk out of anything you're overlapping
+    if (!blocked(nx, P.z, stuckIn)) P.x = nx;
+    if (!blocked(P.x, nz, stuckIn)) P.z = nz;
     P.moving = Math.hypot(mv.x, mv.y);
     P.walkT += P.moving;
     if ((P.stepT -= P.moving) <= 0) { P.stepT = 18; Audio2.sfx('step'); }
@@ -3636,7 +3638,13 @@ function updateProjs() {
         partBurst(p.x, 0.3, p.z, 24, ['#6a4e34', '#8a5a30', '#4a4a50'], 4, 40, 0.08);
         if (Math.abs(PL.x - p.x) < 1.4 && Math.abs(PL.z - p.z) < 1.7) damagePlayer(28);
         const k = COVER.junk; STG.objs.push({ k: 'junk', col: p.col, flat: true, x: p.x, z: p.z, w: k.w, d: 1.6, h: 0.95, hp: k.hp, max: k.hp, dmg: 0, def: k, zone: curZone() });
-        if (Math.abs(PL.x - p.x) < 1.6 && Math.abs(PL.z - p.z) < 1.2) PL.z = Math.max(curZone().z0 + 0.6, p.z - 1.3);
+        const car = STG.objs[STG.objs.length - 1];
+        if (overlaps(car, PL.x, PL.z)) {   // it landed on you: shove Chonx to the nearest open spot
+          const lim = zLimits(), hw = curZone().hw - 0.7, side = car.w / 2 + 0.8, back = car.d / 2 + 0.6;
+          const spots = [[PL.x, car.z - back], [car.x + (PL.x <= car.x ? -side : side), PL.z], [car.x + (PL.x <= car.x ? side : -side), PL.z], [PL.x, car.z + back]];
+          const ok = spots.find(([x, z]) => z >= lim.min && z <= lim.max && Math.abs(x) <= hw && !blocked(x, z));
+          if (ok) { PL.x = ok[0]; PL.z = ok[1]; }
+        }
       }
     }
   }
