@@ -2736,7 +2736,7 @@ function districtOpen(d) {
   if (d === 0) return true;
   const sv = G.save, m = sv.missions;
   const lo = d === 3 ? 0 : (d - 1) * 3, hi = d === 3 ? 9 : d * 3;
-  for (let i = lo; i < hi; i++) if (!m[i].done && !m[i].locked) return false;
+  for (let i = lo; i < hi; i++) if (!m[i].done) return false;   // a district opens once every mission before it is beaten
   return true;
 }
 function applyGates() { MAP.gates.forEach(g => tset(g.x, g.y, districtOpen(g.d) ? T.ROAD : T.GATE)); }
@@ -2966,7 +2966,6 @@ function mapAction(P) {
   for (const mk of MAP.marks) if (dist(mk.x * TS + 4, mk.y * TS + 4, P.x, P.y) < 12) {
     const st = G.save.missions[mk.i];
     if (st.done) { floatW(P.x, P.y - 12, 'MISSION COMPLETE', '#39ff6a'); return; }
-    if (st.locked) { floatW(P.x, P.y - 12, 'MISSION LOCKED', '#ff2a3d'); return; }
     if (mk.i === 9 && !districtOpen(3)) return;
     openBrief(mk.i); return;
   }
@@ -3142,7 +3141,7 @@ function renderMap() {
     const st = G.save.missions[mk.i], px = mk.x * TS + 4 - ox, py = mk.y * TS + 4 - oy;
     if (px < -20 || py < -20 || px > VW + 20 || py > VH + 20) continue;
     const open = districtOpen(MISSIONS[mk.i].d);
-    const col = st.done ? '#39ff6a' : st.locked ? '#ff2a3d' : open ? '#ffd23a' : '#555';
+    const col = st.done ? '#39ff6a' : open ? '#ffd23a' : '#555';
     const pulse = 5 + Math.sin(t * 0.1) * 1.5;
     c.strokeStyle = col; c.lineWidth = 1; c.beginPath(); c.arc(px + 0.5, py + 0.5, pulse, 0, 7); c.stroke();
     c.fillStyle = col; c.fillRect(px - 8, py, 4, 1); c.fillRect(px + 5, py, 4, 1); c.fillRect(px, py - 8, 1, 4); c.fillRect(px, py + 5, 1, 4);
@@ -3202,7 +3201,7 @@ function mapHint() {
   for (const s of MAP.safe) if (dist(s.x * TS + 4, s.y * TS + 4, P.x, P.y) < 12 && districtOpen(s.d)) return actKey() + ' ENTER SAFEHOUSE';
   for (const mk of MAP.marks) if (dist(mk.x * TS + 4, mk.y * TS + 4, P.x, P.y) < 12) {
     const st = G.save.missions[mk.i];
-    return st.done ? 'MISSION COMPLETE' : st.locked ? 'MISSION LOCKED' : actKey() + ' MISSION ' + (mk.i + 1) + ': ' + MISSIONS[mk.i].name;
+    return st.done ? 'MISSION COMPLETE' : actKey() + ' MISSION ' + (mk.i + 1) + ': ' + MISSIONS[mk.i].name;
   }
   return '';
 }
@@ -3636,7 +3635,7 @@ function updateScope() {
   // abort (uses the attempt): press twice
   if (Input.edge.exit && !S.ended) {
     if (S.exitArm > 0) { endAttempt(false, 'MISSION ABORTED'); }
-    else { S.exitArm = 120; showScopeCaption('EXIT AGAIN TO ABORT (USES AN ATTEMPT)', 120); }
+    else { S.exitArm = 120; showScopeCaption('EXIT AGAIN TO ABORT (USES A TRY)', 120); }
   }
   if (S.exitArm > 0) S.exitArm--;
   // bullets in flight
@@ -3977,7 +3976,7 @@ function drawScopeHUD() {
   txt(m.obj, 40, 104, 18, '#fff');
   const secs = Math.max(0, Math.ceil(S.timer / 60));
   txt('TIME ' + secs, 40, 150, 26, secs <= 10 ? '#ff2a3d' : '#00e5ff');
-  txt('ATTEMPT ' + (G.save.missions[S.mi].attempts + 1) + ' / 3', 40, 192, 18, '#ff8a8a');
+  txt('TRY ' + ((G.save.missions[S.mi].tries || 0) + 1) + ' / 3', 40, 192, 18, '#ff8a8a');
   // right column: rounds, zoom, breath
   txt('ROUNDS', 1880, 130, 18, '#9fb', 'right');
   for (let i = 0; i < S.rounds; i++) { ctx.fillStyle = '#d8b040'; ctx.fillRect(1860 - i * 26, 146, 14, 40); ctx.fillStyle = '#b08020'; ctx.fillRect(1860 - i * 26, 146, 14, 12); }
@@ -4599,11 +4598,11 @@ function addScore(pts, x, y, label) { G.save.score += pts; if (label) floatW(x, 
 
 function newSave() {
   return { v: 1, score: 0, cash: 0, ammo: 12, med: 0, district: 0, ended: false,
-    missions: MISSIONS.map(() => ({ done: false, locked: false, attempts: 0, best: 0 })),
+    missions: MISSIONS.map(() => ({ done: false, locked: false, attempts: 0, tries: 0, best: 0 })),
     upg: { steady: 0, cheeks: 0, scope: 0, silencer: 0, mag: 0, armor: 0, pammo: 0, quiet: 0 },
     run: { takedowns: 0, pistolKills: 0, heads: 0, civs: 0 } };
 }
-function loadSave() { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.v === 1 && s.missions && s.missions.length === MISSIONS.length) return s; } catch (e) { } return null; }
+function loadSave() { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.v === 1 && s.missions && s.missions.length === MISSIONS.length) { s.missions.forEach(m => { if (m.tries === undefined) m.tries = m.locked ? 0 : Math.min(2, m.attempts || 0); m.locked = false; }); return s; } } catch (e) { } return null; }
 function saveGame() { if (!G.save) return; G.save.ammo = G.ammo; try { localStorage.setItem(SAVE_KEY, JSON.stringify(G.save)); } catch (e) { } }
 function wipeSave() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { } }
 const Best = { get() { try { return parseInt(localStorage.getItem(BEST_KEY), 10) || 0; } catch (e) { return 0; } }, set(v) { try { localStorage.setItem(BEST_KEY, String(v)); } catch (e) { } } };
@@ -4710,7 +4709,7 @@ function pauseGame() {
   G.state = 'paused'; Audio2.pauseMusic(); releaseAllTouch(); releaseLock();
   const items = [{ label: 'RESUME', action: resumeGame }];
   if (G.mode === 'side') items.push({ label: 'ABORT MISSION', action: () => { G.mission = null; resumeGame(); respawnAtSafehouse(); banner('BACK AT THE SAFEHOUSE', '#00e5ff'); } });
-  if (G.mode === 'scope' || G.mode === 'bcam') items.push({ label: 'ABORT (USES AN ATTEMPT)', action: () => { resumeGame(); G.mode = 'scope'; endAttempt(false, 'MISSION ABORTED'); SC.endT = 999; } });
+  if (G.mode === 'scope' || G.mode === 'bcam') items.push({ label: 'ABORT (USES A TRY)', action: () => { resumeGame(); G.mode = 'scope'; endAttempt(false, 'MISSION ABORTED'); SC.endT = 999; } });
   items.push({ label: muteLabel, action: b => { Audio2.setMuted(!Audio2.muted); b.textContent = muteLabel(); }, cls: 'mint' });
   items.push({ label: goreLabel, action: b => { toggleGore(); b.textContent = goreLabel(); }, cls: 'mint' });
   items.push({ label: 'FULLSCREEN', action: toggleFullscreen, cls: 'mint' });
@@ -4732,7 +4731,7 @@ function openBrief(i) {
   $('briefName').textContent = 'MISSION ' + (i + 1) + ': ' + m.name;
   $('briefText').textContent = m.brief;
   $('briefObj').textContent = 'OBJECTIVE: ' + m.obj;
-  $('briefAtt').textContent = 'ATTEMPTS LEFT: ' + (3 - st.attempts) + ' / 3';
+  $('briefAtt').textContent = 'TRIES AT THE PERCH: 3';
   showMenu('brief', 'briefMenu', [
     { label: 'START MISSION', action: () => { hideScreens(); G.state = 'play'; G.mission = { i, alarmed: false }; enterSide(i); setTouchUI(true); } },
     { label: 'BACK TO MAP', action: () => { hideScreens(); G.state = 'play'; setTouchUI(true); }, cls: 'mint' },
@@ -4742,7 +4741,7 @@ function finishAttempt() {
   const S = SC, i = S.mi, st = G.save.missions[i], m = MISSIONS[i];
   releaseLock(); releaseAllTouch();
   G.state = 'menu'; Audio2.duck(false);
-  st.attempts++;
+  st.attempts++; st.tries = (st.tries || 0) + 1;
   const dbEl = $('debrief');
   if (S.win) {
     const pts = { base: 1000, kills: S.killPts || 0, rounds: S.rounds * 100, time: S.timeLeft * 10, stealth: G.mission.alarmed ? 0 : 500, attempt: st.attempts === 1 ? 1000 : st.attempts === 2 ? 500 : 0 };
@@ -4759,16 +4758,17 @@ function finishAttempt() {
     saveGame();
     showMenu('debrief', 'dbMenu', [{ label: isBoss ? 'FINISH' : 'BACK TO THE CITY', action: () => isBoss ? ending(true) : backToCity(i) }]);
   } else {
-    const left = 3 - st.attempts;
-    if (left <= 0) st.locked = true;
+    // missions never lock: after the 3rd failed try, redo the side-scroll for 3 more
+    const left = 3 - st.tries;
+    if (left <= 0) st.tries = 0;
     saveGame();
     dbEl.className = 'screen side fail';
-    $('dbTitle').textContent = left > 0 ? 'MISSION FAILED' : 'MISSION LOCKED';
+    $('dbTitle').textContent = 'MISSION FAILED';
     $('dbMsg').textContent = S.reason;
-    $('dbStats').innerHTML = left > 0 ? `ATTEMPTS LEFT: ${left} / 3` : 'NO ATTEMPTS LEFT. C.L.A.W. KEEPS THIS ONE.<br>YOU CAN STILL PLAY THE OTHER MISSIONS.';
+    $('dbStats').innerHTML = left > 0 ? `TRIES LEFT AT THE PERCH: ${left} / 3` : 'OUT OF TRIES AT THE PERCH.<br>HEAD BACK IN FROM THE START FOR 3 MORE.';
     const items = [];
     if (left > 0) items.push({ label: 'RETRY FROM THE PERCH', action: () => { hideScreens(); G.state = 'play'; startScope(); setTouchUI(true); } });
-    items.push({ label: i === 9 && left <= 0 ? 'FINISH' : 'BACK TO THE CITY', action: () => (i === 9 && left <= 0) ? ending(false) : backToCity(i), cls: left > 0 ? 'mint' : '' });
+    items.push({ label: 'BACK TO THE CITY', action: () => backToCity(i), cls: left > 0 ? 'mint' : '' });
     showMenu('debrief', 'dbMenu', items);
   }
 }
@@ -4889,7 +4889,7 @@ function drawHUD() {
     txt('SCORE ' + G.save.score, 1880, 184, 20, '#fff', 'right');
     if (G.mode === 'map') {
       txt(DISTRICTS[districtOf(P.x)].name, 960, 60, 22, '#00e5ff', 'center');
-      const done = G.save.missions.filter(m => m.done || m.locked).length;
+      const done = G.save.missions.filter(m => m.done).length;
       txt('MISSIONS ' + done + '/10', 1880, 222, 18, '#ffd23a', 'right');
       drawMarkerArrows();
     } else {
@@ -4929,7 +4929,7 @@ function drawMarkerArrows() {
   const cx = MAP.camX, cy = MAP.camY;
   MAP.marks.forEach(mk => {
     const st = G.save.missions[mk.i];
-    if (st.done || st.locked || !districtOpen(MISSIONS[mk.i].d)) return;
+    if (st.done || !districtOpen(MISSIONS[mk.i].d)) return;
     const x = mk.x * TS + 4 - cx, y = mk.y * TS + 4 - cy;
     if (x >= 0 && x <= VW && y >= 0 && y <= VH) return;
     const a = Math.atan2(y - VH / 2, x - VW / 2);

@@ -3217,7 +3217,7 @@ function curZone() { return STG.zones[STG.zi]; }
 
 // ---------------------------------------------------------------- player
 function newPlayer() {
-  return { x: 0, z: 1.5, hp: 100, armor: 0, weapon: 'pistol', mag: PMAG(), ammo: 0, reloadT: 0, fireCD: 0, duck: 0, ducking: false, cover: null, walkT: 0, moving: 0, hurtT: 0, flash: 0, kick: 0, dead: false, stepT: 0, emptyT: 0 };
+  return { x: 0, z: 1.5, hp: 100, invT: 0, armor: 0, weapon: 'pistol', mag: PMAG(), ammo: 0, reloadT: 0, fireCD: 0, duck: 0, ducking: false, cover: null, walkT: 0, moving: 0, hurtT: 0, flash: 0, kick: 0, dead: false, stepT: 0, emptyT: 0 };
 }
 const WEAPONS = {
   pistol: { cd: 10, dmg: 1, auto: false, snd: 'pistol' },
@@ -3288,6 +3288,7 @@ function updatePlayer() {
   if (P.flash > 0) P.flash = Math.max(0, P.flash - 0.34);
   if (P.kick > 0) P.kick = Math.max(0, P.kick - 0.15);
   if (P.hurtT > 0) P.hurtT--;
+  if (P.invT > 0) P.invT--;
   if (P.emptyT > 0) P.emptyT--;
   if (P.reloadT > 0 && --P.reloadT === 0) { P.mag = PMAG(); }
   const autoRl = Input.dev === 'touch' && P.mag === 0;   // phones: reload is automatic when the mag runs dry (Nov 29)
@@ -3315,7 +3316,7 @@ function grabPick(k) {
   else { P.weapon = k; P.ammo = WEAPONS[k].ammo; P.reloadT = 0; Audio2.sfx('pickup'); floatS(PICK[k].name + '!', PICK[k].col); }
 }
 function damagePlayer(n, why) {
-  const P = PL; if (P.dead || G.state !== 'play') return;
+  const P = PL; if (P.dead || G.state !== 'play' || P.invT > 0) return;
   curZone().dmg = true;
   // body armor soaks hits first and takes half damage, so it takes 2x the damage to get through it (Elijah, Nov 27)
   if (P.armor > 0) { const need = n / 2; if (P.armor >= need) { P.armor -= need; n = 0; } else { n = (need - P.armor) * 2; P.armor = 0; } Audio2.sfx('metal'); }
@@ -3324,6 +3325,14 @@ function damagePlayer(n, why) {
   if (P.hp <= 0) playerDown(why);
 }
 function playerDown() {
+  const R = G.run;
+  R.lives--;
+  if (R.lives > 0) {
+    PL.hp = 100; PL.invT = 130; PL.hurtT = 0; G.hurtFlash = 30; shake(10); Audio2.sfx('hurt');
+    banner('LIFE LOST', '#ff2a3d', 120); floatS(R.lives + (R.lives === 1 ? ' LIFE LEFT' : ' LIVES LEFT'), '#ffd23a');
+    return;
+  }
+  R.lives = 0;
   PL.dead = true; PL.deadT = 0; Audio2.sfx('fail'); banner('OFFICER DOWN', '#ff2a3d', 200);
 }
 
@@ -3649,7 +3658,17 @@ function floatW(x, y, z, text, color) { G.floaters.push({ x, y, z, text, color, 
 function floatS(text, color) { G.floaters.push({ sx: 960, sy: 760, text, color, life: 70, max: 70 }); }
 function banner(text, color = '#ffd23a', t = 120, sub = '') { G.banner = { text, color, t, max: t, sub }; }
 function hint(text, t = 90) { G.hint = text; G.hintT = t; }
-function addScore(n) { G.run.score = Math.max(0, G.run.score + n); }
+function addScore(n) {
+  const R = G.run; R.score = Math.max(0, R.score + n);
+  while (R.score >= R.nextUp) { R.nextUp += 25000; gainLife(); }   // 1-UP every 25,000 points
+}
+const MAX_LIVES = 9;
+function gainLife() {
+  const R = G.run;
+  if (R.lives >= MAX_LIVES) { floatS('MAX LIVES', '#ffd23a'); return; }
+  R.lives++; Audio2.sfx('heal');
+  G.floaters.push({ sx: 960, sy: 690 - 50 * G.floaters.filter(f => f.oneUp).length, text: '1-UP!', color: '#39ff6a', life: 90, max: 90, oneUp: true });   // above the points pop
+}
 function shake(n) { Cam.shake = Math.max(Cam.shake, n); }
 // =====================================================================
 // BOSSES — Skids (getaway van), Bandit (moving train), Two-Gun Vex (roof), Mange (junkyard, 3 phases)
@@ -3663,7 +3682,7 @@ function startBoss(zone) {
 }
 function bossDown(b, pts, line) {
   b.dead = true; b.deadT = 0;
-  addScore(pts); G.run.bosses++; if (b.kind === 'mange') G.run.mange = true;
+  addScore(pts); G.run.bosses++; if (b.kind === 'mange') G.run.mange = true; else gainLife();   // stage bosses give a 1-UP
   floatS('+' + pts.toLocaleString('en-US'), '#ffd23a');
   banner(line, '#39ff6a', 200);
   Audio2.sfx('win'); shake(8);
@@ -4291,7 +4310,7 @@ function drawHUD() {
   const P = PL;
   // HP + body armor (same size bar under it, only while you have some)
   ctx.fillStyle = '#000'; ctx.fillRect(36, 34, 428, 38);
-  const k = clamp(P.hp / 100, 0, 1); ctx.fillStyle = k > 0.5 ? '#39ff6a' : k > 0.25 ? '#ffd23a' : (Math.floor(G.t / 10) % 2 ? '#ff2a3d' : '#ff7a86'); ctx.fillRect(42, 40, Math.round(416 * k), 26);
+  const k = clamp(P.hp / 100, 0, 1); ctx.fillStyle = P.invT > 0 && Math.floor(G.t / 5) % 2 ? '#ffffff' : k > 0.5 ? '#39ff6a' : k > 0.25 ? '#ffd23a' : (Math.floor(G.t / 10) % 2 ? '#ff2a3d' : '#ff7a86'); ctx.fillRect(42, 40, Math.round(416 * k), 26);
   txt('HP', 478, 66, 20, '#fff');
   const AY = P.armor > 0 ? 48 : 0;
   if (P.armor > 0) { ctx.fillStyle = '#000'; ctx.fillRect(36, 82, 428, 38); ctx.fillStyle = '#7fa6ff'; ctx.fillRect(42, 88, Math.round(416 * clamp(P.armor / 100, 0, 1)), 26); ctx.fillStyle = 'rgba(255,255,255,.25)'; ctx.fillRect(42, 88, Math.round(416 * clamp(P.armor / 100, 0, 1)), 6); txt('ARMOR', 478, 114, 20, '#7fa6ff'); }
@@ -4309,6 +4328,14 @@ function drawHUD() {
   txt(STG.def.rank + ' // ' + STG.def.name, RX, 112, 16, '#7fa6ff', 'right');
   const zi = STG.zi, n = STG.zones.length;
   for (let i = 0; i < n; i++) { ctx.fillStyle = '#000'; ctx.fillRect(RX - (n - i) * 34 - 2, 128, 28, 16); ctx.fillStyle = i < zi || (i === zi && curZone().cleared) ? '#39ff6a' : i === zi ? '#ffd23a' : '#3a3a48'; ctx.fillRect(RX - (n - i) * 34, 130, 24, 12); }
+  // lives: little gold badges under the zone pips
+  txt('LIVES', RX - G.run.lives * 34 - 26, 186, 16, '#ffd23a', 'right');
+  for (let i = 0; i < G.run.lives; i++) {
+    const bx = RX - (G.run.lives - i) * 34 + 2, by = 160;
+    ctx.fillStyle = '#000'; ctx.fillRect(bx - 2, by - 2, 28, 34);
+    ctx.fillStyle = '#ffd23a'; ctx.fillRect(bx, by, 24, 18); ctx.beginPath(); ctx.moveTo(bx, by + 18); ctx.lineTo(bx + 24, by + 18); ctx.lineTo(bx + 12, by + 30); ctx.fill();
+    ctx.fillStyle = '#c8901a'; ctx.fillRect(bx + 9, by + 5, 6, 10);
+  }
   // boss bar
   const b = STG.boss;
   if (b && !b.dead) {
@@ -4435,7 +4462,7 @@ function showTitle() {
 }
 function newRun() {
   if (window.NBA) NBA.start('fiveo', 'solo');
-  G.run = { score: 0, cleared: {}, kills: 0, heads: 0, shots: 0, hits: 0, civs: 0, bosses: 0, mange: false, stages: 0 };
+  G.run = { score: 0, cleared: {}, kills: 0, heads: 0, shots: 0, hits: 0, civs: 0, bosses: 0, mange: false, stages: 0, lives: 3, nextUp: 25000 };
   Audio2.startMusic();
   storyPanel(STORY.intro[0], STORY.intro[1], 'TAKE THE CALLS', showSelect);
 }
@@ -4497,7 +4524,7 @@ function stageClear() {
   $('rsTitle').textContent = def.final ? 'CASE CLOSED' : def.name + ' CLEARED';
   $('rsMsg').innerHTML = def.final ? '' : def.after;
   $('rsStats').innerHTML = row('TAKEDOWNS', s.kills) + row('HEADSHOTS', s.heads) + row('ACCURACY', Math.round(acc * 100) + '%') + (s.civs ? row('CIVILIANS HIT', s.civs, 'red') : '') +
-    row('ACCURACY BONUS', '+' + accB.toLocaleString('en-US'), 'gold') + row('HP LEFT x20', '+' + hpB.toLocaleString('en-US'), 'gold') + '<div class="row tot"><span>SCORE</span><span>' + R.score.toLocaleString('en-US') + '</span></div>';
+    row('ACCURACY BONUS', '+' + accB.toLocaleString('en-US'), 'gold') + row('HP LEFT x20', '+' + hpB.toLocaleString('en-US'), 'gold') + row('LIVES', R.lives) + '<div class="row tot"><span>SCORE</span><span>' + R.score.toLocaleString('en-US') + '</span></div>';
   showMenu('results', 'rsMenu', [{ label: 'CONTINUE', action: () => { if (def.final) storyPanel(STORY.ending[0], STORY.ending[1], 'END OF SHIFT', () => endRun(true)); else showSelect(); } }]);
   Audio2.sfx('clear');
 }
