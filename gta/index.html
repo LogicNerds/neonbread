@@ -794,9 +794,9 @@ img{max-width:100%}
   // Signing out clears the synced data from the device. Sound and gore settings stay per device.
   const FBCFG = { apiKey: 'AIzaSyBXZXXveAqers-aoMH_y-itAESHTt-0Ym0', authDomain: 'neon-bread-arcade.firebaseapp.com', projectId: PROJECT, appId: '1:873176739130:web:bb531384997bf4efff7403' };
   const SDK_URL = 'https://www.gstatic.com/firebasejs/10.12.2/';
-  const SYNC_KEYS = [TK_KEY, NAME_KEY, 'chonx26_save_v1', 'cheekyops_save_v1', 'gta-week', 'cheekyops_best', 'fiveo_best', 'bodykaren26_best', 'yeet26_best', 'gta-bestweek', 'pedxing_best', 'pedxing_cash', 'pedxing_cars', 'pedxing_car', 'pedxing_paint'];
+  const SYNC_KEYS = [TK_KEY, NAME_KEY, 'chonx26_save_v1', 'cheekyops_save_v1', 'fiveo_save_v1', 'gta-week', 'cheekyops_best', 'fiveo_best', 'bodykaren26_best', 'yeet26_best', 'gta-bestweek', 'pedxing_best', 'pedxing_cash', 'pedxing_cars', 'pedxing_car', 'pedxing_paint'];
   const BEST_KEYS = ['cheekyops_best', 'fiveo_best', 'bodykaren26_best', 'yeet26_best', 'gta-bestweek', 'pedxing_best'];
-  const PROGRESS = { chonx26_save_v1: s => +s.level || 0, cheekyops_save_v1: s => (s.missions || []).filter(m => m && (m.done || m.locked)).length, 'gta-week': s => +s.dayIdx || 0 };
+  const PROGRESS = { chonx26_save_v1: s => +s.level || 0, cheekyops_save_v1: s => (s.missions || []).filter(m => m && (m.done || m.locked)).length, 'gta-week': s => +s.dayIdx || 0, fiveo_save_v1: s => +s.stages || 0 };
   // keys that only make sense together: on the first sign-in the whole group comes from whichever side is further along
   const GROUPS = [{ keys: ['pedxing_cash', 'pedxing_cars', 'pedxing_car', 'pedxing_paint'], score: g => { const c = pj(g.pedxing_cars); return (Array.isArray(c) ? c.length : 0) * 1e9 + (+g.pedxing_cash || 0); } }];
   const UID_KEY = 'nb_sync_uid', BASE_KEY = 'nb_sync_base', PEND_KEY = 'nb_email_pending';

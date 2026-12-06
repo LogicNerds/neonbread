@@ -885,9 +885,9 @@ h1.big{font-size:72px;color:var(--blue);text-shadow:0 0 20px var(--blue),5px 5px
   // Signing out clears the synced data from the device. Sound and gore settings stay per device.
   const FBCFG = { apiKey: 'AIzaSyBXZXXveAqers-aoMH_y-itAESHTt-0Ym0', authDomain: 'neon-bread-arcade.firebaseapp.com', projectId: PROJECT, appId: '1:873176739130:web:bb531384997bf4efff7403' };
   const SDK_URL = 'https://www.gstatic.com/firebasejs/10.12.2/';
-  const SYNC_KEYS = [TK_KEY, NAME_KEY, 'chonx26_save_v1', 'cheekyops_save_v1', 'gta-week', 'cheekyops_best', 'fiveo_best', 'bodykaren26_best', 'yeet26_best', 'gta-bestweek', 'pedxing_best', 'pedxing_cash', 'pedxing_cars', 'pedxing_car', 'pedxing_paint'];
+  const SYNC_KEYS = [TK_KEY, NAME_KEY, 'chonx26_save_v1', 'cheekyops_save_v1', 'fiveo_save_v1', 'gta-week', 'cheekyops_best', 'fiveo_best', 'bodykaren26_best', 'yeet26_best', 'gta-bestweek', 'pedxing_best', 'pedxing_cash', 'pedxing_cars', 'pedxing_car', 'pedxing_paint'];
   const BEST_KEYS = ['cheekyops_best', 'fiveo_best', 'bodykaren26_best', 'yeet26_best', 'gta-bestweek', 'pedxing_best'];
-  const PROGRESS = { chonx26_save_v1: s => +s.level || 0, cheekyops_save_v1: s => (s.missions || []).filter(m => m && (m.done || m.locked)).length, 'gta-week': s => +s.dayIdx || 0 };
+  const PROGRESS = { chonx26_save_v1: s => +s.level || 0, cheekyops_save_v1: s => (s.missions || []).filter(m => m && (m.done || m.locked)).length, 'gta-week': s => +s.dayIdx || 0, fiveo_save_v1: s => +s.stages || 0 };
   // keys that only make sense together: on the first sign-in the whole group comes from whichever side is further along
   const GROUPS = [{ keys: ['pedxing_cash', 'pedxing_cars', 'pedxing_car', 'pedxing_paint'], score: g => { const c = pj(g.pedxing_cars); return (Array.isArray(c) ? c.length : 0) * 1e9 + (+g.pedxing_cash || 0); } }];
   const UID_KEY = 'nb_sync_uid', BASE_KEY = 'nb_sync_base', PEND_KEY = 'nb_email_pending';
@@ -1832,7 +1832,7 @@ h1.big{font-size:72px;color:var(--blue);text-shadow:0 0 20px var(--blue),5px 5px
 // =====================================================================
 const VW = 480, VH = 270, SCALE = 4;
 const STEP = 1 / 60;
-const BEST_KEY = 'fiveo_best', MUTE_KEY = 'fiveo_mute', GORE_KEY = 'fiveo_gore';
+const SAVE_KEY = 'fiveo_save_v1', BEST_KEY = 'fiveo_best', MUTE_KEY = 'fiveo_mute', GORE_KEY = 'fiveo_gore';
 const DEAD = 0.25;
 
 const canvas = document.getElementById('game');
@@ -4445,8 +4445,10 @@ function showTitle() {
   G.state = 'title'; G.run = null; Audio2.stopMusic(); canvas.classList.remove('aim');
   buildStage(0);
   G.titleZ = 1;
+  const saved = Shift.load();
   showMenu('title', 'titleMenu', [
-    { label: 'NEW SHIFT', action: newRun },
+    ...(saved ? [{ label: 'CONTINUE SHIFT', action: continueShift }] : []),
+    { label: 'NEW SHIFT', action: b => { if (saved && G.confirm <= 0) { G.confirm = 180; b.textContent = 'SURE? ERASES YOUR SHIFT'; return; } Shift.clear(); newRun(); }, cls: saved ? 'red' : '' },
     { label: 'PRIZES', action: () => { if (window.NBScores && NBScores.prizes) NBScores.prizes({ game: 'fiveo', onClose: () => { refreshFX(); showTitle(); } }); }, cls: 'red' },
     { label: goreLabel, action: b => { toggleGore(); b.textContent = goreLabel(); }, cls: 'red' },
     { label: 'FULLSCREEN', action: toggleFullscreen, cls: 'red' },
@@ -4459,6 +4461,24 @@ function showTitle() {
     : 'KEYS: WASD MOVE &middot; MOUSE AIM &middot; CLICK FIRE &middot; R / RIGHT CLICK RELOAD &middot; HOLD C OR SPACE COVER &middot; ESC PAUSE<br>' + (Input.pad.on && !Input.pad.ps
       ? 'CONTROLLER: LEFT STICK MOVES &middot; RIGHT STICK AIMS &middot; RT FIRE &middot; X RELOAD &middot; HOLD B COVER &middot; MENU PAUSE'
       : 'CONTROLLER: LEFT STICK MOVES &middot; RIGHT STICK AIMS &middot; R2 FIRE &middot; SQUARE RELOAD &middot; HOLD CIRCLE COVER &middot; OPTIONS PAUSE');
+}
+// ---------------------------------------------------------------- mid-shift save
+// Saved at the start of every call (and after each clear): cleared calls, score, lives, run stats.
+// OFFICER DOWN rolls the run back to that snapshot. Signed-in players sync it (nb-scores SYNC_KEYS).
+const SHIFT_FIELDS = ['score', 'cleared', 'kills', 'heads', 'shots', 'hits', 'civs', 'bosses', 'mange', 'stages', 'lives', 'nextUp'];
+const Shift = {
+  snap(R) { const o = { v: 1 }; SHIFT_FIELDS.forEach(k => { o[k] = k === 'cleared' ? Object.assign({}, R[k]) : R[k]; }); return o; },
+  save(R) { try { localStorage.setItem(SAVE_KEY, JSON.stringify(Shift.snap(R))); } catch (e) { } },
+  load() { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.v === 1 && s.cleared) return s; } catch (e) { } return null; },
+  clear() { try { localStorage.removeItem(SAVE_KEY); } catch (e) { } },
+};
+function runFrom(s) { const R = { score: 0, cleared: {}, kills: 0, heads: 0, shots: 0, hits: 0, civs: 0, bosses: 0, mange: false, stages: 0, lives: 3, nextUp: 25000 }; SHIFT_FIELDS.forEach(k => { if (s[k] !== undefined) R[k] = k === 'cleared' ? Object.assign({}, s[k]) : s[k]; }); return R; }
+function continueShift() {
+  const s = Shift.load(); if (!s) { showTitle(); return; }
+  if (window.NBA) NBA.start('fiveo', 'solo', { continued: true });
+  G.run = runFrom(s);
+  Audio2.startMusic();
+  showSelect();
 }
 function newRun() {
   if (window.NBA) NBA.start('fiveo', 'solo');
@@ -4491,6 +4511,7 @@ function briefStage(si) {
 function startStage(si) {
   refreshFX();
   hideScreens(); buildStage(si); PL = newPlayer();
+  G.run.ck = Shift.snap(G.run); G.run.ckStage = si; Shift.save(G.run);   // what OFFICER DOWN rolls back to
   if (FX.armor) PL.armor = 100;                                     // loadout from the prize counter
   if (FX.gun) { PL.weapon = FX.gun; PL.ammo = WEAPONS[FX.gun].ammo; }
   Cam.x = PL.x + 0.55; Cam.z = PL.z - 1.3; Cam.h = 1.55;
@@ -4519,6 +4540,7 @@ function stageClear() {
   const s = STG.stats, R = G.run, def = STG.def;
   const acc = s.shots ? s.hits / s.shots : 0, accB = Math.round(5000 * acc), hpB = PL.hp * 20;
   addScore(accB + hpB); foldStats(); R.cleared[def.id] = true; R.stages++;
+  if (!def.final) Shift.save(R);
   G.state = 'menu'; canvas.classList.remove('aim'); setTouchUI(false);
   const row = (a, b, c = '') => '<div class="row ' + c + '"><span>' + a + '</span><span>' + b + '</span></div>';
   $('rsTitle').textContent = def.final ? 'CASE CLOSED' : def.name + ' CLEARED';
@@ -4531,6 +4553,7 @@ function stageClear() {
 function endRun(victory) {
   const R = G.run; if (!R) { showTitle(); return; }
   if (G.state === 'play' || G.state === 'paused') foldStats();
+  Shift.clear();
   G.state = 'menu'; canvas.classList.remove('aim'); setTouchUI(false);
   if (R.score > Best.get()) Best.set(R.score);
   const feats = [];
@@ -4544,13 +4567,18 @@ function endRun(victory) {
   void victory;
 }
 function officerDown() {
-  const R = G.run; foldStats(); R.down = true;
+  const lost = G.run.score - (G.run.ck ? G.run.ck.score : 0);
+  if (G.run.ck) { const keep = G.run.ckStage; G.run = runFrom(G.run.ck); G.run.ckStage = keep; G.run.ck = Shift.snap(G.run); }   // the failed call's points, stats and 1-UPs are gone
+  const R = G.run; R.down = true;
   G.state = 'menu'; canvas.classList.remove('aim'); setTouchUI(false); Audio2.pauseMusic();
   const row = (a, b, c = '') => '<div class="row ' + c + '"><span>' + a + '</span><span>' + b + '</span></div>';
   $('ovTitle').textContent = 'OFFICER DOWN';
   $('ovMsg').innerHTML = '<i>SARGE:</i> "Get up, Chonx. ...Chonx?"';
-  $('ovStats').innerHTML = row('CALLS CLEARED', R.stages + ' / 4') + row('TAKEDOWNS', R.kills) + row('HEADSHOTS', R.heads) + row('ACCURACY', (R.shots ? Math.round(R.hits / R.shots * 100) : 0) + '%') + '<div class="row tot"><span>FINAL SCORE</span><span>' + R.score.toLocaleString('en-US') + '</span></div>';
-  showMenu('over', 'ovMenu', [{ label: 'CONTINUE', action: () => endRunNoFold() }]);
+  $('ovStats').innerHTML = (lost > 0 ? row('POINTS LOST THIS CALL', '-' + lost.toLocaleString('en-US'), 'red') : '') + row('CALLS CLEARED', R.stages + ' / 4') + row('TAKEDOWNS', R.kills) + row('HEADSHOTS', R.heads) + row('ACCURACY', (R.shots ? Math.round(R.hits / R.shots * 100) : 0) + '%') + '<div class="row tot"><span>SCORE</span><span>' + R.score.toLocaleString('en-US') + '</span></div>';
+  showMenu('over', 'ovMenu', [
+    { label: 'RETRY THE CALL', action: () => { G.run.down = false; G.run.lives = 3; Audio2.resumeMusic(); startStage(G.run.ckStage); } },   // fresh 3 lives
+    { label: 'END SHIFT', action: () => endRunNoFold(), cls: 'red' },
+  ]);
 }
 function endRunNoFold() { const s = G.state; G.state = 'menu'; endRun(false); void s; }
 
