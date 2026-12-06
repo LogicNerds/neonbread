@@ -3243,6 +3243,7 @@ function zLimits() {
   const zone = curZone();
   let max = zone.cleared ? (STG.zones[STG.zi + 1] ? STG.zones[STG.zi + 1].z1 - 1 : zone.z1 - 1) : zone.z1 - 1.2;
   if (zone.boss) max = zone.z0 + (zone.bossMax || 9);
+  else if (zone.stairsUp) max = Math.min(max, zone.z1 - 1.4);   // stop at the stairwell door
   else if (!zone.cleared) {
     // you can't walk up on (or past) a Stray who's still in the fight: stay far enough back that he's on screen
     let lim = max;
@@ -3392,7 +3393,7 @@ function resolveShot(px, py, dmg, pierce) {
     if (t.kind === 'enemy') { const e = t.ref; if (e.dead) continue; const head = inR(t.head, px, py); hitEnemy(e, head ? 'head' : 'body', dmg, t.dz); scored = true; if (!pierce) return true; continue; }
     if (t.kind === 'civ') { if (t.ref.dead || (t.ref.hostage && t.ref.hostage.civ.dead)) continue; hitCiv(t.ref, t.dz); return scored; }
     if (t.kind === 'proj') { shootProj(t.ref); return true; }
-    if (t.kind === 'boss') { const head = !!t.head && inR(t.head, px, py); if (STG.boss.hit(t.part, dmg, head)) { scored = true; if (!pierce) return true; } else if (!pierce) { Impacts.push({ x: px, y: py, life: 10, c: '#ffe8a0' }); return scored; } continue; }
+    if (t.kind === 'boss') { const head = !!t.head && inR(t.head, px, py); G.lastBossHit = { x: px, y: py }; if (STG.boss.hit(t.part, dmg, head)) { scored = true; if (!pierce) return true; } else if (!pierce) { Impacts.push({ x: px, y: py, life: 10, c: '#ffe8a0' }); return scored; } continue; }
     if (t.kind === 'block') { if (!pierce) { Impacts.push({ x: px, y: py, life: 10, c: '#ffe8a0' }); Audio2.sfx('metal'); return scored; } continue; }
   }
   if (!list.length || !scored) Impacts.push({ x: px, y: py, life: 8, c: '#d8d0c0' });
@@ -3444,6 +3445,7 @@ function updateWaves() {
   if (zone.cleared) {
     // walking into the next zone makes it current
     const nx = STG.zones[STG.zi + 1];
+    if (zone.stairsUp && nx) { if (PL.z >= zone.z1 - 1.6) startClimb(zone); return; }
     if (nx && PL.z > nx.z0 + 0.8) { STG.zi++; const z2 = curZone(); z2.wdelay = 30; if (z2.name) banner(z2.name, '#7fa6ff', 100); }
     return;
   }
@@ -3680,15 +3682,80 @@ function startBoss(zone) {
   Audio2.sfx('boss');
   if (b.intro) setTimeout(() => { if (STG && STG.boss === b && G.state === 'play') hint(b.intro, 220); }, 1500);
 }
+// Boss finisher cam (Elijah, Dec 5): every boss kill drops into slow motion in the real scene, the camera
+// pushes in on the boss and a bullet streak trails to the hit. Score, 1-UP and the boss line land after it.
+const FIN_SLOW = 130, FIN_T = 190;
 function bossDown(b, pts, line) {
   b.dead = true; b.deadT = 0;
-  addScore(pts); G.run.bosses++; if (b.kind === 'mange') G.run.mange = true; else gainLife();   // stage bosses give a 1-UP
-  floatS('+' + pts.toLocaleString('en-US'), '#ffd23a');
-  banner(line, '#39ff6a', 200);
-  Audio2.sfx('win'); shake(8);
-  STG.endT = 210;
   STG.ents.forEach(e => { if (!e.dead) { e.gone = true; } });
   STG.projs.length = 0;
+  const h = G.lastBossHit || { x: Aim.x, y: Aim.y };
+  G.fin = { t: 0, b, pts, line, hx: h.x, hy: h.y, cx: h.x, cy: h.y, freeze: b.kind === 'mange' ? 120 : 0 };
+  G.finAt = { x: h.x, y: h.y };
+  shake(8); G.banner = null; G.hintT = 0;
+}
+function finishBossDown() {
+  const f = G.fin; if (!f) return; G.fin = null;
+  addScore(f.pts); G.run.bosses++; if (f.b.kind === 'mange') G.run.mange = true; else gainLife();   // stage bosses give a 1-UP
+  floatS('+' + f.pts.toLocaleString('en-US'), '#ffd23a');
+  banner(f.line, '#39ff6a', 200);
+  Audio2.sfx('win');
+  STG.endT = 100;
+}
+const finK = b => G.fin && G.fin.b === b ? clamp(G.fin.t / 110, 0, 1) : 1;   // 0 -> 1 over the slow-mo part
+const easeOut = k => 1 - (1 - k) * (1 - k);
+function worldTick() {
+  updateEnemies(); updateCivs(); updateProjs();
+  if (STG.boss) STG.boss.update();
+  updateParts(); updateShells();
+  for (let i = Impacts.length - 1; i >= 0; i--) if (--Impacts[i].life <= 0) Impacts.splice(i, 1);
+}
+function stepFinisher() {
+  const f = G.fin;
+  if (f.t > 20 && (Input.edge.skip || Input.edge.fire)) { while (f.t < FIN_T) { f.t++; if (!(f.freeze && f.t > f.freeze)) worldTick(); } finishBossDown(); return; }
+  f.t++;
+  if (f.freeze && f.t === f.freeze) { Audio2.sfx('pop'); shake(6); }
+  const frozen = f.freeze && f.t > f.freeze;
+  if (!frozen && (f.t > FIN_SLOW || f.t % 2 === 0)) worldTick();   // half speed while slow-mo
+  if (f.t >= FIN_T) finishBossDown();
+}
+// the end of BACK STAIRS: a stairwell door; walking through it plays a short climb to the roof
+function startClimb(zone) { G.climb = { t: 0, zone }; Audio2.sfx('step'); }
+function stepClimb() {
+  const c = G.climb; c.t++;
+  if (c.t > 30 && c.t < 96 && c.t % 9 === 0) Audio2.sfx('step');
+  if (c.t === 40) {   // fully dark: come out on the roof
+    const nx = STG.zones[STG.zi + 1];
+    PL.z = nx.z0 + 1.4; STG.zi++; nx.wdelay = 30;
+    Cam.x = PL.x + 0.55; Cam.z = PL.z - 1.3; Cam.h = 1.55;
+  }
+  if (c.t >= 120) { G.climb = null; banner(curZone().name, '#7fa6ff', 100); }
+}
+let STAIRDOOR = null;
+function stairDoor(zone) {
+  if (STAIRDOOR) return STAIRDOOR;
+  const W = Math.round(zone.hw * 2 * SPU), H = Math.round(zone.wallH * SPU), [c, x] = mkCanvas(W, H);
+  x.fillStyle = '#4a5a4e'; x.fillRect(0, 0, W, H); x.fillStyle = '#3a463c'; x.fillRect(0, H * 0.55, W, H * 0.45); x.fillStyle = '#2a322c'; x.fillRect(0, H * 0.55, W, 2);
+  for (let px = 0; px < W; px += 8) { x.fillStyle = 'rgba(0,0,0,.1)'; x.fillRect(px, 0, 1, H); }
+  const dw = 58, dh = 62, dx = Math.round(W / 2 - dw / 2), dy = H - dh;
+  // stairwell through the open doorway: steps climbing away toward a lit landing
+  x.fillStyle = '#121614'; x.fillRect(dx, dy, dw, dh);
+  x.fillStyle = '#e8e0b0'; x.fillRect(dx + 14, dy + 3, dw - 28, 6); x.fillStyle = '#fff6c8'; x.fillRect(dx + 18, dy + 4, dw - 36, 2);   // light at the top
+  let y = H, sh = 9;
+  for (let i = 0; i < 9 && y > dy + 12; i++) {
+    const inset = 2 + i * 2.2, ww = dw - inset * 2, l = Math.min(1, 0.35 + i * 0.08);
+    x.fillStyle = `rgb(${Math.round(70 * l + 20)},${Math.round(76 * l + 20)},${Math.round(72 * l + 20)})`; x.fillRect(dx + inset, y - sh, ww, sh);           // riser
+    x.fillStyle = `rgb(${Math.round(120 * l + 30)},${Math.round(124 * l + 30)},${Math.round(116 * l + 30)})`; x.fillRect(dx + inset, y - sh, ww, 2);        // tread edge
+    y -= sh; sh = Math.max(3, sh - 1);
+  }
+  // handrails
+  x.strokeStyle = '#9aa0a8'; x.lineWidth = 2; x.beginPath(); x.moveTo(dx + 3, H - 18); x.lineTo(dx + 21, dy + 16); x.moveTo(dx + dw - 3, H - 18); x.lineTo(dx + dw - 21, dy + 16); x.stroke();
+  // door frame, open door swung back, and the sign
+  x.fillStyle = '#2a2a30'; x.fillRect(dx - 3, dy - 3, dw + 6, 3); x.fillRect(dx - 3, dy, 3, dh); x.fillRect(dx + dw, dy, 3, dh);
+  x.fillStyle = '#5a3a2a'; x.fillRect(dx + dw + 3, dy + 2, 10, dh - 2); x.fillStyle = '#c8a050'; x.fillRect(dx + dw + 5, dy + 34, 2, 3);
+  const sign = 'ROOF ACCESS'; x.fillStyle = '#1a6a2a'; x.fillRect(W / 2 - sign.length * 3 - 10, dy - 15, sign.length * 6 + 20, 10); miniText(x, sign, W / 2 - sign.length * 3 - 2, dy - 13, '#7dff4a');
+  x.fillStyle = '#7dff4a'; x.beginPath(); x.moveTo(W / 2 + sign.length * 3 + 4, dy - 6); x.lineTo(W / 2 + sign.length * 3 + 8, dy - 13); x.lineTo(W / 2 + sign.length * 3 + 12, dy - 6); x.fill();
+  return STAIRDOOR = { w: W, h: H, img: c, flash: c };
 }
 // generic popper-ish helper used by bosses' sidekicks (gunner in the van etc.)
 function stepPeeker(g, aimDur, onFire) {
@@ -3709,7 +3776,7 @@ const BOSSES = {
       gunner: { st: 'hidden', tm: 120, k: 0, aim: 0, left: 4, dead: false, respawn: 0 }, driverAim: 0, dmgFlash: 0, hitDone: false, popped: 0, spawned: false, deadT: 0 };
     b.bar = () => (b.tires[0] + b.tires[1] + b.glass + b.hp) / 38;
     b.update = () => {
-      if (b.dead) { b.deadT++; if (b.deadT % 40 === 1) Audio2.sfx('horn'); return; }
+      if (b.dead) { b.deadT++; if (b.dmgFlash > 0) b.dmgFlash--; if (b.deadT % 40 === 1) Audio2.sfx('horn'); if (b.deadT % 4 === 0) partBurst(b.x + rand(-0.7, 0.7), 1.25, b.z - 1.7, 2, ['#5a5a62', '#3a3a40', '#7a7a82'], 0.5, 80, 0.12, -1.2); return; }
       if (b.dmgFlash > 0) b.dmgFlash--;
       const sp = 3.2 + (STG.def.rank === 'ROOKIE' ? 0 : 1);
       if (b.phase === 1) {
@@ -3741,7 +3808,8 @@ const BOSSES = {
         const sc = r.w / spr.w, R = (x, y, w, h) => ({ x: r.x + x * sc, y: r.y + y * sc, w: w * sc, h: h * sc });
         // driver behind the windshield
         const dr = gangSprite('possum', 0, 2, b.dead ? 'hurt' : (b.phase === 2 && b.driverAim > 0.1) ? (b.driverFire > 0 ? 'fire' : 'aim') : 'idle', {});
-        const d = drawBill(dr, b.x - 0.55, 0.95 + (b.phase === 2 ? -0.15 : 0) - (b.dead ? 0.35 : 0), b.z - 0.02, { crop: 0.5, scale: 0.92, alpha: st === 2 ? 1 : 0.55, rot: b.dead ? 0.5 : 0 });
+        const d = drawBill(dr, b.x - 0.55, 0.95 + (b.phase === 2 ? -0.15 : 0) - (b.dead ? 0.35 * easeOut(finK(b)) : 0), b.z - 0.02, { crop: 0.5, scale: 0.92, alpha: st === 2 ? 1 : 0.55, rot: b.dead ? 0.5 * easeOut(finK(b)) : 0 });
+        if (b.dead && d) G.finAt = { x: d.x + d.w / 2, y: d.y + d.h * 0.4 };
         // windshield glare when intact
         if (st < 2) { wctx.globalAlpha = 0.25; wctx.fillStyle = '#9ac0e0'; const g = R(16, 13, 30, 4); wctx.fillRect(g.x, g.y, g.w, g.h); wctx.globalAlpha = 1; }
         // headlights flare before a charge
@@ -3829,6 +3897,7 @@ const BOSSES = {
         const spr = gangSprite('raccoon', 0, 0, pose, { shotgun: true, beanie: '#c83a2a' });
         const y = b.dead ? Math.max(-2, 2.15 - (b.fall * b.fall) * 0.0012) : 2.15 + b.jumpY;
         const r = drawBill(spr, b.bx + (b.dead ? b.fall * 0.02 : 0), y, b.tz - 0.02, { flash: b.flash > 0, rot: b.dead ? b.fall * 0.04 : 0, scale: 1.08 });
+        if (r && b.dead) G.finAt = { x: r.x + r.w / 2, y: r.y + r.h / 2 };
         if (!r || b.dead) return;
         const k = r.w / spr.w, hd = spr.head;
         Targets.push({ kind: 'boss', part: 'body', dz: r.dz, r, shrink: 0.18, head: { x: r.x + hd.x * k, y: r.y + hd.y * k, w: hd.w * k, h: hd.h * k } });
@@ -3839,7 +3908,7 @@ const BOSSES = {
       if (b.dead) return false;
       b.hp -= head ? dmg * 2 : dmg; b.flash = 6; Audio2.sfx('grunt', 0.7);
       partBurst(b.bx, 3, b.tz, 10, BLOOD, 2.5, 35, 0.06);
-      if (b.hp <= 0) { b.hp = 0; Audio2.sfx('pop'); bossDown(b, 5000, 'BANDIT MISSED HIS STOP'); }
+      if (b.hp <= 0) { b.hp = 0; b.fall = 0; Audio2.sfx('pop'); bossDown(b, 5000, 'BANDIT MISSED HIS STOP'); }
       return true;
     };
     b.blocks = (x, z) => Math.abs(z - b.tz) < 1.6;
@@ -3872,14 +3941,20 @@ const BOSSES = {
       if (b.fire > 0) b.fire--;
     };
     b.items = items => {
-      if (b.st === 'hide' || (b.dead && b.deadT > 600)) return;
+      if (b.st === 'hide' && !b.dead) return;
       items.push({ dz: b.z - Cam.z, fn: () => {
         const peek = b.st === 'peek';
         const pose = b.dead ? 'hurt' : b.fire > 0 ? 'fire' : (b.st === 'aim1' || b.st === 'aim2') ? 'aim' : b.st === 'run' ? (Math.floor(b.walkT / 7) % 2 ? 'run1' : 'run2') : 'idle';
-        const spr = gangSprite('cat', 0, 2, pose, { twin: true, shades: true });
+        const spr = gangSprite('cat', 0, 2, pose, { twin: !b.dead, shades: true });
         const cov = b.hide[b.ci];
-        const y = peek ? cov.h + 0.35 - H : 0;
-        const r = drawBill(spr, b.x, y, b.z, { flash: b.flash > 0, rot: b.dead ? -Math.min(1.45, b.deadT * 0.06) : 0, scale: 1.05 });
+        let y = peek || b.deathPeek ? cov.h + 0.35 - H : 0, rot = 0, crop = 1;
+        if (b.dead) {   // slump down against the AC unit
+          const k = easeOut(finK(b)), side = Math.sign(cov.x - b.x) || 1;
+          if (b.deathPeek) y -= k * 0.9;
+          else { crop = 1 - 0.32 * k; y -= (1 - crop) * spr.h / SPU * 1.05; rot = side * 0.35 * k; }
+        }
+        const r = drawBill(spr, b.x, y, b.z, { flash: b.flash > 0, rot, crop, scale: 1.05 });
+        if (r && b.dead) G.finAt = { x: r.x + r.w / 2, y: r.y + r.h * 0.4 };
         if (!r || b.dead) return;
         const k = r.w / spr.w, hd = spr.head, head = { x: r.x + hd.x * k, y: r.y + hd.y * k, w: hd.w * k, h: hd.h * k };
         Targets.push({ kind: 'boss', part: peek ? 'head' : 'body', dz: r.dz, r: peek ? head : r, shrink: peek ? 0 : 0.18, head });
@@ -3890,12 +3965,17 @@ const BOSSES = {
       if (b.dead) return false;
       b.hp -= (head || part === 'head') ? dmg * 2 : dmg; b.flash = 6; Audio2.sfx('grunt', 1.2);
       partBurst(b.x, 1.5, b.z, 10, BLOOD, 2.5, 35, 0.06);
-      if (b.st === 'peek') { b.st = 'hide'; b.tm = 50; }
+      if (b.st === 'peek' && b.hp > 0) { b.st = 'hide'; b.tm = 50; }
       if (b.backup.length && b.hp <= b.backup[0]) {
         b.backup.shift(); hint('BACKUP INCOMING!', 120);
         spawnEnemy({ t: 'st', x: b.backup.length ? -7 : 7, z: 12, d: 20 }, zone); spawnEnemy({ t: 'rush', x: 0, z: 13, d: 90 }, zone);
       }
-      if (b.hp <= 0) { b.hp = 0; Audio2.sfx('pop'); bossDown(b, 5000, 'VEX IS OUT OF BULLETS'); }
+      if (b.hp <= 0) {
+        b.hp = 0; b.deathPeek = b.st === 'peek'; Audio2.sfx('pop');
+        const cov = b.hide[b.ci], gy = b.deathPeek ? cov.h + 0.3 : 1.0;
+        [-1, 1].forEach(sd => partSprite(b.x + sd * 0.3, gy, b.z - 0.2, S.pick.magnum, sd * rand(1.8, 2.6), 1.6, -1.4, sd * 0.25, 420));   // her two guns go sliding
+        bossDown(b, 5000, 'VEX IS OUT OF BULLETS');
+      }
       return true;
     };
     return b;
@@ -3973,7 +4053,9 @@ const BOSSES = {
         items.push({ dz: b.mz - Cam.z, fn: () => {
           const pose = b.dead ? 'hurt' : b.fire > 0 ? 'fire' : (b.st === 'aim' || b.st === 'pause') ? 'aim' : (b.st === 'walk' || b.st === 'charge' || b.st === 'retreat') ? (Math.floor((b.walkT || 0) / 9) % 2 ? 'run1' : 'run2') : 'idle';
           const spr = sprM(pose);
-          const r = drawBill(spr, b.mx, b.my || 0, b.mz, { flash: b.flash > 0, scale: 1.15, rot: b.dead ? -Math.min(1.45, b.deadT * 0.04) : 0 });
+          const kk = b.dead ? easeOut(finK(b)) : 0, crop = 1 - 0.3 * kk;
+          const r = drawBill(spr, b.mx, (b.my || 0) - (1 - crop) * spr.h / SPU * 1.15, b.mz, { flash: b.flash > 0, scale: 1.15, crop, rot: 0.1 * kk });
+          if (r && b.dead) G.finAt = { x: r.x + r.w / 2, y: r.y + r.h * 0.35 };
           if (!r || b.dead) return;
           const k = r.w / spr.w, hd = spr.head;
           Targets.push({ kind: 'boss', part: 'body', dz: r.dz, r, shrink: 0.16, head: { x: r.x + hd.x * k, y: r.y + hd.y * k, w: hd.w * k, h: hd.h * k } });
@@ -4126,7 +4208,7 @@ const STAGES = [
           { need: 9, e: [{ t: 'hvy', x: -2, z: 28 }, { t: 'hvy', x: 2, z: 28, d: 40 }, { t: 'pop', at: 'cov', c: 3 }] },
           { need: 13, e: [{ t: 'pop', at: 'cov', c: 4, drop: 'shotgun' }, { t: 'rush', x: 0, z: 28 }, { t: 'hos', x: -2.5, z: 27 }] },
         ] },
-      { name: 'BACK STAIRS', armor: [-2.4, 15], theme: 'hall', hw: 3.6, len: 26, capStyle: 'dance',
+      { name: 'BACK STAIRS', armor: [-2.4, 15], theme: 'hall', hw: 3.6, len: 26, capStyle: 'dance', stairsUp: true,
         covers: [{ k: 'crate', x: -1.6, z: 9 }, { k: 'barrel', x: 1.8, z: 14, col: 'gray' }, { k: 'crate', x: 1.2, z: 20 }],
         waves: [
           { e: [{ t: 'rush', x: 0, z: 14 }, { t: 'pop', at: 'door', s: 1, z: 11 }] },
@@ -4279,6 +4361,7 @@ function renderWorld() {
     if (p.kind === 'drop') items.push({ dz: p.z - Cam.z - 0.01, fn: () => { const k = p.t / p.T; drawBill(S.junk[p.col][1], p.x, 6.2 * Math.pow(1 - k, 2), p.z); } });
   });
   if (STG.boss) STG.boss.items(items);
+  STG.zones.forEach(zone => { if (zone.stairsUp && zone === curZone() && vis(zone.z1 - 0.05)) items.push({ dz: zone.z1 - 0.05 - Cam.z, fn: () => drawBill(stairDoor(zone), 0, 0, zone.z1 - 0.05) }); });
   STG.zones.forEach(zone => { if (!zone.boss && (!zone.cleared || zone.tape > 0) && vis(zone.z1 - 1)) items.push({ dz: zone.z1 - 1 - Cam.z + 0.01, fn: () => drawTape(zone) }); });
   Parts.forEach(p => { if (vis(p.z)) items.push({ dz: p.z - Cam.z, fn: () => drawPart(p) }); });
   items.sort((a, b) => b.dz - a.dz);
@@ -4510,7 +4593,7 @@ function briefStage(si) {
 }
 function startStage(si) {
   refreshFX();
-  hideScreens(); buildStage(si); PL = newPlayer();
+  hideScreens(); buildStage(si); PL = newPlayer(); G.fin = null; G.climb = null; G.lastBossHit = null;
   G.run.ck = Shift.snap(G.run); G.run.ckStage = si; Shift.save(G.run);   // what OFFICER DOWN rolls back to
   if (FX.armor) PL.armor = 100;                                     // loadout from the prize counter
   if (FX.gun) { PL.weapon = FX.gun; PL.ammo = WEAPONS[FX.gun].ammo; }
@@ -4600,10 +4683,14 @@ function step() {
   if (G.confirm > 0 && --G.confirm === 0) { if (G.state === 'paused') pauseGame(); if ($('select').classList.contains('on')) showSelect(); }
   if (G.state === 'play') {
     if (Input.edge.pause) { pauseGame(); clearEdges(); return; }
-    updateAim(); updatePlayer(); updateWaves(); updateEnemies(); updateCivs(); updateProjs();
-    if (STG.boss) STG.boss.update();
-    updateParts(); updateShells();
-    for (let i = Impacts.length - 1; i >= 0; i--) if (--Impacts[i].life <= 0) Impacts.splice(i, 1);
+    if (G.fin) stepFinisher();
+    else if (G.climb) stepClimb();
+    else {
+      updateAim(); updatePlayer(); updateWaves(); updateEnemies(); updateCivs(); updateProjs();
+      if (STG.boss) STG.boss.update();
+      updateParts(); updateShells();
+      for (let i = Impacts.length - 1; i >= 0; i--) if (--Impacts[i].life <= 0) Impacts.splice(i, 1);
+    }
     for (let i = G.floaters.length - 1; i >= 0; i--) if (--G.floaters[i].life <= 0) G.floaters.splice(i, 1);
     if (G.banner && --G.banner.t <= 0) G.banner = null;
     if (G.hintT > 0) G.hintT--;
@@ -4621,7 +4708,14 @@ function step() {
 }
 function render() {
   const inGame = (G.state === 'play' || G.state === 'paused' || G.state === 'menu') && PL && STG && STG.si !== undefined && G.run;
-  if (inGame) { renderWorld(); ctx.drawImage(world, 0, 0, 1920, 1080); if (G.state === 'play' || G.state === 'paused') drawHUD(); else { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(0, 0, 1920, 1080); } }
+  if (inGame) {
+    renderWorld();
+    if (G.fin) renderFinisher();
+    else ctx.drawImage(world, 0, 0, 1920, 1080);
+    if (G.climb) renderClimb();
+    if ((G.state === 'play' || G.state === 'paused') && !G.fin && !G.climb) drawHUD();
+    else if (G.state !== 'play' && G.state !== 'paused') { ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fillRect(0, 0, 1920, 1080); }
+  }
   else if (STG) {
     renderFloor(G.t); renderWalls();
     const items = [];
@@ -4632,6 +4726,38 @@ function render() {
     ctx.fillStyle = 'rgba(0,0,10,.5)'; ctx.fillRect(0, 0, 1920, 1080);
     // siren light sweep
     const a = (G.t % 60) / 60; ctx.fillStyle = a < 0.5 ? 'rgba(255,42,61,.10)' : 'rgba(43,107,255,.12)'; ctx.fillRect(0, 0, 1920, 1080);
+  }
+}
+function renderFinisher() {
+  const f = G.fin, e = easeOut(Math.min(1, f.t / 36)), z = 1 + 0.75 * e;
+  if (G.finAt && isFinite(G.finAt.x) && isFinite(G.finAt.y)) { f.cx += (G.finAt.x - f.cx) * 0.12; f.cy += (G.finAt.y - f.cy) * 0.12; }
+  // bullet streak from the gun to the hit
+  if (f.t < 34) {
+    const a = 1 - f.t / 34; wctx.save(); wctx.globalAlpha = a;
+    wctx.strokeStyle = '#fff2b0'; wctx.lineWidth = 2; wctx.beginPath(); wctx.moveTo(150, 205); wctx.lineTo(f.hx, f.hy); wctx.stroke();
+    wctx.strokeStyle = '#ffffff'; wctx.lineWidth = 1; wctx.beginPath(); wctx.moveTo(lerp(150, f.hx, 0.55), lerp(205, f.hy, 0.55)); wctx.lineTo(f.hx, f.hy); wctx.stroke();
+    wctx.restore();
+  }
+  const sw = VW / z, sh = VH / z;
+  const sx = clamp(lerp(VW / 2, f.cx, e) - sw / 2, 0, VW - sw), sy = clamp(lerp(VH / 2, f.cy, e) - sh / 2, 0, VH - sh);
+  ctx.drawImage(world, sx, sy, sw, sh, 0, 0, 1920, 1080);
+  if (f.freeze && f.t > f.freeze) {   // freeze frame: a flash, then a cold tint
+    const k = f.t - f.freeze; ctx.fillStyle = k < 10 ? `rgba(255,255,255,${0.8 - k * 0.08})` : 'rgba(40,60,90,.18)'; ctx.fillRect(0, 0, 1920, 1080);
+  }
+  const bar = Math.round(110 * e); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, 1920, bar); ctx.fillRect(0, 1080 - bar, 1920, bar);
+  if (f.t > 20 && bar > 60) txt(Input.dev === 'pad' ? (Input.pad.ps ? 'CROSS' : 'A') + ' TO SKIP' : Input.dev === 'touch' ? 'TAP TO SKIP' : 'CLICK TO SKIP', 1880, 1050, 16, '#888', 'right');
+}
+function renderClimb() {
+  const c = G.climb, t = c.t;
+  const a = t < 40 ? t / 40 : t < 90 ? 1 : Math.max(0, 1 - (t - 90) / 30);
+  ctx.fillStyle = `rgba(0,0,0,${a})`; ctx.fillRect(0, 0, 1920, 1080);
+  if (t > 28 && t < 100) {
+    // a stairwell flight scrolling down = climbing
+    const al = Math.min(1, (t - 28) / 10, (100 - t) / 10); ctx.save(); ctx.globalAlpha = al;
+    const off = (t * 5) % 60;
+    for (let i = -1; i < 12; i++) { const y = 300 + i * 60 + off, w = 520 - i * 14; if (y < 280 || y > 860) continue; ctx.fillStyle = '#3a403c'; ctx.fillRect(960 - w / 2, y, w, 52); ctx.fillStyle = '#7a807a'; ctx.fillRect(960 - w / 2, y, w, 8); }
+    txt('UP TO THE ROOF', 960, 220, 44, '#7dff4a', 'center');
+    ctx.restore();
   }
 }
 let last = performance.now(), acc = 0;
