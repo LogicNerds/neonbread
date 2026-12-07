@@ -379,6 +379,20 @@
   };
   // only the featured game has a challenge today (games call this when a run ends)
   Tickets.challenge = (game, day) => { const f = Tickets.featured(day); return f.game === game ? f : null; };
+  // mid-run check (Dec 7 2026, Cheeky Ops): today's challenge if this game's run already meets it and it isn't paid yet
+  Tickets.challengeMet = (game, stats, score) => {
+    if (Tickets.tagged(game)) return null;
+    const ch = Tickets.challenge(game); if (!ch || ch.done) return null;
+    let ok = false; try { ok = !!ch.ok(Object.assign({ score: score || 0 }, stats || {})); } catch (e) { }
+    return ok ? ch : null;
+  };
+  // pay today's challenge now, without ending the run; the end-of-run payout then skips it (ch.done)
+  Tickets.payChallenge = (game, stats, score) => {
+    const ch = Tickets.challengeMet(game, stats, score); if (!ch) return null;
+    const w = tkLoad(); w.bal += ch.n; w.earned += ch.n; w.chal[game] = pacificDay(); tkSave(w);
+    if (window.NBA) NBA.event('daily_challenge', { action: 'completed', game });
+    return ch;
+  };
   Tickets.shelves = { seasonal: 'SEASONAL', cheats: 'CHEAT CARDS', junk: 'JUNK', collect: 'COLLECTIBLES', top: 'TOP SHELF', chonx: "CHONX '26", cheekyops: 'CHEEKY OPS', yeet: 'YEET THE BABY', gta: 'GRANDMA THEFT AUTO', karen: 'BODY THE KAREN', pedxing: 'PED X-ING', fiveo: 'CHONX FIVE O' };
   Tickets.slots = {
     yeet: { hat: 'HATS', face: 'FACE', outfit: 'OUTFIT', trail: 'FLIGHT TRAIL' },

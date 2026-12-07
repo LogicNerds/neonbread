@@ -145,7 +145,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#000000">
 <title>Chonx: Cheeky Ops</title>
-<link rel="icon" href="data:,">
+<link rel="icon" href="/neon-bread-logos/neonbread-toast-icon.png"><link rel="apple-touch-icon" href="/neon-bread-logos/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
@@ -649,6 +649,20 @@ h1.big{font-size:72px;color:var(--red);text-shadow:0 0 20px var(--red);margin-bo
   };
   // only the featured game has a challenge today (games call this when a run ends)
   Tickets.challenge = (game, day) => { const f = Tickets.featured(day); return f.game === game ? f : null; };
+  // mid-run check (Dec 7 2026, Cheeky Ops): today's challenge if this game's run already meets it and it isn't paid yet
+  Tickets.challengeMet = (game, stats, score) => {
+    if (Tickets.tagged(game)) return null;
+    const ch = Tickets.challenge(game); if (!ch || ch.done) return null;
+    let ok = false; try { ok = !!ch.ok(Object.assign({ score: score || 0 }, stats || {})); } catch (e) { }
+    return ok ? ch : null;
+  };
+  // pay today's challenge now, without ending the run; the end-of-run payout then skips it (ch.done)
+  Tickets.payChallenge = (game, stats, score) => {
+    const ch = Tickets.challengeMet(game, stats, score); if (!ch) return null;
+    const w = tkLoad(); w.bal += ch.n; w.earned += ch.n; w.chal[game] = pacificDay(); tkSave(w);
+    if (window.NBA) NBA.event('daily_challenge', { action: 'completed', game });
+    return ch;
+  };
   Tickets.shelves = { seasonal: 'SEASONAL', cheats: 'CHEAT CARDS', junk: 'JUNK', collect: 'COLLECTIBLES', top: 'TOP SHELF', chonx: "CHONX '26", cheekyops: 'CHEEKY OPS', yeet: 'YEET THE BABY', gta: 'GRANDMA THEFT AUTO', karen: 'BODY THE KAREN', pedxing: 'PED X-ING', fiveo: 'CHONX FIVE O' };
   Tickets.slots = {
     yeet: { hat: 'HATS', face: 'FACE', outfit: 'OUTFIT', trail: 'FLIGHT TRAIL' },
@@ -4756,7 +4770,15 @@ function finishAttempt() {
     $('dbMsg').textContent = S.reason;
     $('dbStats').innerHTML = `MISSION COMPLETE: 1000<br>KILLS + HEADSHOTS: ${pts.kills}<br>UNUSED ROUNDS (${S.rounds} &times; 100): ${pts.rounds}<br>TIME LEFT (${S.timeLeft}s &times; 10): ${pts.time}<br>STEALTH (NO ALARM): ${pts.stealth}<br>ATTEMPT ${st.attempts} BONUS: ${pts.attempt}` + (isBoss ? '<br>CHAIRMAN MITTENS: 10000' : '') + `<br><span class="gold">MISSION: ${total} &middot; CASH +$${cash}</span><br>TOTAL SCORE: ${G.save.score}`;
     saveGame();
-    showMenu('debrief', 'dbMenu', [{ label: isBoss ? 'FINISH' : 'BACK TO THE CITY', action: () => isBoss ? ending(true) : backToCity(i) }]);
+    // daily challenge met mid-campaign (Dec 7 2026): offer CASH OUT (ends the campaign, posts) or KEEP PLAYING (pays the challenge now)
+    const ch = !isBoss && window.NBTickets && NBTickets.challengeMet ? NBTickets.challengeMet('cheekyops', runStats(false), G.save.score) : null;
+    if (ch) {
+      $('dbStats').innerHTML += `<br><br><span class="gold">DAILY CHALLENGE COMPLETE:<br>${ch.t} +${ch.n} TICKETS</span><br>CASH OUT ENDS THE CAMPAIGN AND POSTS YOUR SCORE.`;
+      showMenu('debrief', 'dbMenu', [
+        { label: 'KEEP PLAYING', action: () => { const paid = NBTickets.payChallenge('cheekyops', runStats(false), G.save.score); backToCity(i); if (paid) banner('DAILY CHALLENGE +' + paid.n, '#ffd23a', 200, paid.t + ' · TICKETS PAID'); } },
+        { label: 'CASH OUT', action: () => ending(false, true), cls: 'mint' },
+      ]);
+    } else showMenu('debrief', 'dbMenu', [{ label: isBoss ? 'FINISH' : 'BACK TO THE CITY', action: () => isBoss ? ending(true) : backToCity(i) }]);
   } else {
     // missions never lock: after the 3rd failed try, redo the side-scroll for 3 more
     const left = 3 - st.tries;
@@ -4783,17 +4805,18 @@ function backToCity(i) {
   if (opened) banner(DISTRICTS[opened].name + ' IS OPEN', '#39ff6a', 200, opened === 3 ? 'THE CHAIRMAN IS WAITING' : 'THE BARRICADES ARE DOWN');
   saveGame();
 }
-function ending(good) {
-  G.state = 'menu'; Audio2.stopMusic(); Audio2.sfx(good ? 'win' : 'fail');
+function runStats(good) { return { missions: G.save.missions.filter(m => m.done).length, heads: G.run.heads, good: !!good }; }
+function ending(good, cashed) {
+  G.state = 'menu'; Audio2.stopMusic(); Audio2.sfx(good || cashed ? 'win' : 'fail');
   if (good) G.save.score += 5000;
-  if (window.NBA) NBA.end(good ? 'win' : 'lose', G.save.score);
+  if (window.NBA) NBA.end(good ? 'win' : cashed ? 'complete' : 'lose', G.save.score);
   G.save.ended = true; saveGame();
   const done = G.save.missions.filter(m => m.done).length;
   const best = Best.get(), nb = G.save.score > best;
   if (nb) Best.set(G.save.score);
-  $('ending').className = 'screen side' + (good ? '' : ' bad');
-  $('endTitle').textContent = good ? 'OPERATION HAIRBALL: CANCELLED' : 'MITTENS GOT AWAY';
-  $('endMsg').innerHTML = good
+  $('ending').className = 'screen side' + (good || cashed ? '' : ' bad');
+  $('endTitle').textContent = good ? 'OPERATION HAIRBALL: CANCELLED' : cashed ? 'CASHED OUT' : 'MITTENS GOT AWAY';
+  $('endMsg').innerHTML = cashed ? '' : good
     ? "Chairman Mittens is down. C.L.A.W. is finished. The city's screens stay ours.<br><span style='color:#00e5ff'>GERB:</span> \"Not bad, kid. Not bad at all.\"<br><b style='color:#ffd23a'>ONE SHOT. ONE CHEEK.</b>"
     : "Mittens made it off the island. Somewhere, a jet full of cat is laughing.<br>Operation Hairball goes live at midnight.<br><span style='color:#00e5ff'>GERB:</span> \"We'll get him next time, kid.\"";
   $('endStats').innerHTML = (good ? 'GOOD ENDING BONUS: 5000<br>' : '') + `MISSIONS COMPLETE: ${done} / 10<br>HEADSHOTS: ${G.run.heads} &middot; TAKEDOWNS: ${G.run.takedowns}<br><span class="gold">FINAL SCORE: ${G.save.score}</span><br>` + (nb && G.save.score > 0 ? '<span class="gold">NEW BEST!</span>' : 'BEST: ' + Math.max(best, G.save.score));
@@ -4801,7 +4824,7 @@ function ending(good) {
     { label: 'PLAY AGAIN', action: newGame },
     { label: 'QUIT TO TITLE', action: showTitle, cls: 'mint' },
   ]);
-  if (window.NBScores) NBScores.submit({ game: 'cheekyops', score: G.save.score, stats: { missions: done, heads: G.run.heads, good: !!good }, feats: good ? [{ t: 'MITTENS DOWN', n: 100 }, { t: 'GOOD ENDING', n: 100 }] : [] });
+  if (window.NBScores) NBScores.submit({ game: 'cheekyops', score: G.save.score, stats: runStats(good), feats: good ? [{ t: 'MITTENS DOWN', n: 100 }, { t: 'GOOD ENDING', n: 100 }] : [] });
 }
 
 // ---------------------------------------------------------------- safehouse shop
