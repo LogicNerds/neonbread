@@ -1161,9 +1161,9 @@ body.land #ring{align-items:flex-start;padding-top:clamp(10px,2vh,22px)}
   // Signing out clears the synced data from the device. Sound and gore settings stay per device.
   const FBCFG = { apiKey: 'AIzaSyBXZXXveAqers-aoMH_y-itAESHTt-0Ym0', authDomain: 'neon-bread-arcade.firebaseapp.com', projectId: PROJECT, appId: '1:873176739130:web:bb531384997bf4efff7403' };
   const SDK_URL = 'https://www.gstatic.com/firebasejs/10.12.2/';
-  const SYNC_KEYS = [TK_KEY, NAME_KEY, 'chonx26_save_v1', 'cheekyops_save_v1', 'fiveo_save_v1', 'gta-week', 'cheekyops_best', 'fiveo_best', 'bodykaren26_best', 'yeet26_best', 'gta-bestweek', 'pedxing_best', 'pedxing_cash', 'pedxing_cars', 'pedxing_car', 'pedxing_paint'];
+  const SYNC_KEYS = [TK_KEY, NAME_KEY, 'chonx26_save_v1', 'cheekyops_save_v1', 'fiveo_save_v1', 'gta-week', 'cheekyops_best', 'fiveo_best', 'bodykaren26_best', 'yeet26_best', 'gta-bestweek', 'pedxing_best', 'pedxing_cash', 'pedxing_cars', 'pedxing_car', 'pedxing_paint', 'copsrobbers_save_v1'];
   const BEST_KEYS = ['cheekyops_best', 'fiveo_best', 'bodykaren26_best', 'yeet26_best', 'gta-bestweek', 'pedxing_best'];
-  const PROGRESS = { chonx26_save_v1: s => +s.level || 0, cheekyops_save_v1: s => (s.missions || []).filter(m => m && (m.done || m.locked)).length, 'gta-week': s => +s.dayIdx || 0, fiveo_save_v1: s => +s.stages || 0 };
+  const PROGRESS = { chonx26_save_v1: s => +s.level || 0, cheekyops_save_v1: s => (s.missions || []).filter(m => m && (m.done || m.locked)).length, 'gta-week': s => +s.dayIdx || 0, fiveo_save_v1: s => +s.stages || 0, copsrobbers_save_v1: s => (+s.mission || 0) * 1e6 + (+s.rep || 0) };
   // keys that only make sense together: on the first sign-in the whole group comes from whichever side is further along
   const GROUPS = [{ keys: ['pedxing_cash', 'pedxing_cars', 'pedxing_car', 'pedxing_paint'], score: g => { const c = pj(g.pedxing_cars); return (Array.isArray(c) ? c.length : 0) * 1e9 + (+g.pedxing_cash || 0); } }];
   const UID_KEY = 'nb_sync_uid', BASE_KEY = 'nb_sync_base', PEND_KEY = 'nb_email_pending';
@@ -2080,15 +2080,17 @@ const GAMES = [
   { id: 'karen', url: 'karen/', title: 'BODY THE KAREN', c: '#00e5ff', b1: '#ff2bd6', b2: '#ffe14d', tag: 'BEFORE SHE FINDS THE MANAGER!' },
   { id: 'pedxing', url: 'pedxing/', title: 'PED X-ING', c: '#d4ff00', b1: '#ff2a3d', b2: '#ffffff', tag: 'KNOW YOUR RIGHT OF WAY.' },
   { id: 'fiveo', url: 'fiveo/', title: 'CHONX FIVE O', c: '#2b6bff', b1: '#ff2a3d', b2: '#2b6bff', tag: 'READY. AIM. CHONK.' },
+  // story game: no tickets, no leaderboards (Elijah, Dec 21 2026)
+  { id: 'copsrobbers', url: 'copsandrobbers/', title: 'COPS AND ROBBERS', c: '#ff2a3d', b1: '#2b6bff', b2: '#ff2a3d', tag: 'PICK A SIDE.', noScores: true },
   { id: 'counter', counter: true, url: null, title: 'PRIZE COUNTER', c: '#ffb13b', tag: 'TRADE YOUR TICKETS FOR PRIZES.' },
   { id: 'bored', door: true, url: 'boredgames/', title: 'BORED GAMES', c: '#b04bff', tag: 'THE BACK ROOM. BOARD GAMES FOR THE WHOLE CREW.' },
 ];
 let sel = 0;
 // the ring runs LOAVES, SLICES, CRUMBS, then the prize counter and Bored Games
-const ORDER = ['chonx', 'cheekyops', 'fiveo', 'yeet', 'gta', 'karen', 'pedxing', 'counter', 'bored'];
+const ORDER = ['chonx', 'copsrobbers', 'cheekyops', 'fiveo', 'yeet', 'gta', 'karen', 'pedxing', 'counter', 'bored'];
 GAMES.sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
 // bread sizes: LOAVES = Chonx's main story, SLICES = his side missions, CRUMBS = games without him
-const CAT = { chonx: 'loaf', cheekyops: 'slice', fiveo: 'slice', yeet: 'crumb', gta: 'crumb', karen: 'crumb', pedxing: 'crumb' };
+const CAT = { chonx: 'loaf', copsrobbers: 'loaf', cheekyops: 'slice', fiveo: 'slice', yeet: 'crumb', gta: 'crumb', karen: 'crumb', pedxing: 'crumb' };
 const CAT_NAME = { loaf: 'LOAF', slice: 'SLICE', crumb: 'CRUMB' };
 let ring = [];
 const BREAD = { o: '#2a1206', C: '#d98a3b', c: '#9a5520', b: '#b8682a', w: '#ffe7a8', W: '#fff5d6' };
@@ -2323,6 +2325,13 @@ function drawMarquee(cv, g) {
     // light bar either side, blinking red / blue
     const on = Math.floor(performance.now() / 300) % 2;
     x.fillStyle = on ? '#ff2a3d' : '#5a0a14'; x.fillRect(3, 9, 6, 4); x.fillStyle = on ? '#3a0a5a' : '#2b6bff'; x.fillRect(W - 9, 9, 6, 4);
+    return;
+  }
+  if (g.id === 'copsrobbers') {
+    const a = 'COPS', b = ' AND', wa = textW(a), wab = textW(a + b), sx = Math.round((W - wab) / 2);
+    pixText(x, a, sx, 3, '#2b6bff', 1, '#000'); pixText(x, b, sx + wa, 3, '#ffffff', 1, '#000');
+    const sc = textW('ROBBERS', 2) <= W - 4 ? 2 : 1, wr = textW('ROBBERS', sc);
+    pixText(x, 'ROBBERS', Math.round((W - wr) / 2), 11, '#ff2a3d', sc, '#000');
     return;
   }
   if (g.id === 'pedxing') {
@@ -2659,7 +2668,33 @@ function fiveoScene(x, t) {
   if (dead && lt < 3.6) { const w1 = textW('HEADSHOT'); pixText(x, 'HEADSHOT', Math.round((SW - w1) / 2), 6, '#ffd23a', 1, '#000'); }
   else { const w = textW('READY. AIM. CHONK.'); pixText(x, 'READY. AIM. CHONK.', Math.round((SW - w) / 2), 6, '#ffffff', 1, '#000'); }
 }
-const SCENES = { chonx: chonxScene, cheekyops: cheekyScene, yeet: yeetScene, gta: gtaScene, karen: karenScene, pedxing: pedxScene, fiveo: fiveoScene };
+// Cops and Robbers: night street, a robber with a money bag runs, a cruiser with flashing lights chases
+const CRROB = [spr(['..hhhh..', '.hhffhh.', '.hfkfkh.', '..ffff..', '.jjjjjj.', 'jjjjjjjj', 'f.jjjj.f', '..pppp..', '..p..p..', '.ss..ss.'], { h: '#1a1a1e', f: '#c68a5e', k: '#111', j: '#2a2a30', p: '#2a3048', s: '#e8e8e8' }),
+  spr(['..hhhh..', '.hhffhh.', '.hfkfkh.', '..ffff..', '.jjjjjj.', 'jjjjjjjj', 'f.jjjj.f', '..pppp..', '.pp..pp.', 'ss....ss'], { h: '#1a1a1e', f: '#c68a5e', k: '#111', j: '#2a2a30', p: '#2a3048', s: '#e8e8e8' })];
+const CRBAG = spr(['.kk.', 'gggg', 'gyyg', 'gggg'], { k: '#5a4a2a', g: '#3a8a3a', y: '#d8f0a0' });
+const CRCAR = spr(['......rrbb......', '.....wwwwww.....', '....wcccccw.....', 'wwwwwwwwwwwwwwww', 'wkkkwwwwwwwkkkkw', 'rrw.kkkkkkk.wwyy', '..kk......kk....'], { w: '#e8e8e8', c: '#1c2a36', k: '#141418', r: '#ff2a2a', b: '#2a5aff', y: '#fff3b0' });
+function copsrobbersScene(x, t) {
+  x.fillStyle = '#060818'; x.fillRect(0, 0, SW, SH);
+  // skyline with lit windows, scrolling
+  for (let k = 0; k < 9; k++) {
+    const bx = ((k * 19 - t * 10) % 171 + 171) % 171 - 20, bh = 26 + (k * 23) % 30;
+    x.fillStyle = '#121630'; x.fillRect(bx, 66 - bh, 17, bh);
+    for (let wy = 70 - bh; wy < 62; wy += 6) for (let wx = 2; wx < 15; wx += 5) if (((k * 7 + wx * 3 + wy) % 5) < 2) { x.fillStyle = '#ffd88a'; x.fillRect(bx + wx, wy, 2, 3); }
+  }
+  x.fillStyle = '#3a3c44'; x.fillRect(0, 66, SW, 3); x.fillStyle = '#22232a'; x.fillRect(0, 69, SW, 27);
+  for (let i = 0; i < 12; i++) { x.fillStyle = '#c8b030'; x.fillRect(((i * 16 - t * 40) % 192 + 192) % 192 - 16, 82, 8, 1); }
+  // the chase loops: robber runs right, car closes in, lights flash across the street
+  const LOOP = 5, lt = t % LOOP, rx = 30 + lt * 14, cx = -30 + lt * 24;
+  x.drawImage(CRROB[Math.floor(t * 10) % 2], Math.round(rx), 60 + (Math.floor(t * 10) % 2));
+  x.drawImage(CRBAG, Math.round(rx + 7), 64);
+  if (Math.random() < 0.3) { x.fillStyle = '#7dff8a'; x.fillRect(Math.round(rx - 2 - Math.random() * 6), 66, 1, 1); }
+  x.drawImage(CRCAR, Math.round(cx), 70);
+  const on = Math.floor(t * 6) % 2;
+  x.globalAlpha = 0.18; x.fillStyle = on ? '#ff2a2a' : '#2a5aff'; x.fillRect(0, 0, SW, 69); x.globalAlpha = 1;
+  const w = textW('PICK A SIDE.');
+  pixText(x, 'PICK A SIDE.', Math.round((SW - w) / 2), 6, on ? '#ff6a78' : '#7aa4ff', 1, '#000');
+}
+const SCENES = { copsrobbers: copsrobbersScene, chonx: chonxScene, cheekyops: cheekyScene, yeet: yeetScene, gta: gtaScene, karen: karenScene, pedxing: pedxScene, fiveo: fiveoScene };
 
 // small scores screen in the cabinet (alternates with the attract scene)
 function scoreScreen(x, g, t, scope) {
@@ -2706,7 +2741,7 @@ function buildRow() {
         '<div class="cab-base"></div>' +
       '</div>' +
       '<div class="tagline"><span>' + g.tag + '</span>' + '' + '</div>' +
-      '<button class="hs' + (g.soon ? ' ghost' : '') + '"' + (g.soon ? ' tabindex="-1" aria-hidden="true"' : '') + '>HIGH SCORES</button>';
+      '<button class="hs' + (g.soon || g.noScores ? ' ghost' : '') + '"' + (g.soon || g.noScores ? ' tabindex="-1" aria-hidden="true"' : '') + '>HIGH SCORES</button>';
     row.appendChild(u);
     const marq = u.querySelector('.marq'), scr = u.querySelector('.scr');
     drawMarquee(marq, g);
@@ -3606,7 +3641,7 @@ function pcDrawClerk(t) {
 }
 
 function openScores() {
-  const g = ring[sel].g; if (g.soon || g.counter || g.door || !window.NBScores) return;
+  const g = ring[sel].g; if (g.soon || g.counter || g.door || g.noScores || !window.NBScores) return;
   Snd.blip(880, .06);
   NBScores.showBoard({ game: g.id, onClose: () => refreshScores(g.id) });
 }
@@ -3616,7 +3651,7 @@ function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add
 // ---------------------------------------------------------------- scores for the cabinet screens
 function refreshScores(only) {
   if (!window.NBScores) return;
-  GAMES.filter(g => !g.soon && !g.counter && !g.door && (!only || g.id === only)).forEach(g => {
+  GAMES.filter(g => !g.soon && !g.counter && !g.door && !g.noScores && (!only || g.id === only)).forEach(g => {
     ['week', 'all'].forEach(scope => NBScores.top(g.id, scope, 7).then(rows => { (SCORES[g.id] = SCORES[g.id] || {})[scope] = rows; }).catch(() => { (SCORES[g.id] = SCORES[g.id] || {})[scope] = SCORES[g.id][scope] || null; }));
   });
 }
@@ -3638,7 +3673,7 @@ function render(now) {
       return;
     }
     const lt = t + u.phase, cyc = lt % 24;
-    if (!g.soon && cyc > 14) scoreScreen(x, g, lt, cyc > 19 ? 'all' : 'week');
+    if (!g.soon && !g.noScores && cyc > 14) scoreScreen(x, g, lt, cyc > 19 ? 'all' : 'week');
     else SCENES[g.id](x, lt);
   });
 }

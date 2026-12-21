@@ -1,0 +1,133 @@
+// Web Audio: chiptune-ish SFX, a placeholder music loop (Elijah adds the real music later),
+// a siren that runs while there's Heat, and an engine hum while driving.
+import { MUTE_KEY } from './config.js';
+import { lsGet, lsSet } from './state.js';
+
+export const Snd = {
+  ctx: null, master: null, sfxBus: null, musBus: null, unlocked: false,
+  muted: lsGet(MUTE_KEY) === '1',
+  music: { on: false, next: 0, step: 0, timer: 0 },
+  siren: null, engine: null,
+  unlock() {
+    if (this.unlocked) { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => { }); return; }
+    try {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+      this.master = this.ctx.createGain(); this.master.gain.value = this.muted ? 0 : 0.6; this.master.connect(this.ctx.destination);
+      this.sfxBus = this.ctx.createGain(); this.sfxBus.gain.value = 1; this.sfxBus.connect(this.master);
+      this.musBus = this.ctx.createGain(); this.musBus.gain.value = 0.32; this.musBus.connect(this.master);
+      this.unlocked = true;
+    } catch (e) { }
+  },
+  setMuted(m) {
+    this.muted = m; lsSet(MUTE_KEY, m ? '1' : '0');
+    if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.6, this.ctx.currentTime, 0.02);
+  },
+  tone(f0, f1, dur, type = 'square', vol = 0.2, delay = 0, bus) {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime + delay, o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(bus || this.sfxBus); o.start(t); o.stop(t + dur + 0.02);
+  },
+  noiseBuf: null,
+  noise(dur, vol = 0.3, freq = 1200, delay = 0, type = 'lowpass', bus) {
+    if (!this.ctx) return;
+    if (!this.noiseBuf) {
+      const n = this.ctx.sampleRate * 2, b = this.ctx.createBuffer(1, n, this.ctx.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+      this.noiseBuf = b;
+    }
+    const t = this.ctx.currentTime + delay, s = this.ctx.createBufferSource(); s.buffer = this.noiseBuf;
+    const f = this.ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq;
+    const g = this.ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    s.connect(f); f.connect(g); g.connect(bus || this.sfxBus); s.start(t, Math.random()); s.stop(t + dur + 0.05);
+  },
+  // vol scales with distance from the listener: k in 0..1
+  sfx(name, k = 1) {
+    if (!this.ctx || k <= 0.02) return;
+    const v = Math.min(1, k);
+    switch (name) {
+      case 'select': this.tone(660, 880, 0.06, 'square', 0.08); break;
+      case 'back': this.tone(500, 330, 0.07, 'square', 0.08); break;
+      case 'deny': this.tone(200, 140, 0.12, 'square', 0.1); break;
+      case 'pistol': this.noise(0.18, 0.45 * v, 2000); this.tone(420, 90, 0.12, 'square', 0.16 * v); break;
+      case 'smg': this.noise(0.08, 0.32 * v, 2600); this.tone(600, 180, 0.05, 'square', 0.09 * v); break;
+      case 'shotgun': this.noise(0.45, 0.6 * v, 1000); this.tone(150, 40, 0.3, 'sawtooth', 0.26 * v); break;
+      case 'copgun': this.noise(0.16, 0.3 * v, 1600); this.tone(380, 110, 0.1, 'square', 0.1 * v); break;
+      case 'punch': this.noise(0.08, 0.35 * v, 600); this.tone(140, 60, 0.08, 'square', 0.15 * v); break;
+      case 'whiff': this.noise(0.12, 0.12 * v, 900, 0, 'bandpass'); break;
+      case 'hit': this.noise(0.1, 0.3 * v, 500); this.tone(180, 70, 0.1, 'square', 0.1 * v); break;
+      case 'hurt': this.tone(300, 80, 0.2, 'sawtooth', 0.2); this.noise(0.12, 0.2, 500); break;
+      case 'splat': this.noise(0.25, 0.35 * v, 380); this.tone(170, 50, 0.18, 'square', 0.12 * v); break;
+      case 'crash': this.noise(0.6, 0.6 * v, 520); this.tone(90, 30, 0.5, 'sawtooth', 0.25 * v); for (let i = 0; i < 3; i++) this.tone(1800 + i * 350, 1200, 0.08, 'triangle', 0.06 * v, i * 0.04); break;
+      case 'bump': this.noise(0.15, 0.3 * v, 400); break;
+      case 'boom': this.noise(1.4, 0.8 * v, 240); this.tone(110, 28, 1.0, 'sawtooth', 0.32 * v); break;
+      case 'glass': for (let i = 0; i < 5; i++) this.tone(2400 + Math.random() * 1500, 1800, 0.08, 'triangle', 0.08 * v, i * 0.03); break;
+      case 'cash': [988, 1319].forEach((f, i) => this.tone(f, f, 0.08, 'square', 0.1, i * 0.07)); break;
+      case 'pickup': [660, 990, 1320].forEach((f, i) => this.tone(f, f, 0.06, 'square', 0.1, i * 0.05)); break;
+      case 'door': this.tone(220, 180, 0.08, 'square', 0.08); this.noise(0.1, 0.12, 700, 0.06); break;
+      case 'alarm': for (let i = 0; i < 6; i++) this.tone(i % 2 ? 950 : 1250, i % 2 ? 950 : 1250, 0.16, 'square', 0.08, i * 0.17); break;
+      case 'pin': this.tone(1500, 1700, 0.05, 'square', 0.1); this.noise(0.04, 0.15, 4000, 0.03, 'highpass'); break;
+      case 'pinfail': this.tone(300, 160, 0.15, 'square', 0.12); this.noise(0.08, 0.2, 800); break;
+      case 'click': this.tone(1400, 1200, 0.03, 'square', 0.06); break;
+      case 'empty': this.tone(1300, 1100, 0.03, 'square', 0.07); break;
+      case 'reload': this.tone(800, 500, 0.05, 'square', 0.07); this.tone(500, 900, 0.05, 'square', 0.07, 0.25); break;
+      case 'star': this.tone(880, 1320, 0.12, 'square', 0.1); break;
+      case 'clear': [523, 659, 784, 1047].forEach((f, i) => this.tone(f, f, 0.12, 'square', 0.12, i * 0.09)); break;
+      case 'fail': [392, 330, 262, 196].forEach((f, i) => this.tone(f, f * 0.97, 0.26, 'square', 0.13, i * 0.22)); break;
+      case 'type': this.tone(900 + Math.random() * 200, 900, 0.02, 'square', 0.025); break;
+      case 'horn': this.tone(233, 233, 0.5, 'sawtooth', 0.1 * v); this.tone(294, 294, 0.5, 'sawtooth', 0.08 * v); break;
+      case 'scream': this.tone(900, 1300, 0.25, 'sawtooth', 0.05 * v); this.tone(1300, 700, 0.3, 'sawtooth', 0.05 * v, 0.25); break;
+    }
+  },
+
+  // ---- siren: two tones swapping while Heat > 0. level 0 stops it.
+  setSiren(level, near) {
+    if (!this.ctx) return;
+    if (level <= 0) { if (this.siren) { const s = this.siren; this.siren = null; s.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.3); setTimeout(() => { try { s.o.stop(); s.l.stop(); } catch (e) { } }, 1500); } return; }
+    if (!this.siren) {
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain(), l = this.ctx.createOscillator(), lg = this.ctx.createGain();
+      o.type = 'square'; o.frequency.value = 760; l.type = 'square'; l.frequency.value = 1.6; lg.gain.value = 170;
+      l.connect(lg); lg.connect(o.frequency); g.gain.value = 0; o.connect(g); g.connect(this.sfxBus); o.start(); l.start();
+      this.siren = { o, g, l };
+    }
+    this.siren.g.gain.setTargetAtTime(0.018 + 0.05 * near, this.ctx.currentTime, 0.2);
+  },
+  // ---- engine hum: k = speed 0..1, on = in a car
+  setEngine(on, k) {
+    if (!this.ctx) return;
+    if (!on) { if (this.engine) { this.engine.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08); } return; }
+    if (!this.engine) {
+      const o = this.ctx.createOscillator(), g = this.ctx.createGain(), f = this.ctx.createBiquadFilter();
+      o.type = 'sawtooth'; o.frequency.value = 40; f.type = 'lowpass'; f.frequency.value = 400; g.gain.value = 0;
+      o.connect(f); f.connect(g); g.connect(this.sfxBus); o.start(); this.engine = { o, g, f };
+    }
+    const t = this.ctx.currentTime;
+    this.engine.o.frequency.setTargetAtTime(38 + k * 70, t, 0.08);
+    this.engine.f.frequency.setTargetAtTime(300 + k * 700, t, 0.08);
+    this.engine.g.gain.setTargetAtTime(0.05 + k * 0.05, t, 0.08);
+  },
+
+  // ---- placeholder music: a dark minor loop, 92 bpm, scheduled ahead
+  startMusic() { if (!this.ctx || this.music.on) return; this.music.on = true; this.music.next = this.ctx.currentTime + 0.1; this.music.step = 0; this.tick(); },
+  stopMusic() { this.music.on = false; clearTimeout(this.music.timer); },
+  tick() {
+    if (!this.music.on) return;
+    const spb = 60 / 92 / 4; // 16th notes
+    // A minor: Am - F - G - Em (bass roots), 16 steps per bar
+    const roots = [55, 43.65, 49, 41.2];
+    while (this.music.next < this.ctx.currentTime + 0.25) {
+      const s = this.music.step, bar = Math.floor(s / 16) % 4, st = s % 16, t0 = this.music.next - this.ctx.currentTime;
+      const r = roots[bar];
+      if (st % 4 === 0 || st === 6 || st === 14) this.tone(r, r * 0.99, spb * 1.8, 'sawtooth', 0.22, t0, this.musBus);
+      if (st === 0 || st === 8 || st === 10) { this.tone(110, 40, 0.18, 'sine', 0.5, t0, this.musBus); }
+      if (st === 4 || st === 12) this.noise(0.18, 0.28, 1800, t0, 'bandpass', this.musBus);
+      if (st % 2 === 0) this.noise(0.04, 0.07, 7000, t0, 'highpass', this.musBus);
+      // a sparse, sad lead every other bar
+      const lead = [[0, 440], [3, 523], [6, 494], [10, 392]];
+      if (Math.floor(s / 16) % 2 === 1) for (const [p, f] of lead) if (st === p) this.tone(f * (bar === 1 ? 0.8 : bar === 3 ? 0.75 : 1), f * 0.98, spb * 3, 'triangle', 0.09, t0, this.musBus);
+      this.music.step++; this.music.next += spb;
+    }
+    this.music.timer = setTimeout(() => this.tick(), 60);
+  },
+};
