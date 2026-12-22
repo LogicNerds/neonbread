@@ -18,7 +18,7 @@ export const CITY = {
 };
 const CELL = 16;
 const ck = (cx, cz) => cx * 1000 + cz;
-function addCol(x0, z0, x1, z1, h = 10) {
+export function addCol(x0, z0, x1, z1, h = 10) {
   const i = CITY.cols.length; CITY.cols.push({ x0, z0, x1, z1, h });
   for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++) for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) {
     const k = ck(cx, cz); if (!CITY.hash.has(k)) CITY.hash.set(k, []); CITY.hash.get(k).push(i);
@@ -53,6 +53,7 @@ export function pushOut(x, z, r) {
     }
   }
   const W = WORLD - r;
+  if (Math.abs(x) > WORLD + 150) { res.x = x; res.z = z; return res; }   // interiors sit far outside the city: no city walls there
   if (x < -W) { x = -W; res.hit = true; res.nx = 1; } if (x > W) { x = W; res.hit = true; res.nx = -1; }
   if (z < -W) { z = -W; res.hit = true; res.nz = 1; } if (z > W) { z = W; res.hit = true; res.nz = -1; }
   res.x = x; res.z = z; return res;

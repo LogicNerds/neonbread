@@ -305,6 +305,12 @@ function drawMeter(g, W, H, S) {
 }
 function drawMinimap(g, cx, cy, r) {
   const pl = G.player, px = pl.car ? pl.car.x : pl.x, pz = pl.car ? pl.car.z : pl.z;
+  if (G.inside) {   // no map indoors
+    g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fillStyle = 'rgba(10,11,16,.85)'; g.fill();
+    g.strokeStyle = 'rgba(255,255,255,.5)'; g.lineWidth = 2; g.stroke();
+    txt(g, 'INSIDE', cx, cy - 16, Math.max(9, r / 7), '#ffd23a', 'center'); txt(g, G.inside.rm.name, cx, cy + 4, Math.max(7, r / 10), '#c8cce0', 'center');
+    return;
+  }
   const zoom = r / 70;   // 70 world units to the edge
   g.save();
   g.beginPath(); g.arc(cx, cy, r, 0, Math.PI * 2); g.fillStyle = '#0a0b10'; g.fill(); g.clip();

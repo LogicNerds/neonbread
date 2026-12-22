@@ -187,6 +187,7 @@ function spawnParked() {
   }
 }
 export function manageSpawns(dt) {
+  if (G.inside) return;
   spawnT -= dt; if (spawnT > 0) return; spawnT = 0.35;
   const [lx, lz] = lis();
   // despawn far things
@@ -349,12 +350,13 @@ export function fire(shooter, wkey, ox, oy, oz, ax, ay, az, spreadMul = 1) {
     }
     const ex = ox + dx * bestT, ey = oy + Math.tan(pitch) * bestT, ez = oz + dz * bestT;
     if (k === 0 || Math.random() < 0.4) tracer(ox, oy, oz, ex, ey, ez);
-    if (hit === G.player) { hurtPlayer(shooter.kind === 'rival' ? 9 : shooter.kind === 'gang' ? (wkey === 'smg' ? 4 : 7) : 6.5, shooter); any = hit; }
+    if (hit === G.player) { hurtPlayer(shooter.kind === 'rival' ? 9 : shooter.kind === 'clerk' ? 4 : shooter.kind === 'guard' ? 7 : shooter.kind === 'gang' ? (wkey === 'smg' ? 4 : 7) : 6.5, shooter); any = hit; }
     else if (hit && hit.C) { damageCar(hit, W.dmg * 0.6, shooter); burst(ex, ey, ez, 'spark', 4); any = hit; }
     else if (hit) { hitPerson(hit, W.dmg, shooter, ex, ey, ez, a); any = hit; }
     else if (bestT < range * 0.999) burst(ex, ey, ez, 'spark', 3);
   }
   if (isPlayer) {
+    if (G.inside) G.inside.panic = true;
     crime('shots', ox, oz);
     // gunfire scares everyone nearby
     for (const p of G.peds) if (p.kind === 'ped' && !p.dead && dist2(p.x, p.z, ox, oz) < 900) scare(p, ox, oz);
@@ -381,6 +383,7 @@ export function hitPerson(p, dmg, by, x, y, z, a) {
   if (byPlayer && (p.kind === 'cop' || p.kind === 'rival')) crime('hitCop', p.x, p.z);
   if (p.kind === 'rival' && p.hp < p.hpMax * 0.2) { rivalFendedOff(p); return; }
   if (p.hp <= 0) killPerson(p, by, a);
+  else if (p.room && (p.kind === 'clerk' || p.kind === 'customer' || p.kind === 'guard')) { if (G.roomHit) G.roomHit(p, by); }
   else if (p.kind === 'debtor') { p.knock = 1.6; }
   else if (p.kind === 'ped' || p.kind === 'buyer') { scare(p, by ? by.x : p.x, by ? by.z : p.z); if (dmg < 15) { p.knock = 1.2; } }
   else if (p.kind === 'cop' || p.kind === 'gang') { p.state = 'fight'; p.aggro = true; }
@@ -467,9 +470,13 @@ export function clearPickups() { for (const p of G.pickups) R.scene.remove(p.m);
 
 // ---------------------------------------------------------------- per-frame update of everyone but the player
 export function updateWorld(dt) {
-  for (const p of G.peds.slice()) updatePerson(p, dt);
-  for (const c of G.cars.slice()) updateCar(c, dt);
-  collideCars();
+  // inside a store the city waits: only the people in the room move
+  if (G.inside) { for (const p of G.peds.slice()) if (p.room) updatePerson(p, dt); }
+  else {
+    for (const p of G.peds.slice()) updatePerson(p, dt);
+    for (const c of G.cars.slice()) updateCar(c, dt);
+    collideCars();
+  }
   updatePickups(dt);
   updateHeat(dt);
 }
@@ -515,10 +522,12 @@ function updatePerson(p, dt) {
   if (p.kind === 'ped' || p.kind === 'buyer' || p.kind === 'debtor' || p.kind === 'npc') updatePed(p, dt);
   else if (p.kind === 'cop' || p.kind === 'rival') updateCop(p, dt);
   else if (p.kind === 'gang') updateGang(p, dt);
+  else if (p.room && G.roomAI) G.roomAI(p, dt);   // clerk, customers, guards (interior.js)
   // don't walk through the player
   if (!pl.car && !pl.dead) { const d2p = dist2(p.x, p.z, pl.x, pl.z); if (d2p < 0.49 && d2p > 0.0001) { const d = Math.sqrt(d2p), k = (0.7 - d) / d * 0.5; p.x += (p.x - pl.x) * k; p.z += (p.z - pl.z) * k; } }
   p.y = groundY(p.x, p.z);
   if (p.state === 'handsup') setHandsUp(m);
+  else if (p.state === 'cower') { setHandsUp(m); m.legL.rotation.x = m.legR.rotation.x = -1.4; m.body.position.y = -0.42; }
   else { p.ph += dt * (p.spd > 3 ? 11 : 7); animPerson(m, p.ph, clamp(p.spd / 4, 0, 1), p.aim, p.punch); }
   m.root.position.set(p.x, p.y, p.z); m.root.rotation.y = p.a;
 }
@@ -557,6 +566,7 @@ function updateCop(p, dt) {
     else { walkTo(p, p.x + (p.x - tx), p.z + (p.z - tz), 3, dt); if (d > 50) { removePerson(p); G.rivalOut = false; } }
     return;
   }
+  if (p.room && lvl === 0) { p.spd = 0; return; }   // cops who came into a store just stand down
   if (p.state === 'return' || (lvl === 0 && !p.aggro && !p.mission)) {
     const c = p.unit;
     if (c && !c.dead && G.cars.includes(c)) {

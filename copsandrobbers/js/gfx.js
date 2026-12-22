@@ -103,6 +103,17 @@ export function buildTextures() {
   TEX.blood = tex(32, 32, (g, w, h) => { g.fillStyle = '#6e0010'; g.beginPath(); for (let i = 0; i < 9; i++) { g.moveTo(16, 16); g.arc(16 + rand(-6, 6), 16 + rand(-6, 6), rand(3, 8), 0, 7); } g.fill(); }, false);
   TEX.sign = {};
 }
+// interiors: bright, no city fog
+export function setInside(on, dim) {
+  if (!on) { setTimeOfDay(G.night); return; }
+  R.scene.fog.color.setHex(0x14120e); R.scene.background.setHex(0x14120e);
+  R.scene.fog.near = 30; R.scene.fog.far = 90;
+  R.hemi.intensity = dim ? 0.55 : 1.35; R.hemi.color.setHex(0xfff6e8); R.sun.intensity = 0.55; R.sun.color.setHex(0xffffff);
+}
+export function tileTex() {
+  if (!TEX.tile) TEX.tile = tex(32, 32, (g, w, h) => { for (let y = 0; y < 2; y++) for (let x = 0; x < 2; x++) { g.fillStyle = (x + y) % 2 ? '#c8c4b8' : '#e8e4d8'; g.fillRect(x * 16, y * 16, 16, 16); } speckle(g, w, h, 60, ['rgba(0,0,0,.08)']); });
+  return TEX.tile;
+}
 // sign boards drawn on demand
 export function signTex(text, bg, fg) {
   return tex(128, 32, (g, w, h) => {

@@ -8,6 +8,7 @@ import { In, initInput, pollInput, releaseLock, requestLock, resetTouchSticks, t
 import { updateWorld, manageSpawns, clearWorld, clearHeat, heatLevel, addCar, toast, HEAT, onHeatClear } from './world.js';
 import { makePlayer, buildPlayerModel, updatePlayer, updateCamera, garageSpot, updateBuyers, exitCar } from './play.js';
 import { MISSIONS, MX, cleanupMission, clearMarks } from './missions.js';
+import { buildRooms, updateRoom, roomAI, roomHit, resetRoom } from './interior.js';
 import { newSave, loadSave, writeSave, hasSave, signedIn } from './save.js';
 import { show, hideScreens, menu, refresh, navMenus, say, choose, dialogOn, tickDialog, initDialog, initHud, resizeHud, drawHud, curScreen, drawPortrait } from './ui.js';
 
@@ -19,6 +20,8 @@ function boot() {
   initRenderer($('view'));
   buildTextures();
   buildCity();
+  buildRooms();
+  G.roomAI = roomAI; G.roomHit = roomHit;
   initFX();
   initInput();
   initHud();
@@ -67,6 +70,7 @@ function loop(now) {
       G.t += dt;
       updatePlayer(dt);
       updateWorld(dt);
+      if (G.inside) updateRoom(dt);
       manageSpawns(dt);
       updateBuyers(dt);
       if (G.mission && G.mission.def.update) G.mission.def.update(G.mission, dt);
@@ -147,6 +151,7 @@ function startNew(track) {
   creator(false);
 }
 function setupWorld() {
+  resetRoom();
   clearWorld(); clearDecals(); clearMarks();
   setTimeOfDay(false);
   G.mission = null; G.heat = 0; G.t = 0; G.heatFloor = 0;
@@ -234,6 +239,7 @@ function enterSafeHouse() {
 }
 function safeMenu() {
   G.mode = 'safe'; releaseLock(); hideTouch();
+  resetRoom();
   if (G.player.car) exitCar(true);
   clearHeat();
   show('safe');
@@ -345,7 +351,7 @@ function callRival() {
 // ---------------------------------------------------------------- saving
 function autosave(why) {
   if (G.mission) return;
-  writeSave(G.player && !G.player.car ? { x: G.player.x, z: G.player.z, a: G.player.a } : null);
+  writeSave(G.player && !G.player.car && !G.inside ? { x: G.player.x, z: G.player.z, a: G.player.a } : null);
   toast('AUTOSAVED' + (why ? ': ' + why : ''), '#a8c8ff');
   if (!signedIn()) toast('SAVED ON THIS DEVICE ONLY. SIGN IN TO KEEP IT', '#bbbbbb');
 }
@@ -355,10 +361,10 @@ function pause() {
   G.mode = 'paused'; releaseLock(); hideTouch(); resetTouchSticks();
   Snd.setEngine(false); Snd.setSiren(0, 0);   // updateHeat turns the siren back on after RESUME
   show('pause');
-  const canSave = !G.mission && heatLevel() === 0 && !G.player.car;
+  const canSave = !G.mission && heatLevel() === 0 && !G.player.car && !G.inside;
   const items = [
     { label: 'RESUME', action: resume },
-    { label: 'SAVE GAME', sub: G.mission ? 'NOT DURING A JOB' : heatLevel() ? 'LOSE THE HEAT FIRST' : G.player.car ? 'GET OUT OF THE CAR FIRST' : '', dis: !canSave, action: () => { writeSave({ x: G.player.x, z: G.player.z, a: G.player.a }); $('pauseNote').textContent = 'GAME SAVED' + (signedIn() ? '' : ' (THIS DEVICE ONLY. SIGN IN TO KEEP IT)'); } },
+    { label: 'SAVE GAME', sub: G.mission ? 'NOT DURING A JOB' : G.inside ? 'NOT INSIDE A STORE' : heatLevel() ? 'LOSE THE HEAT FIRST' : G.player.car ? 'GET OUT OF THE CAR FIRST' : '', dis: !canSave, action: () => { writeSave({ x: G.player.x, z: G.player.z, a: G.player.a }); $('pauseNote').textContent = 'GAME SAVED' + (signedIn() ? '' : ' (THIS DEVICE ONLY. SIGN IN TO KEEP IT)'); } },
   ];
   if (G.mission) items.push({ label: 'QUIT THIS JOB', cls: 'red', action: () => { quitMission(); } });
   items.push({ label: soundLabel, cls: 'alt', action: toggleSound });
@@ -414,7 +420,7 @@ function completeMission(M, res) {
     $('resTitle').textContent = res.title || 'JOB DONE';
     $('resTitle').className = 'endTitle gold';
     $('resMsg').innerHTML = M.def.title + (M.i === MISSIONS.length - 1 ? '<br><br>THAT\'S THE FIRST 5 JOBS. MORE COMING SOON.' : '');
-    $('resStats').innerHTML = row('PAID', res.cash ? fmt$(res.cash) : '-') + row('REP', '+' + (res.rep || 0)) + (res.product ? Object.entries(res.product).map(([k, v]) => row(PRODUCT[k].name, '+' + v)).join('') : '') + row('CASH', fmt$(s.cash)) + (res.path ? row('PATH', res.path === 'informant' ? 'INFORMANT' : 'STRAIGHT CRIMINAL') : '') + (signedIn() ? '' : '<div class="row dim">AUTOSAVED ON THIS DEVICE ONLY</div>');
+    $('resStats').innerHTML = row('PAID', res.cash || res.paid ? fmt$(res.cash || res.paid) : '-') + row('REP', '+' + (res.rep || 0)) + (res.product ? Object.entries(res.product).map(([k, v]) => row(PRODUCT[k].name, '+' + v)).join('') : '') + row('CASH', fmt$(s.cash)) + (res.path ? row('PATH', res.path === 'informant' ? 'INFORMANT' : 'STRAIGHT CRIMINAL') : '') + (signedIn() ? '' : '<div class="row dim">AUTOSAVED ON THIS DEVICE ONLY</div>');
     const items = [{ label: atSafe ? 'BACK TO THE SAFE HOUSE' : 'KEEP PLAYING', action: () => { if (atSafe) safeMenu(); else startPlay(); } }];
     if (!signedIn()) items.push({ label: 'SIGN IN TO KEEP YOUR SAVE', cls: 'alt', action: () => window.NBScores && window.NBScores.account({ game: GAME_ID, reason: 'SIGN IN SO YOUR GAME FOLLOWS YOU TO EVERY DEVICE. GUEST SAVES LIVE ON THIS DEVICE ONLY.', onClose: () => { if (atSafe) safeMenu(); else startPlay(); } }) });
     menu('resMenu', items);
@@ -434,6 +440,7 @@ function failMission(M, reason, title) {
   menu('resMenu', [{ label: 'RETRY', action: () => retryMission(M) }, { label: 'QUIT THE JOB', cls: 'red', action: () => { quitMission(); } }]);
 }
 function resetAfterJob() {
+  resetRoom();
   if (G.player.car) exitCar(true);
   clearWorld(); clearDecals();
   G.player.dead = false; G.player.hp = 100; G.player.m.body.rotation.x = 0; G.player.m.root.visible = true;

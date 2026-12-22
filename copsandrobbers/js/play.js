@@ -6,6 +6,7 @@ import { G, clamp, dist, dist2, angWrap, angTo, rand, irand, pick, fmt$ } from '
 import { In } from './input.js';
 import { Snd } from './audio.js';
 import { WEAPONS, WEAPON_ORDER, CARS, PRODUCT, T, NAMES, blkMin, SPOTS } from './config.js';
+import { roomActions, enterRoom } from './interior.js';
 import { fire, hurtPlayer, hitPerson, crime, heatLevel, scare, toast, ejectDriver, moveCar, addPerson, randomLook, vol, damageCar, onHeatClear, HEAT } from './world.js';
 
 const fwd = a => [Math.sin(a), Math.cos(a)];
@@ -39,7 +40,7 @@ export function updateCamera(dt) {
   const pl = G.player, cam = R.camera;
   const lookIn = Math.abs(In.lookDX) + Math.abs(In.lookDY) > 0.0005;
   G.camYaw = angWrap(G.camYaw - In.lookDX);   // drag right = turn right (yaw decreases toward screen-right)
-  G.camPitch = clamp(G.camPitch + In.lookDY, -0.25, 0.9);
+  G.camPitch = clamp(G.camPitch + In.lookDY, -0.25, G.inside ? 0.5 : 0.9);   // indoors: stay under the ceiling
   if (lookIn) G.lookT = 0; else G.lookT += dt;
   let px, pz, py, d;
   if (pl.car) {
@@ -50,7 +51,7 @@ export function updateCamera(dt) {
       G.camYaw = angWrap(G.camYaw + angWrap(behind - G.camYaw) * Math.min(1, dt * 2.8));
       G.camPitch += (0.22 - G.camPitch) * Math.min(1, dt * 2);
     }
-  } else { px = pl.x; pz = pl.z; py = 1.55 + pl.y; d = 5.0; }
+  } else { px = pl.x; pz = pl.z; py = 1.55 + pl.y; d = G.inside ? 3.4 : 5.0; }   // tighter camera indoors
   const cy = Math.cos(G.camPitch), sy = Math.sin(G.camPitch);
   const [fx, fz] = fwd(G.camYaw), [rx, rz] = right(G.camYaw);
   const sh = pl.car ? 0 : 0.55;   // over the shoulder on foot
@@ -70,7 +71,7 @@ export function updateCamera(dt) {
 // ---------------------------------------------------------------- targeting (auto-aim)
 function hostile(p) {
   if (p.dead) return false;
-  if (p.kind === 'gang' || p.enemy) return true;
+  if (p.kind === 'gang' || p.enemy || p.hostile) return true;
   if ((p.kind === 'cop' || p.kind === 'rival') && (heatLevel() >= 1 || p.aggro || p.mission)) return true;
   return false;
 }
@@ -100,6 +101,7 @@ function findTarget(range, inCar) {
 function interactions() {
   const pl = G.player, out = [];
   if (G.mission && G.mission.actions) for (const a of G.mission.actions()) if (a) out.push(a);
+  if (G.inside) return out.concat(roomActions());
   if (pl.car) {
     out.push({ label: 'GET OUT', fn: exitCar, pri: -1 });
     const c = pl.car;
@@ -126,7 +128,7 @@ function interactions() {
   if (sh && dist2(pl.x, pl.z, sh.x, sh.z) < 7) out.push({ label: 'ENTER THE SAFE HOUSE', fn: enterSafe, pri: 3 });
   for (const s of CITY.stores) {
     if (G.mission && G.mission.store === s) continue;
-    if (dist2(pl.x, pl.z, s.x, s.z) < 9) out.push(s.cool > G.t ? { label: 'CLOSED. COME BACK LATER', fn: () => Snd.sfx('deny'), pri: 1 } : { label: 'STICK UP THE STORE', fn: () => startStickup(s), pri: 2 });
+    if (dist2(pl.x, pl.z, s.x, s.z) < 9) out.push(s.cool > G.t ? { label: 'CLOSED. COME BACK LATER', fn: () => Snd.sfx('deny'), pri: 1 } : { label: 'GO INSIDE', fn: () => enterStore(s), pri: 2 });
   }
   return out;
 }
@@ -212,22 +214,12 @@ function sellToChop() {
   toast('SOLD TO ' + NAMES.chop + ' +' + fmt$(price), '#7dff8a'); Snd.sfx('cash');
   if (G.autosave) G.autosave('SIDE JOB DONE');
 }
-// store robbery: stay close while the clerk empties the register
-function startStickup(s) {
-  const pl = G.player;
-  if (pl.weapon === 'fists') { toast('YOU NEED A GUN OUT FOR THIS', '#ffd23a'); Snd.sfx('deny'); return; }
-  pl.hold = {
-    label: 'THE CLERK IS EMPTYING THE REGISTER', t: 0, dur: 4, x: s.x, z: s.z, r: 5,
-    done: () => {
-      const amt = irand(200, 480); G.save.cash += amt; s.cool = G.t + 300;
-      toast('STORE ROBBED +' + fmt$(amt), '#7dff8a'); Snd.sfx('cash'); Snd.sfx('alarm');
-      crime('store', s.x, s.z); G.stats.stores = (G.stats.stores || 0) + 1;
-      if (!G.mission) onHeatClear(() => { if (!G.mission && G.autosave) G.autosave('STORE JOB DONE'); });
-    },
-    fail: () => toast('YOU LEFT. THE CLERK HIT THE ALARM.', '#ff6a6a'),
-  };
-  Snd.sfx('alarm');
-  crime('mug', s.x, s.z);
+// stores: walk inside (interior.js). Downtown stores have a security guard.
+function enterStore(s) {
+  enterRoom('store', s, {
+    guards: s.b[1] < 3 ? 1 : 0,
+    onRobbed: () => { s.cool = G.t + 300; if (!G.mission) onHeatClear(() => { if (!G.mission && G.autosave) G.autosave('STORE JOB DONE'); }); },
+  });
 }
 
 // ---------------------------------------------------------------- per-frame
@@ -265,7 +257,7 @@ export function updatePlayer(dt) {
   if (pl.car) driveCar(dt); else onFoot(dt);
   // neighborhood banner
   const z = pl.car ? pl.car.z : pl.z;
-  const an = areaName(z);
+  const an = G.inside ? lastArea : areaName(z);
   if (an !== lastArea) { lastArea = an; G.hud.area = an; G.hud.areaT = 3; }
 }
 function onFoot(dt) {

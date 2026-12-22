@@ -8,6 +8,7 @@ import { In } from './input.js';
 import { Snd } from './audio.js';
 import { addPerson, addCar, removePerson, removeCar, setHeat, heatLevel, spawnRival, toast, laneSpot, randomLook, GANG_LOOK, dropCash, crime, clearHeat, HEAT, lis } from './world.js';
 import { chopSpot } from './play.js';
+import { enterRoom, ROOMS } from './interior.js';
 
 // set by main.js: say(lines, done), choose(lines, options, cb), complete(M, result), fail(M, reason)
 export const MX = { say: null, choose: null, complete: null, fail: null };
@@ -53,24 +54,27 @@ const cornerStore = {
     const w = G.save.weapons.pistol;
     if (!w.own || w.ammo < 12) { w.own = true; w.ammo = Math.max(w.ammo, 24); toast(NAMES.fixer + ' SLIPS YOU A PISTOL', '#ffd23a'); }
     G.player.weapon = 'pistol';
-    M.store = CITY.stores[1];
+    M.store = CITY.stores.find(s => s.b[1] >= 3) || CITY.stores[0];   // a Flats store: no guard
     M.mark = addMark(M.store.x, M.store.z);
-    obj(M, 'STICK UP THE CORNER STORE');
+    obj(M, 'ROB THE CORNER STORE');
     M.stage = 0;
   },
   actions(M) {
-    if (M.stage === 0 && near(M.store.x, M.store.z, 3) && !G.player.car && !G.player.hold) return [{
-      label: 'STICK UP THE STORE', pri: 5, fn: () => {
-        if (G.player.weapon === 'fists') { toast('PULL YOUR GUN FIRST', '#ffd23a'); return; }
-        Snd.sfx('alarm');
-        G.player.hold = { label: '"OPEN THE REGISTER!"', t: 0, dur: 4.5, x: M.store.x, z: M.store.z, r: 6, onFoot: true,
-          done: () => { G.save.cash += 450; toast('+$450', '#7dff8a'); Snd.sfx('cash'); M.stage = 1; M.t = 0; dropMark(M.mark); setHeat(2); obj(M, 'GET OUT OF THERE'); G.stats.stores = (G.stats.stores || 0) + 1; },
-          fail: () => toast('GET BACK IN THERE AND FINISH IT', '#ff6a6a') };
+    if (M.stage === 0 && !G.inside && near(M.store.x, M.store.z, 3) && !G.player.car) return [{
+      label: 'GO INSIDE', pri: 5, fn: () => {
+        obj(M, 'STICK UP THE CLERK. KEEP YOUR GUN ON THEM.');
+        const rm = ROOMS.store; M.inMark = addMark(rm.ox + rm.register[0], rm.oz + rm.register[1] + 1.4);
+        enterRoom('store', M.store, {
+          guards: 0, payout: 450,
+          onRobbed: () => { M.robbed = true; dropMark(M.inMark); obj(M, 'GET OUT OF THERE'); },
+          onExit: () => { dropMark(M.inMark); if (M.robbed && M.stage === 0) { M.stage = 1; M.t = 0; dropMark(M.mark); } else if (!M.robbed) obj(M, 'ROB THE CORNER STORE'); },
+        });
       }
     }];
     return [];
   },
   update(M, dt) {
+    if (G.inside) return;
     M.t = (M.t || 0) + dt;
     if (M.stage === 1 && M.t > 2.5) {
       M.stage = 2;
@@ -81,7 +85,7 @@ const cornerStore = {
     if (M.stage === 2 && heatLevel() === 0 && G.heat < 0.5) { M.stage = 3; M.mark = addMark(CITY.places.safehouse.x, CITY.places.safehouse.z); obj(M, 'GET BACK TO THE SAFE HOUSE'); }
     if (M.stage === 3 && heatLevel() >= 1) { M.stage = 2; dropMark(M.mark); obj(M, 'LOSE THE HEAT'); }
   },
-  onEnterSafe(M) { if (M.stage === 3) { MX.complete(M, { cash: 450, rep: 5, lines: [['fixer', 'Not bad. You didn\'t cry. ' + NAMES.boss + ' might have work for you.']] }); return true; } return false; },
+  onEnterSafe(M) { if (M.stage === 3) { MX.complete(M, { paid: 450, rep: 5, lines: [['fixer', 'Not bad. You didn\'t cry. ' + NAMES.boss + ' might have work for you.']] }); return true; } return false; },
   reward: { rep: 5 },
 };
 
@@ -218,11 +222,9 @@ const afterHours = {
     if (G.hud.meter) return [];
     if (M.stage === 0 && !G.player.car && near(M.ph.x, M.ph.z, 2.6)) return [{ label: 'PICK THE LOCK', pri: 5, fn: () => {
       G.actionLock = true;
-      G.hud.meter = { kind: 'pick', wait: 0.3, pos: 0, dir: 1, speed: 0.9, zone: newZone(0.14), hits: 0, need: 3, label: 'PICK THE LOCK: PRESS ACTION IN THE GOLD', col: '#ffd23a' };
+      G.hud.meter = { kind: 'pick', wait: 0.3, pos: 0, dir: 1, speed: 0.9, zone: newZone(0.16), hits: 0, need: 3, label: 'PICK THE LOCK: PRESS ACTION IN THE GOLD', col: '#ffd23a' };
     } }];
-    if (M.stage === 1 && !G.player.car && near(M.ph.x, M.ph.z, 2.6) && !G.player.hold) return [{ label: 'GRAB THE STOCK', pri: 5, fn: () => {
-      G.player.hold = { label: 'CLEANING OUT THE SHELVES', t: 0, dur: 5, x: M.ph.x, z: M.ph.z, r: 4, onFoot: true, done: () => grabbed(M), fail: () => toast('YOU LEFT IT HALF DONE. GET BACK IN THERE', '#ff6a6a') };
-    } }];
+    if (M.stage === 1 && !G.inside && !G.player.car && near(M.ph.x, M.ph.z, 2.6)) return [{ label: 'GO BACK INSIDE', pri: 5, fn: () => enterPharmacy(M) }];
     return [];
   },
   update(M, dt) {
@@ -231,12 +233,12 @@ const afterHours = {
       m.pos += m.dir * dt * m.speed; if (m.pos > 1) { m.pos = 1; m.dir = -1; } if (m.pos < 0) { m.pos = 0; m.dir = 1; }
       if (m.wait > 0) m.wait -= dt;   // the press that opened the meter doesn't count
       else if (In.actionE) {
-        if (m.pos >= m.zone[0] && m.pos <= m.zone[1]) { m.hits++; Snd.sfx('pin'); m.zone = newZone(0.13); m.speed += 0.2; if (m.hits >= 3) { G.hud.meter = null; G.actionLock = false; M.stage = 1; Snd.sfx('door'); obj(M, 'GRAB THE STOCK'); toast('YOU\'RE IN', '#7dff8a'); } }
-        else { m.hits = Math.max(0, m.hits - 1); Snd.sfx('pinfail'); G.heat = Math.min(0.9, G.heat + 0.25); m.zone = newZone(0.14); toast('PIN SLIPPED', '#ff6a6a'); }
+        if (m.pos >= m.zone[0] && m.pos <= m.zone[1]) { m.hits++; Snd.sfx('pin'); m.zone = newZone(0.15); m.speed += 0.15; if (m.hits >= 3) { G.hud.meter = null; G.actionLock = false; M.stage = 1; toast('YOU\'RE IN', '#7dff8a'); enterPharmacy(M); } }
+        else { m.hits = Math.max(0, m.hits - 1); Snd.sfx('pinfail'); G.heat = Math.min(0.9, G.heat + 0.25); m.zone = newZone(0.16); toast('PIN SLIPPED', '#ff6a6a'); }
       }
       if (!near(M.ph.x, M.ph.z, 3.5)) { G.hud.meter = null; G.actionLock = false; }
     }
-    if (M.stage === 2) {
+    if (M.stage === 2 && !G.inside) {
       M.t += dt;
       if (M.t > 1.5 && !M.said) {
         M.said = true;
@@ -250,8 +252,13 @@ const afterHours = {
   onEnterSafe(M) { if (M.stage === 3) { MX.complete(M, { cash: 300, rep: 10, product: { pills: 10 }, lines: [['fixer', 'Ten bags of pills. That\'s a week of corners. Nice work.']] }); return true; } return false; },
   cleanup(M) { G.hud.meter = null; G.actionLock = false; setTimeOfDay(false); },
 };
+function enterPharmacy(M) {
+  obj(M, 'GRAB THE STOCK AT THE COUNTER. WATCH OUT FOR THE GUARD.');
+  const rm = ROOMS.pharmacy; dropMark(M.inMark); M.inMark = addMark(rm.ox + rm.stock[0], rm.oz + rm.stock[1]);
+  enterRoom('pharmacy', M.ph, { closed: true, dim: true, guards: 1, stock: { label: 'GRAB THE STOCK', hold: 'CLEANING OUT THE SHELVES', dur: 5, done: () => grabbed(M) }, onExit: () => { dropMark(M.inMark); M.inMark = null; } });
+}
 function grabbed(M) {
-  dropMark(M.mark); M.stage = 2; M.t = 0;
+  dropMark(M.mark); dropMark(M.inMark); M.inMark = null; M.stage = 2; M.t = 0;
   Snd.sfx('alarm'); toast('+10 PILLS', '#7dff8a');
   setHeat(3);
   obj(M, 'GET OUT. LOSE THE HEAT.');
