@@ -8,16 +8,16 @@ export const In = {
   lookX: 0, lookY: 0,           // look delta this frame (radians)
   shoot: false, shootE: false,
   action: false, actionE: false,
-  weaponE: false, pauseE: false,
+  weaponE: false, pauseE: false, phoneE: false,
   gas: 0, brake: 0, steer: 0, hand: false,
   menu: { up: 0, down: 0, left: 0, right: 0, ok: 0, back: 0 },
   keys: {}, mouseDown: false, locked: false,
-  touch: { mx: 0, my: 0, lookX: 0, lookY: 0, shoot: false, action: false, gas: false, brake: false, actionE: false, weaponE: false, pauseE: false, shootE: false },
+  touch: { mx: 0, my: 0, lookX: 0, lookY: 0, shoot: false, action: false, gas: false, brake: false, actionE: false, weaponE: false, pauseE: false, shootE: false, phoneE: false },
   pad: { prev: [], on: false },
   wantLock: false,
 };
 const K = In.keys;
-const edge = { action: false, weapon: false, pause: false, shoot: false };
+const edge = { action: false, weapon: false, pause: false, shoot: false, phone: false };
 const menuEdge = (k) => { In.menu[k] = 1; };
 
 export function setDev(d) { if (G.dev !== d) { G.dev = d; document.body.dataset.dev = d; } }
@@ -31,7 +31,8 @@ export function initInput() {
     const c = e.code;
     if (!K[c]) {
       if (c === 'KeyE' || c === 'KeyF') edge.action = true;
-      if (c === 'KeyQ' || c === 'Tab') edge.weapon = true;
+      if (c === 'KeyQ') edge.weapon = true;
+      if (c === 'Tab') edge.phone = true;
       if (c === 'KeyP' || c === 'Escape') edge.pause = true;
       if (c === 'ArrowUp' || c === 'KeyW') menuEdge('up');
       if (c === 'ArrowDown' || c === 'KeyS') menuEdge('down');
@@ -119,6 +120,7 @@ function initTouch() {
   btn('tWeapon', () => { T.weaponE = true; });
   btn('tBrake', () => { T.brake = true; }, () => { T.brake = false; });
   btn('tPause', () => { T.pauseE = true; });
+  btn('tPhone', () => { T.phoneE = true; });
 }
 export function resetTouchSticks() { In.touch.mx = In.touch.my = 0; In.touch.gas = In.touch.shoot = In.touch.action = In.touch.brake = false; }
 
@@ -131,7 +133,7 @@ function readPad() {
   const b = i => !!(p.buttons[i] && (p.buttons[i].pressed || p.buttons[i].value > 0.4));
   const v = i => p.buttons[i] ? p.buttons[i].value : 0;
   const prev = In.pad.prev, now = [];
-  for (let i = 0; i < 17; i++) now[i] = b(i);
+  for (let i = 0; i < 18; i++) now[i] = b(i);
   const pressed = i => now[i] && !prev[i];
   const ax = p.axes || [];
   const st = { lx: dz(ax[0] || 0), ly: dz(ax[1] || 0), rx: dz(ax[2] || 0), ry: dz(ax[3] || 0), r2: Math.max(v(7), b(7) ? 1 : 0), l2: Math.max(v(6), b(6) ? 1 : 0), now, pressed };
@@ -167,8 +169,9 @@ export function pollInput(dt, inCar) {
   In.action = !!(K.KeyE || K.KeyF || T.action || (P && (P.now[0] || P.now[2])));
   In.actionE = edge.action || T.actionE || (P ? (P.pressed(0) || P.pressed(2)) : false);
   In.weaponE = edge.weapon || T.weaponE || (P ? P.pressed(3) : false);
-  In.pauseE = edge.pause || T.pauseE || (P ? (P.pressed(9) || P.pressed(8)) : false);
-  edge.action = edge.weapon = edge.pause = edge.shoot = false; T.actionE = T.weaponE = T.pauseE = T.shootE = false;
+  In.pauseE = edge.pause || T.pauseE || (P ? P.pressed(9) : false);
+  In.phoneE = edge.phone || T.phoneE || (P ? (P.pressed(8) || P.pressed(17)) : false);   // Tab / phone button / Share or touchpad
+  edge.action = edge.weapon = edge.pause = edge.shoot = edge.phone = false; T.actionE = T.weaponE = T.pauseE = T.shootE = T.phoneE = false;
   // car
   In.steer = clamp(mx, -1, 1);
   In.gas = Math.max(K.KeyW || K.ArrowUp ? 1 : 0, T.gas ? 1 : 0, P ? P.r2 : 0);

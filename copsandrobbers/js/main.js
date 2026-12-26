@@ -1,16 +1,18 @@
-// COPS AND ROBBERS — Neon Bread Studios. Boot, main loop, screens, saving, missions.
-import { THREE, R, initRenderer, resize, buildTextures, initFX, updateFX, clearDecals, setTimeOfDay, animMarker, makePerson, disposeGroup } from './gfx.js';
+// COPS AND ROBBERS — Neon Bread Studios. Open world (Dec 26 2026): no story, no ending.
+// Boot, main loop, screens (title, creator, home, phone, shops, property, market), saving, jobs, penalties.
+import { THREE, R, initRenderer, resize, buildTextures, initFX, updateFX, clearDecals, setTimeOfDay, animMarker, disposeGroup } from './gfx.js';
 import { buildCity, CITY } from './city.js';
-import { G, $, fmt$, isCoarse, clamp, dist2, lsGet, lsSet, pick } from './state.js';
-import { NAMES, GORE_KEY, GAME_ID, WEAPONS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, T } from './config.js';
+import { G, $, fmt$, isCoarse, dist2, lsGet, lsSet, pick, irand, rand, dist, angTo } from './state.js';
+import { NAMES, GORE_KEY, GAME_ID, WEAPONS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, BIZ_CAP_HOURS, CRED, xpFor } from './config.js';
 import { Snd } from './audio.js';
 import { In, initInput, pollInput, releaseLock, requestLock, resetTouchSticks, takeMenu } from './input.js';
-import { updateWorld, manageSpawns, clearWorld, clearHeat, heatLevel, addCar, toast, HEAT, onHeatClear } from './world.js';
-import { makePlayer, buildPlayerModel, updatePlayer, updateCamera, garageSpot, updateBuyers, exitCar } from './play.js';
-import { MISSIONS, MX, cleanupMission, clearMarks } from './missions.js';
+import { updateWorld, manageSpawns, clearWorld, clearHeat, heatLevel, addCar, addPerson, toast, GANG_LOOK } from './world.js';
+import { makePlayer, buildPlayerModel, updatePlayer, updateCamera, garageSpot, updateBuyers, exitCar, homePlace } from './play.js';
+import { JOB_DEFS, MX, cleanupJob, clearMarks, jobInfo } from './jobs.js';
 import { buildRooms, updateRoom, roomAI, roomHit, resetRoom } from './interior.js';
 import { newSave, loadSave, writeSave, hasSave, signedIn } from './save.js';
-import { show, hideScreens, menu, refresh, navMenus, say, choose, dialogOn, tickDialog, initDialog, initHud, resizeHud, drawHud, curScreen, drawPortrait } from './ui.js';
+import { addXP, addCred, credBand, rankName, pay, canPay, wealth, stashCap, tickMarkets, tickRaids, homePrice, homeSellPrice, sellPrice, buyPrice, bizEarned, bizRate, collectBiz, bizUpCost } from './economy.js';
+import { show, hideScreens, menu, refresh, navMenus, say, dialogOn, tickDialog, initDialog, initHud, resizeHud, drawHud } from './ui.js';
 
 G.stats = {};
 G.gore = lsGet(GORE_KEY) === 'low' ? 'low' : 'max';
@@ -31,10 +33,11 @@ function boot() {
   window.addEventListener('orientationchange', () => setTimeout(layout, 250));
   window.addEventListener('nb-sync', () => { if (G.mode === 'title') titleScreen(); });
   if (window.NBScores && window.NBScores.acct) window.NBScores.acct.onChange(() => { if (G.mode === 'title') titleScreen(); });
-  MX.say = say; MX.choose = choose; MX.complete = completeMission; MX.fail = failMission;
+  MX.say = say; MX.complete = completeJob; MX.fail = failJob;
   G.onWasted = () => over('wasted'); G.onBusted = () => over('busted');
-  G.onEnterSafe = enterSafeHouse; G.autosave = autosave;
-  // the title backdrop: a slow orbit over the city
+  G.onEnterSafe = enterHome; G.autosave = autosave;
+  G.onCrime = onCrime; G.onCredBand = now => { if (now === 'CROSSED OVER') G.pendingCrossed = true; };
+  G.onBuyHome = id => buyHome(id, null); G.onBuyBiz = id => buyBiz(id, null); G.onCollect = collectAt;
   R.camera.position.set(0, 60, 120); R.camera.lookAt(0, 0, 0);
   titleScreen();
   $('loading').style.display = 'none';
@@ -48,7 +51,7 @@ function layout() {
 }
 
 // ---------------------------------------------------------------- loop
-let last = performance.now(), titleT = 0;
+let last = performance.now(), titleT = 0, slowT = 0, squadT = 120;
 function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
@@ -56,16 +59,16 @@ function loop(now) {
   const playing = G.mode === 'play';
   pollInput(dt, !!(G.player && G.player.car));
   touchUi();
-  if (G.mode === 'title' || G.mode === 'creator' || G.mode === 'safe' || G.mode === 'paused' || G.mode === 'over' || dialogOn()) navMenus();
-  else takeMenu();
+  if (G.mode !== 'play' || dialogOn()) navMenus(); else takeMenu();
   tickDialog(dt);
-  if (G.mode === 'title') {
-    titleT += dt * 0.05;
-    R.camera.position.set(Math.sin(titleT) * 105, 42, Math.cos(titleT) * 105); R.camera.lookAt(0, 0, 0);
-  }
+  if (G.mode === 'title') { titleT += dt * 0.05; R.camera.position.set(Math.sin(titleT) * 105, 42, Math.cos(titleT) * 105); R.camera.lookAt(0, 0, 0); }
   if (G.mode === 'creator' || G.mode === 'safe') previewCam(dt);
+  // markets and business clocks run on real time
+  slowT -= dt; if (slowT <= 0 && G.save && G.player) { slowT = 1; tickMarkets(); }
   if (playing) {
     if (In.pauseE && !dialogOn()) pause();
+    else if (In.phoneE && !dialogOn() && !G.frozen) phone();
+    else if (G.pendingCrossed && !dialogOn() && !G.frozen) crossedOver();
     else if (!G.frozen && !dialogOn()) {
       G.t += dt;
       updatePlayer(dt);
@@ -73,48 +76,45 @@ function loop(now) {
       if (G.inside) updateRoom(dt);
       manageSpawns(dt);
       updateBuyers(dt);
+      tickRaids(dt, heatLevel());
+      hitSquads(dt);
       if (G.mission && G.mission.def.update) G.mission.def.update(G.mission, dt);
-      for (const k of G.markers) { animMarker(k.m, G.t); const pl = G.player, px = pl.car ? pl.car.x : pl.x, pz = pl.car ? pl.car.z : pl.z; k.m.userData.beam.visible = dist2(px, pz, k.x, k.z) > 25; }   // the beam hides when you're standing in it
+      for (const k of G.markers) { animMarker(k.m, G.t); const pl = G.player, px = pl.car ? pl.car.x : pl.x, pz = pl.car ? pl.car.z : pl.z; k.m.userData.beam.visible = dist2(px, pz, k.x, k.z) > 25; }
     }
     if (G.player) updateCamera(dt);
   }
-  if (!playing) { Snd.setEngine(false); }
+  if (!playing) Snd.setEngine(false);
   updateFX(playing && !G.frozen ? dt : 0);
   drawHud(dt);
   R.renderer.render(R.scene, R.camera);
 }
-// show/hide the phone controls
 function touchUi() {
   const on = G.dev === 'touch' && G.mode === 'play' && !dialogOn() && G.player && !G.player.dead;
   $('touch').classList.toggle('on', !!on);
-  if (on) {
-    const car = !!G.player.car;
-    $('touch').classList.toggle('car', car);
-    $('tAction').querySelector('span').textContent = car ? 'EXIT' : 'ACTION';
-  }
+  if (on) { const hs = Math.max(0.82, Math.min(innerWidth / 1280, innerHeight / 720) * 1.15); $('tPhone').style.left = Math.round(170 * hs + 12) + 'px'; }
+  if (on) { const car = !!G.player.car; $('touch').classList.toggle('car', car); $('tAction').querySelector('span').textContent = car ? 'EXIT' : 'ACTION'; }
   document.body.classList.toggle('playing', G.mode === 'play');
 }
-
-// ---------------------------------------------------------------- preview camera (creator + safe house wardrobe)
 function previewCam(dt) {
   const pl = G.player; if (!pl) return;
   pl.m.root.rotation.y += dt * 0.6;
-  // stand in front of the safe house door, camera out on the street, character on the left of the screen
-  const a = CITY.places.safehouse.a, nx = Math.sin(a), nz = Math.cos(a), tx = Math.cos(a), tz = -Math.sin(a);
+  const P = homePlace(G.save.home), a = P.a, nx = Math.sin(a), nz = Math.cos(a), tx = Math.cos(a), tz = -Math.sin(a);
   R.camera.position.set(pl.x + nx * 3.8 + tx * 1.3, 1.45, pl.z + nz * 3.8 + tz * 1.3);
   R.camera.lookAt(pl.x + tx * 1.3, 1.0, pl.z + tz * 1.3);
 }
 
-// ---------------------------------------------------------------- title
+// ---------------------------------------------------------------- XP + Street Cred from crimes
+const CRIME_REWARD = { mug: [5, 0.3], carjack: [3, 0.1], kill: [2, 0], killCop: [10, 1], store: [30, 2], sale: [2, 0.15], hitCop: [1, 0.1], punch: [1, 0], hitrun: [1, 0], explode: [2, 0] };
+function onCrime(type) { const r = CRIME_REWARD[type]; if (!r) return; addXP(r[0]); if (r[1]) addCred(r[1]); }
+
+// ---------------------------------------------------------------- title + new game
 function titleScreen() {
   G.mode = 'title'; releaseLock();
   if (window.NBA) NBA.quit();
-  Snd.setSiren(0, 0); Snd.setEngine(false);
+  Snd.setSiren(0, 0); Snd.setEngine(false); Snd.stopMusic();
   hideTouch();
-  Snd.stopMusic();
   show('title');
-  const has = hasSave();
-  const items = [];
+  const has = hasSave(), items = [];
   if (has) items.push({ label: 'CONTINUE', action: continueGame });
   items.push({ label: 'NEW GAME', action: () => has ? confirmNew() : pickSide() });
   items.push({ label: () => signedIn() ? 'ACCOUNT' : 'SIGN IN', cls: 'alt', action: () => window.NBScores && window.NBScores.account({ game: GAME_ID, onClose: () => titleScreen() }) });
@@ -126,9 +126,8 @@ function titleScreen() {
 }
 const soundLabel = () => 'SOUND: ' + (Snd.muted ? 'OFF' : 'ON');
 const goreLabel = () => 'GORE: ' + (G.gore === 'low' ? 'LOW' : 'MAX');
-function toggleSound() { Snd.setMuted(!Snd.muted); refreshAll(); }
-function toggleGore() { G.gore = G.gore === 'low' ? 'max' : 'low'; lsSet(GORE_KEY, G.gore); refreshAll(); }
-function refreshAll() { ['titleMenu', 'pauseMenu'].forEach(refresh); }
+function toggleSound() { Snd.setMuted(!Snd.muted); ['titleMenu', 'pauseMenu'].forEach(refresh); }
+function toggleGore() { G.gore = G.gore === 'low' ? 'max' : 'low'; lsSet(GORE_KEY, G.gore); ['titleMenu', 'pauseMenu'].forEach(refresh); }
 function exitToArcade() { if (window.NBA) NBA.quit(); location.href = location.origin + '/'; }
 function confirmNew() {
   show('confirm');
@@ -138,34 +137,35 @@ function confirmNew() {
 function pickSide() {
   show('side');
   menu('sideMenu', [
-    { label: 'ROBBERS', sub: 'START AT THE BOTTOM OF A LIFE OF CRIME', cls: 'red', action: () => startNew('robbers') },
-    { label: 'COPS', sub: 'COMING SOON', dis: true },
+    { label: 'CRIMINAL', sub: 'STACK MONEY. BUILD AN EMPIRE. DON\'T GET CAUGHT.', cls: 'red', action: () => startNew('criminal') },
+    { label: 'COP', sub: 'COMING SOON', dis: true },
     { label: 'BACK', cls: 'alt', action: titleScreen },
   ], { back: titleScreen });
 }
-
-// ---------------------------------------------------------------- new game: character creator
-function startNew(track) {
-  G.save = newSave(track); G.stats = {};
-  setupWorld();
-  creator(false);
-}
+function startNew(track) { G.save = newSave(track); G.stats = {}; setupWorld(); creator(false); }
 function setupWorld() {
-  resetRoom();
-  clearWorld(); clearDecals(); clearMarks();
+  resetRoom(); clearWorld(); clearDecals(); clearMarks();
   setTimeOfDay(false);
-  G.mission = null; G.heat = 0; G.t = 0; G.heatFloor = 0;
-  const sh = CITY.places.safehouse;
+  G.mission = null; G.heat = 0; G.t = 0; G.heatFloor = 0; G.pendingCrossed = false;
+  const P = homePlace(G.save.home);
   if (G.player) { R.scene.remove(G.player.m.root); disposeGroup(G.player.m.root); }
-  makePlayer(sh.x, sh.z, sh.a);
-  G.camYaw = sh.a + Math.PI; G.camPitch = 0.25;
+  makePlayer(P.x, P.z, P.a);
+  G.camYaw = P.a + Math.PI; G.camPitch = 0.25;
+  tickMarkets();
 }
-// rows: left/right changes the value. wardrobe = the safe house version with bought items.
+function continueGame() {
+  G.save = loadSave(); G.stats = G.save.stats || {};
+  setupWorld();
+  const pos = G.save.pos;
+  if (pos) { const pl = G.player; pl.x = pos.x; pl.z = pos.z; pl.a = pos.a || 0; G.camYaw = pl.a; startPlay(); toast('WELCOME BACK', '#ffffff'); }
+  else homeMenu();
+}
+
+// ---------------------------------------------------------------- character creator + wardrobe
 function creator(wardrobe) {
   G.mode = 'creator'; releaseLock();
   show('creator');
-  const c = G.save.char, pl = G.player;
-  const owned = id => !!G.save.clothes[id];
+  const c = G.save.char, pl = G.player, owned = id => !!G.save.clothes[id];
   pl.m.root.position.set(pl.x, 0.12, pl.z); pl.m.gun.visible = false;
   const cyc = (arr, v, d) => arr[(arr.indexOf(v) + d + arr.length) % arr.length];
   const shirts = () => owned('colors') ? BASE_SHIRTS.concat(EXTRA_SHIRTS) : BASE_SHIRTS;
@@ -183,94 +183,89 @@ function creator(wardrobe) {
   ];
   if (wardrobe) {
     const slot = (name, key, opts) => { const list = [null].concat(opts.filter(owned)); if (list.length > 1) items.push(row(name, () => c[key] ? CLOTHES.find(x => x.id === c[key]).name : 'NONE', d => { c[key] = cyc(list, c[key] || null, d); })); };
-    slot('TOP', 'top', ['hoodie', 'track', 'leather']);
-    slot('HAT', 'hat', ['cap', 'beanie']);
-    slot('FACE', 'face', ['shades']);
-    slot('NECK', 'neck', ['chain']);
-    items.push({ label: 'BUY CLOTHES', cls: 'alt', action: () => { buyClothes(); } });
-    items.push({ label: 'DONE', action: () => { writeSave(); safeMenu(); } });
+    slot('TOP', 'top', ['hoodie', 'track', 'leather']); slot('HAT', 'hat', ['cap', 'beanie']); slot('FACE', 'face', ['shades']); slot('NECK', 'neck', ['chain']);
+    items.push({ label: 'BUY CLOTHES', cls: 'alt', action: buyClothes });
+    items.push({ label: 'DONE', action: () => { writeSave(); homeMenu(); } });
     $('creatorTitle').textContent = 'WARDROBE';
-    $('creatorNote').textContent = 'BUY MORE IN "BUY CLOTHES". CASH: ' + fmt$(G.save.cash);
+    $('creatorNote').textContent = 'MONEY: ' + fmt$(wealth()) + ' (CASH + STASH)';
   } else {
     items.push({ label: 'HIT THE STREETS', action: () => { writeSave(); firstStart(); } });
     $('creatorTitle').textContent = 'WHO ARE YOU?';
     $('creatorNote').textContent = 'MORE CLOTHES UNLOCK WITH CASH AS YOU GO.';
   }
-  menu('creatorMenu', items, { back: wardrobe ? () => { writeSave(); safeMenu(); } : titleScreen });
+  menu('creatorMenu', items, { back: wardrobe ? () => { writeSave(); homeMenu(); } : titleScreen });
 }
 function buyClothes() {
-  show('list');
-  $('listTitle').textContent = 'CLOTHES';
-  const items = CLOTHES.map(it => ({
-    label: () => it.name + (G.save.clothes[it.id] ? ' (OWNED)' : '  ' + fmt$(it.price)),
-    dis: !!G.save.clothes[it.id],
-    action: () => { if (G.save.cash < it.price) { Snd.sfx('deny'); toastList('NOT ENOUGH CASH'); return; } G.save.cash -= it.price; G.save.clothes[it.id] = true; Snd.sfx('cash'); const slotKey = { top: 'top', hat: 'hat', face: 'face', neck: 'neck' }[it.slot]; if (slotKey) G.save.char[slotKey] = it.id; buildPlayerModel(); writeSave(); buyClothes(); },
-  }));
-  items.push({ label: 'BACK', cls: 'alt', action: () => creator(true) });
-  menu('listMenu', items, { back: () => creator(true) });
-  listInfo();
+  list('CLOTHES', CLOTHES.map(it => ({
+    label: it.name + (G.save.clothes[it.id] ? ' (OWNED)' : '  ' + fmt$(it.price)), dis: !!G.save.clothes[it.id],
+    action: () => buy(it.price, () => { G.save.clothes[it.id] = true; const k = { top: 'top', hat: 'hat', face: 'face', neck: 'neck' }[it.slot]; if (k) G.save.char[k] = it.id; buildPlayerModel(); }, buyClothes),
+  })), () => creator(true));
 }
 function firstStart() {
+  G.mode = 'safe'; hideScreens();
   say([
     ['narrator', NAMES.city + '. ' + NAMES.flats + '.'],
-    ['narrator', 'Rent\'s due, your phone\'s cracked, and the only person returning your calls is ' + NAMES.fixer + '.'],
-    ['fixer', 'You still want in? Come see me. Safe house is yours for now. Don\'t make me regret it.'],
-  ], () => safeMenu());
-  G.mode = 'safe'; hideScreens();
-}
-function continueGame() {
-  G.save = loadSave(); G.stats = G.save.stats || {};
-  setupWorld();
-  const pos = G.save.pos;
-  if (pos) { const pl = G.player; pl.x = pos.x; pl.z = pos.z; pl.a = pos.a || 0; G.camYaw = pl.a; startPlay(); toast('WELCOME BACK', '#ffffff'); }
-  else safeMenu();
+    ['narrator', 'A crash pad, ' + fmt$(G.save.cash) + ' and nothing to lose. Time to get paid.'],
+    ['fixer', 'Phone\'s got work on it. Do jobs, stack money, buy the city. And don\'t be a rat.'],
+  ], () => homeMenu());
 }
 
-// ---------------------------------------------------------------- safe house
-function enterSafeHouse() {
-  if (G.mission) {
-    if (G.mission.def.onEnterSafe && G.mission.def.onEnterSafe(G.mission)) return;
-    toast('FINISH THE JOB FIRST (OR QUIT IT FROM PAUSE)', '#ffd23a'); return;
-  }
+// ---------------------------------------------------------------- generic list screen
+let listBack = null;
+function list(title, items, back, info, note, foc, noBack) {
+  show('list'); $('listTitle').textContent = title;
+  listBack = back;
+  if (!noBack) items.push({ label: 'BACK', cls: 'alt', action: back });
+  menu('listMenu', items, { back, foc: foc || 0 });
+  $('listInfo').innerHTML = info != null ? info : 'CASH <b>' + fmt$(G.save.cash) + '</b> &nbsp; STASH <b>' + fmt$(G.save.stash) + '</b>';
+  $('listNote').innerHTML = note || '';
+}
+function listNote(m) { $('listNote').textContent = m; }
+// pay from cash on hand, then the stash
+function buy(price, fn, again) {
+  if (!pay(price)) { Snd.sfx('deny'); listNote('NOT ENOUGH MONEY (CASH + STASH)'); return false; }
+  fn(); Snd.sfx('cash'); writeSave(); if (again) again(); return true;
+}
+
+// ---------------------------------------------------------------- home
+function enterHome() {
+  if (G.mission) { toast('FINISH THE JOB FIRST (OR QUIT IT FROM PAUSE)', '#ffd23a'); return; }
   Snd.sfx('door');
   G.player.hp = 100; G.save.armor = Math.round(G.player.armor);
-  writeSave();
-  safeMenu();
+  writeSave(); homeMenu();
 }
-function safeMenu() {
-  G.mode = 'safe'; releaseLock(); hideTouch();
-  resetRoom();
+function homeMenu() {
+  G.mode = 'safe'; releaseLock(); hideTouch(); resetRoom();
   if (G.player.car) exitCar(true);
   clearHeat();
   show('safe');
-  const s = G.save, next = MISSIONS[s.mission];
-  const sh = CITY.places.safehouse; G.player.x = sh.x; G.player.z = sh.z;
-  G.player.m.root.visible = true; G.player.m.gun.visible = false;
-  G.player.m.root.position.set(sh.x, 0.12, sh.z);
-  $('safeStats').innerHTML = 'CASH <b>' + fmt$(s.cash) + '</b> &nbsp; REP <b>' + s.rep + '</b> &nbsp; CREW TRUST <b>' + s.crewTrust + '</b>' +
-    (s.path === 'informant' ? ' &nbsp; <i>' + NAMES.rival + ' TRUST ' + s.copTrust + ' &nbsp; CREW SUSPICION ' + s.suspicion + '%</i>' : '') +
-    '<br>WEED <b>' + s.product.weed + '</b> &nbsp; PILLS <b>' + s.product.pills + '</b> &nbsp; ARMOR <b>' + Math.round(G.player.armor) + '</b>';
-  const items = [];
-  if (next) items.push({ label: 'NEXT JOB: ' + next.title, sub: next.blurb, cls: 'red', action: () => startMission(s.mission) });
-  else items.push({ label: 'MORE JOBS COMING SOON', sub: 'THE FIRST 5 JOBS ARE DONE. THE STREETS ARE STILL OPEN.', dis: true });
-  items.push({ label: 'HIT THE STREETS', action: leaveSafe });
-  items.push({ label: 'GUNS + AMMO', cls: 'alt', action: gunShop });
-  items.push({ label: 'WARDROBE', cls: 'alt', action: () => creator(true) });
-  items.push({ label: 'GARAGE (' + s.garage.length + '/3)', cls: 'alt', action: garage });
-  items.push({ label: 'STASH: BUY PRODUCT', cls: 'alt', action: stash });
-  if (s.path === 'informant') items.push({ label: 'CALL ' + NAMES.rival, cls: 'alt', action: callRival });
-  items.push({ label: 'SAVE GAME', cls: 'alt', action: () => { writeSave(); savedNote('GAME SAVED'); } });
-  items.push({ label: 'QUIT TO TITLE', cls: 'red', action: () => { writeSave(); titleScreen(); } });
-  menu('safeMenu', items, { back: leaveSafe });
+  const s = G.save, H = HOMES[s.home], P = homePlace(s.home);
+  G.player.x = P.x; G.player.z = P.z; G.player.m.root.visible = true; G.player.m.gun.visible = false; G.player.m.root.position.set(P.x, 0.12, P.z);
+  $('safeTitle').textContent = H.name;
+  $('safeStats').innerHTML = 'CASH <b>' + fmt$(s.cash) + '</b> &nbsp; STASH <b>' + fmt$(s.stash) + '</b> &nbsp; LV <b>' + s.level + ' ' + rankName() + '</b><br>STREET CRED <b style="color:' + credBand().col + '">' + Math.round(s.cred) + ' ' + credBand().name + '</b> &nbsp; WEED <b>' + s.product.weed + '</b> &nbsp; PILLS <b>' + s.product.pills + '</b>';
+  menu('safeMenu', [
+    { label: 'HIT THE STREETS', action: leaveHome },
+    { label: 'STREET JOBS', cls: 'red', action: () => jobsMenu(homeMenu) },
+    { label: 'LAPTOP: ONLINE JOBS', cls: 'red', action: laptop },
+    { label: 'STASH (' + fmt$(s.stash) + ')', cls: 'alt', action: stashMenu },
+    { label: 'SUPPLIER: BUY PRODUCT', cls: 'alt', action: supplier },
+    { label: 'GUNS + AMMO', cls: 'alt', action: () => gunShop() },
+    { label: 'WARDROBE', cls: 'alt', action: () => creator(true) },
+    { label: 'GARAGE (' + s.garage.length + '/' + H.garage + ')', cls: 'alt', action: garage },
+    { label: 'PROPERTY + MARKET', cls: 'alt', action: () => property(homeMenu) },
+    { label: 'CALL ' + NAMES.rival, cls: 'alt', action: () => handler(homeMenu) },
+    { label: 'SAVE GAME', cls: 'alt', action: () => { writeSave(); $('safeNote').textContent = 'GAME SAVED' + (signedIn() ? '' : ' (THIS DEVICE ONLY. SIGN IN TO KEEP IT)'); } },
+    { label: 'QUIT TO TITLE', cls: 'red', action: () => { writeSave(); titleScreen(); } },
+  ], { back: leaveHome });
+  $('safeNote').textContent = '';
 }
-function savedNote(msg) { $('safeNote').textContent = msg + (signedIn() ? '' : ' (THIS DEVICE ONLY. SIGN IN TO KEEP IT)'); setTimeout(() => { if ($('safeNote')) $('safeNote').textContent = ''; }, 3500); }
-function leaveSafe() {
-  const sh = CITY.places.safehouse, pl = G.player;
-  pl.x = sh.x + Math.sin(sh.a) * 1.2; pl.z = sh.z + Math.cos(sh.a) * 1.2; pl.a = sh.a;
-  G.camYaw = sh.a; G.camPitch = 0.25;
+function leaveHome() {
+  const P = homePlace(G.save.home), pl = G.player;
+  pl.x = P.x + Math.sin(P.a) * 1.2; pl.z = P.z + Math.cos(P.a) * 1.2; pl.a = P.a;
+  G.camYaw = P.a; G.camPitch = 0.25;
   if (G.pendingCar) {
     const gs = garageSpot(), pc = G.pendingCar; G.pendingCar = null;
-    for (const c of G.cars.slice()) if (dist2(c.x, c.z, gs.x, gs.z) < 16 && c !== pl.car) { c.x += 6; }
+    for (const c of G.cars) if (dist2(c.x, c.z, gs.x, gs.z) < 16) c.x += 6;
     addCar(pc.type, gs.x, gs.z, gs.a, { ai: 'parked', color: pc.color, owned: pc.owned });
   }
   Snd.sfx('door');
@@ -283,75 +278,270 @@ function startPlay() {
   if (G.dev === 'key') requestLock();
   resetTouchSticks();
 }
-function listInfo() { $('listInfo').innerHTML = 'CASH <b>' + fmt$(G.save.cash) + '</b>'; }
-function toastList(m) { $('listNote').textContent = m; setTimeout(() => { $('listNote').textContent = ''; }, 2000); }
-function gunShop(foc = 0) {
-  show('list'); $('listTitle').textContent = 'GUNS + AMMO';
+function stashMenu() {
+  const s = G.save, cap = stashCap(), room = () => cap - s.stash;
+  const dep = n => { const a = Math.min(n, s.cash, room()); if (a <= 0) { Snd.sfx('deny'); listNote(room() <= 0 ? 'YOUR STASH IS FULL. A BIGGER HOME HOLDS MORE.' : 'NO CASH ON YOU'); return; } s.cash -= a; s.stash += a; Snd.sfx('cash'); writeSave(); stashMenu(); };
+  const wd = n => { const a = Math.min(n, s.stash); if (a <= 0) { Snd.sfx('deny'); return; } s.stash -= a; s.cash += a; Snd.sfx('cash'); writeSave(); stashMenu(); };
+  list('STASH', [
+    { label: 'DEPOSIT ALL', action: () => dep(Infinity) },
+    { label: 'DEPOSIT $1,000', action: () => dep(1000) },
+    { label: 'WITHDRAW $1,000', cls: 'alt', action: () => wd(1000) },
+    { label: 'WITHDRAW ALL', cls: 'alt', action: () => wd(Infinity) },
+  ], homeMenu, 'ON YOU <b>' + fmt$(s.cash) + '</b> &nbsp; STASH <b>' + fmt$(s.stash) + '</b> / ' + (cap === Infinity ? 'NO LIMIT' : fmt$(cap)),
+  'ONLY YOU CAN TOUCH YOUR STASH. CASH ON YOU IS 10% GONE IF YOU GET WASTED OR BUSTED.');
+}
+function supplier() {
   const s = G.save, items = [];
-  const buy = (i, price, fn) => { if (s.cash < price) { Snd.sfx('deny'); toastList('NOT ENOUGH CASH'); return; } s.cash -= price; fn(); Snd.sfx('cash'); writeSave(); gunShop(i); };
+  if (s.cred < 25) { list('SUPPLIER', [], homeMenu, null, '"I DON\'T SELL TO RATS." BUILD YOUR STREET CRED BACK UP.'); return; }
+  for (const k of ['weed', 'pills']) for (const n of [1, 5, 20]) {
+    const p = buyPrice(k) * n;
+    items.push({ label: 'BUY ' + n + ' ' + PRODUCT[k].name + '  ' + fmt$(p), sub: 'YOU HAVE ' + s.product[k] + '. CORNERS PAY ' + fmt$(sellPrice(k, false)) + ' (FLATS) / ' + fmt$(sellPrice(k, true)) + ' (DOWNTOWN)', action: () => buy(p, () => { s.product[k] += n; }, supplier) });
+  }
+  list('SUPPLIER', items, homeMenu, null, credBand().name === 'SOLID' ? 'SOLID CRED: 10% OFF.' : credBand().name === 'SKETCHY' ? 'SKETCHY CRED: THEY CHARGE YOU 20% MORE.' : 'BUYERS HANG OUT ON CORNERS IN DAYLIGHT. PRICES MOVE: CHECK THE MARKET.');
+}
+function gunShop(foc = 0) {
+  const s = G.save, items = [], L = s.level, need = { smg: 6, shotgun: 10 };
   for (const k of ['pistol', 'smg', 'shotgun']) {
-    const W = WEAPONS[k], w = s.weapons[k];
-    if (!w.own) { const i = items.length; items.push({ label: 'BUY ' + W.name + '  ' + fmt$(W.price), sub: W.ammoPack + ' ROUNDS INCLUDED', action: () => buy(i, W.price, () => { w.own = true; w.ammo += W.ammoPack; }) }); }
+    const W = WEAPONS[k], w = s.weapons[k], lock = L < (need[k] || 1), i = items.length;
+    if (!w.own) items.push({ label: 'BUY ' + W.name + '  ' + fmt$(W.price), sub: lock ? 'UNLOCKS AT LEVEL ' + need[k] : W.ammoPack + ' ROUNDS INCLUDED', dis: lock, action: () => buy(W.price, () => { w.own = true; w.ammo += W.ammoPack; }, () => gunShop(i)) });
     else {
-      const i = items.length;
-      items.push({ label: W.name + ' AMMO +' + W.ammoPack + '  ' + fmt$(W.ammoPrice), sub: 'YOU HAVE ' + w.ammo, action: () => buy(i, W.ammoPrice, () => { w.ammo += W.ammoPack; }) });
+      items.push({ label: W.name + ' AMMO +' + W.ammoPack + '  ' + fmt$(W.ammoPrice), sub: 'YOU HAVE ' + w.ammo, action: () => buy(W.ammoPrice, () => { w.ammo += W.ammoPack; }, () => gunShop(i)) });
       items.push({ label: 'SELL ' + W.name + '  +' + fmt$(Math.round(W.price / 2)), cls: 'red', action: () => { w.own = false; w.ammo = 0; s.cash += Math.round(W.price / 2); Snd.sfx('cash'); if (G.player.weapon === k) G.player.weapon = 'fists'; writeSave(); gunShop(i); } });
     }
   }
   const ai = items.length;
-  items.push({ label: 'BODY ARMOR  ' + fmt$(ARMOR_PRICE), sub: 'ARMOR ' + Math.round(G.player.armor) + '/100', dis: G.player.armor >= 100, action: () => buy(ai, ARMOR_PRICE, () => { G.player.armor = 100; s.armor = 100; }) });
-  items.push({ label: 'BACK', cls: 'alt', action: safeMenu });
-  menu('listMenu', items, { back: safeMenu, foc });
-  listInfo();
+  items.push({ label: 'BODY ARMOR  ' + fmt$(ARMOR_PRICE), sub: 'ARMOR ' + Math.round(G.player.armor) + '/100', dis: G.player.armor >= 100, action: () => buy(ARMOR_PRICE, () => { G.player.armor = 100; s.armor = 100; }, () => gunShop(ai)) });
+  list('GUNS + AMMO', items, homeMenu, null, '', foc);
 }
 function garage() {
-  show('list'); $('listTitle').textContent = 'GARAGE';
-  const s = G.save, items = [];
-  s.garage.forEach((g, i) => items.push({ label: 'TAKE THE ' + CARS[g.type].name, sub: G.pendingCar === g ? 'WAITING OUTSIDE' : (g.owned ? 'BOUGHT' : 'STOLEN'), action: () => { G.pendingCar = g; s.garage.splice(i, 1); writeSave(); toastList('IT\'S OUT FRONT'); garage(); } }));
-  if (!s.garage.length) items.push({ label: 'EMPTY. DRIVE A CAR INTO THE GARAGE NEXT DOOR TO KEEP IT', dis: true });
+  const s = G.save, cap = HOMES[s.home].garage, items = [];
+  s.garage.forEach((g, i) => items.push({ label: 'TAKE THE ' + CARS[g.type].name, sub: g.owned ? 'BOUGHT' : 'STOLEN', action: () => { G.pendingCar = g; s.garage.splice(i, 1); writeSave(); listNote('IT\'S OUT FRONT'); garage(); } }));
+  if (!s.garage.length) items.push({ label: 'EMPTY. DRIVE A CAR TO THE CURB OUT FRONT TO STORE IT', dis: true });
   for (const t of BUY_CARS) items.push({ label: 'BUY ' + CARS[t].name + '  ' + fmt$(CARS[t].price), cls: 'alt', action: () => {
-    if (s.garage.length >= 3) { toastList('GARAGE FULL'); Snd.sfx('deny'); return; }
-    if (s.cash < CARS[t].price) { toastList('NOT ENOUGH CASH'); Snd.sfx('deny'); return; }
-    s.cash -= CARS[t].price; s.garage.push({ type: t, color: pick(CAR_COLORS), owned: true }); Snd.sfx('cash'); writeSave(); garage();
+    if (s.garage.length >= cap) { listNote('GARAGE FULL. A BIGGER HOME HAS MORE ROOM.'); Snd.sfx('deny'); return; }
+    buy(CARS[t].price, () => s.garage.push({ type: t, color: pick(CAR_COLORS), owned: true }), garage);
   } });
-  items.push({ label: 'BACK', cls: 'alt', action: safeMenu });
-  menu('listMenu', items, { back: safeMenu });
-  listInfo();
+  list('GARAGE (' + s.garage.length + '/' + cap + ')', items, homeMenu);
 }
-function stash() {
-  show('list'); $('listTitle').textContent = 'STASH';
-  const s = G.save, items = [];
-  for (const k of ['weed', 'pills']) {
-    const P = PRODUCT[k];
-    for (const n of [1, 5]) items.push({ label: 'BUY ' + n + ' ' + P.name + '  ' + fmt$(P.buy * n), sub: 'YOU HAVE ' + s.product[k] + '. SELLS FOR ' + fmt$(P.sell[0]) + '-' + fmt$(P.sell[1]) + ' ON CORNERS', action: () => {
-      if (s.cash < P.buy * n) { toastList('NOT ENOUGH CASH'); Snd.sfx('deny'); return; }
-      s.cash -= P.buy * n; s.product[k] += n; Snd.sfx('cash'); writeSave(); stash();
-    } });
+
+// ---------------------------------------------------------------- street jobs
+function jobsMenu(back) {
+  const s = G.save, items = JOBS.map(j => {
+    const lock = s.level < j.lvl ? 'UNLOCKS AT LEVEL ' + j.lvl : s.cred < j.cred ? 'CREW JOB: NEEDS ' + j.cred + ' STREET CRED' : '';
+    return { label: j.name, sub: lock || j.desc + ' (DONE ' + (s.jobs[j.id] || 0) + 'x)', dis: !!lock || !!G.mission, action: () => startJob(j.id) };
+  });
+  list('STREET JOBS', items, back, null, G.mission ? 'YOU\'RE ALREADY ON A JOB: ' + jobInfo(G.mission.def.id).name : 'JOBS PAY MORE AS YOU LEVEL UP.');
+}
+function startJob(id) {
+  const def = JOB_DEFS[id]; if (!def || G.mission) return;
+  const M = { def, id, owned: [], objective: '', stage: 0, t: 0 };
+  M.actions = () => def.actions ? def.actions(M) : [];
+  M.onEnterCar = c => def.onEnterCar && def.onEnterCar(M, c);
+  M.onExitCar = c => def.onExitCar && def.onExitCar(M, c);
+  G.mission = M;
+  const wasHome = G.mode === 'safe';
+  hideScreens();
+  if (!wasHome) { G.mode = 'play'; }
+  say([['narrator', 'JOB: ' + jobInfo(id).name]].concat(def.brief()), () => {
+    if (wasHome) leaveHome(); else startPlay();
+    def.start(M);
+  });
+}
+function completeJob(M, res) {
+  if (G.mission !== M || M.ended) return;
+  M.ended = true;
+  const s = G.save, info = jobInfo(M.id);
+  if (res.cash) s.cash += res.cash;
+  if (res.product) for (const k in res.product) s.product[k] += res.product[k];
+  const xp = Math.round(info.xp * (1 + 0.05 * (s.level - 1)));
+  addXP(xp); addCred(CRED.job);
+  s.jobs[M.id] = (s.jobs[M.id] || 0) + 1;
+  Snd.sfx('clear');
+  const finish = () => {
+    cleanupJob(M); G.mission = null; clearHeat();
+    if (G.player.car) exitCar(true);
+    writeSave(G.inside ? null : { x: G.player.x, z: G.player.z, a: G.player.a });
+    G.mode = 'over'; releaseLock(); hideTouch();
+    show('result');
+    $('resTitle').textContent = 'JOB DONE'; $('resTitle').className = 'endTitle gold';
+    $('resMsg').innerHTML = info.name;
+    const paid = res.cash || res.paid;
+    $('resStats').innerHTML = row('PAID', paid ? fmt$(paid) : '-') + (res.product ? Object.entries(res.product).map(([k, v]) => row(PRODUCT[k].name, '+' + v)).join('') : '') + row('XP', '+' + xp) + row('STREET CRED', '+' + CRED.job) + row('CASH ON YOU', fmt$(s.cash)) + (signedIn() ? '' : '<div class="row dim">AUTOSAVED ON THIS DEVICE ONLY</div>');
+    const items = [{ label: 'KEEP PLAYING', action: startPlay }, { label: 'ANOTHER JOB', cls: 'red', action: () => jobsMenu(() => { show('result'); }) }];
+    if (!signedIn()) items.push({ label: 'SIGN IN TO KEEP YOUR SAVE', cls: 'alt', action: () => window.NBScores && window.NBScores.account({ game: GAME_ID, reason: 'SIGN IN SO YOUR GAME FOLLOWS YOU TO EVERY DEVICE. GUEST SAVES LIVE ON THIS DEVICE ONLY.', onClose: startPlay }) });
+    menu('resMenu', items);
+  };
+  if (res.lines && res.lines.length) say(res.lines, finish); else finish();
+}
+const row = (a, b) => '<div class="row"><span>' + a + '</span><span>' + b + '</span></div>';
+function failJob(M, reason, title) {
+  if (G.mission !== M || M.ended) return;
+  M.ended = true; Snd.sfx('fail');
+  G.mode = 'over'; releaseLock(); hideTouch();
+  show('result');
+  $('resTitle').textContent = title || 'JOB FAILED'; $('resTitle').className = 'endTitle red';
+  $('resMsg').textContent = reason;
+  $('resStats').innerHTML = row('JOB', jobInfo(M.id).name) + (M.lost ? M.lost : '');
+  menu('resMenu', [{ label: 'TRY IT AGAIN', action: () => { endJob(); startJob(M.id); } }, { label: 'FORGET IT', cls: 'red', action: () => { endJob(); startPlay(); } }]);
+}
+function endJob() {
+  const M = G.mission; if (!M) return;
+  cleanupJob(M); G.mission = null; resetAfterOver();
+}
+function resetAfterOver() {
+  resetRoom();
+  if (G.player.car) exitCar(true);
+  if (G.player.dead) {
+    clearWorld(); clearDecals();
+    G.player.dead = false; G.player.hp = 100; G.player.m.body.rotation.x = 0; G.player.m.body.position.y = 0; G.player.m.root.visible = true;
+    const P = homePlace(G.save.home); G.player.x = P.x + Math.sin(P.a) * 1.2; G.player.z = P.z + Math.cos(P.a) * 1.2; G.player.a = P.a; G.camYaw = P.a;
   }
-  items.push({ label: 'BACK', cls: 'alt', action: safeMenu });
-  menu('listMenu', items, { back: safeMenu });
-  listInfo();
-  $('listNote').textContent = 'BUYERS HANG OUT ON CORNERS IN DAYLIGHT. DOWNTOWN PAYS MORE.';
 }
-function callRival() {
-  show('list'); $('listTitle').textContent = 'CALL ' + NAMES.rival;
-  const s = G.save, items = [];
-  const ready = !(s.tipT > Date.now());
-  items.push({ label: 'TIP OFF A STASH HOUSE  +$250', sub: ready ? NAMES.rival + ' TRUST +10, CREW SUSPICION +12%' : 'HE NEEDS TIME TO ACT ON THE LAST ONE', dis: !ready, action: () => {
-    s.cash += 250; s.copTrust = Math.min(100, s.copTrust + 10); s.suspicion = Math.min(100, s.suspicion + 12); s.tipT = Date.now() + 3 * 60 * 1000;
-    Snd.sfx('cash'); writeSave();
-    say([['rival', pick(['Good. Keep your head down.', 'That\'ll do. For now.', 'You\'re useful. Don\'t get cocky.'])]].concat(s.suspicion >= 60 ? [['narrator', 'The crew has been quiet around you lately.']] : []), callRival);
-  } });
-  items.push({ label: 'WEAR A WIRE ON THE NEXT JOB', sub: 'COMES WITH THE NEXT BATCH OF JOBS', dis: true });
-  items.push({ label: 'BACK', cls: 'alt', action: safeMenu });
-  menu('listMenu', items, { back: safeMenu });
-  $('listInfo').innerHTML = NAMES.rival + ' TRUST <b>' + s.copTrust + '</b> &nbsp; CREW SUSPICION <b>' + s.suspicion + '%</b>';
+
+// ---------------------------------------------------------------- online jobs (laptop at home)
+function laptop() {
+  const s = G.save, now = Date.now();
+  const items = ONLINE.map(o => {
+    const lock = s.level < o.lvl, wait = Math.max(0, (s.online[o.id] || 0) - now);
+    return { label: o.name, sub: lock ? 'UNLOCKS AT LEVEL ' + o.lvl : wait ? 'READY IN ' + Math.ceil(wait / 60000) + ' MIN' : 'PAYS ' + fmt$(o.pay[0]) + '-' + fmt$(o.pay[1]) + ' STRAIGHT TO YOUR STASH', dis: lock || wait > 0, action: () => runOnline(o) };
+  });
+  list('LAPTOP', items, homeMenu, null, 'QUICK JOBS FROM THE COUCH. EACH ONE NEEDS A BREAK BEFORE YOU RUN IT AGAIN.');
+}
+function runOnline(o) {
+  const s = G.save;
+  s.online[o.id] = Date.now() + o.cd * 60000;
+  listNote('RUNNING ' + o.name + '...'); Snd.sfx('type');
+  setTimeout(() => {
+    if (Math.random() < o.fail) { Snd.sfx('deny'); toast(o.name + ' DIDN\'T WORK', '#ff6a6a'); writeSave(); laptop(); listNote('NOBODY BIT. TRY AGAIN LATER.'); return; }
+    const amt = irand(o.pay[0], o.pay[1]) * (1 + 0.03 * (s.level - 1)) | 0;
+    const room = stashCap() - s.stash, toStash = Math.min(amt, Math.max(0, room));
+    s.stash += toStash; s.cash += amt - toStash;
+    addXP(o.xp); addCred(CRED.online);
+    Snd.sfx('cash'); writeSave(); laptop();
+    listNote(o.name + ' PAID ' + fmt$(amt) + (amt > toStash ? ' (STASH FULL: ' + fmt$(amt - toStash) + ' IN YOUR POCKET)' : ''));
+  }, 1500);
+}
+
+// ---------------------------------------------------------------- property + market
+function property(back) {
+  tickMarkets();
+  const s = G.save, m = s.market, items = [];
+  const trend = h => { const hi = m.hist[h], a = hi[Math.max(0, hi.length - 7)], b = hi[hi.length - 1], p = Math.round((b / a - 1) * 100); return (p >= 0 ? '▲ +' : '▼ ') + p + '%'; };
+  for (const id in HOMES) {
+    const H = HOMES[id]; if (H.free) continue;
+    const owned = s.homes[id] != null, price = homePrice(id), lock = s.level < H.lvl;
+    if (!owned) items.push({ label: 'BUY ' + H.name + '  ' + fmt$(price), sub: lock ? 'UNLOCKS AT LEVEL ' + H.lvl : 'STASH ' + (H.stash === Infinity ? 'NO LIMIT' : fmt$(H.stash)) + ', GARAGE ' + H.garage, dis: lock, action: () => buyHome(id, () => property(back)) });
+    else items.push({ label: 'SELL ' + H.name + '  +' + fmt$(homeSellPrice(id)), sub: 'YOU PAID ' + fmt$(s.homes[id]) + (s.home === id ? '. YOU LIVE HERE' : ''), cls: 'red', action: () => sellHome(id, () => property(back)) });
+  }
+  for (const id in BUSINESSES) {
+    const B = BUSINESSES[id], b = s.biz[id], lock = s.level < B.lvl;
+    if (!b) items.push({ label: 'BUY ' + B.name + '  ' + fmt$(B.price), sub: lock ? 'UNLOCKS AT LEVEL ' + B.lvl : 'EARNS ' + fmt$(B.rate) + '/HR WHILE YOU\'RE AWAY (UP TO ' + BIZ_CAP_HOURS + ' HRS)', dis: lock, action: () => buyBiz(id, () => property(back)) });
+    else {
+      const raided = b.raidUntil > Date.now();
+      items.push({ label: B.name + ': ' + fmt$(bizEarned(id)) + ' WAITING', sub: raided ? 'CLOSED AFTER A RAID. BACK IN ' + Math.ceil((b.raidUntil - Date.now()) / 60000) + ' MIN' : 'COLLECT IT IN PERSON. EARNS ' + fmt$(bizRate(id)) + '/HR', dis: true });
+      if (b.up < 2) items.push({ label: 'UPGRADE ' + B.name + '  ' + fmt$(bizUpCost(id)), sub: '+50% EARNINGS', cls: 'alt', action: () => buy(bizUpCost(id), () => { collectFirst(id); b.up++; }, () => property(back)) });
+    }
+  }
+  const news = m.news.slice(0, 3).map(n => (n.up ? '▲ ' : '▼ ') + n.msg).join('<br>');
+  list('PROPERTY + MARKET', items, back,
+    'HOMES: DOWNTOWN <b>' + trend('down') + '</b> &nbsp; FLATS <b>' + trend('flats') + '</b> (LAST 30 MIN)<br>CORNERS PAY: WEED <b>' + fmt$(sellPrice('weed', false)) + '/' + fmt$(sellPrice('weed', true)) + '</b> &nbsp; PILLS <b>' + fmt$(sellPrice('pills', false)) + '/' + fmt$(sellPrice('pills', true)) + '</b> (FLATS/DOWNTOWN)',
+    news ? 'NEWS:<br>' + news : 'HOME PRICES MOVE WITH THE MARKET. BUY LOW, SELL HIGH.');
+}
+function collectFirst(id) { const a = bizEarned(id); const b = G.save.biz[id]; b.bank = a; b.last = Date.now(); }
+function buyHome(id, again) {
+  const s = G.save, H = HOMES[id], price = homePrice(id);
+  if (s.level < H.lvl) { toast('UNLOCKS AT LEVEL ' + H.lvl, '#ff6a6a'); Snd.sfx('deny'); return; }
+  if (!pay(price)) { toast('NOT ENOUGH MONEY (CASH + STASH)', '#ff6a6a'); Snd.sfx('deny'); if (again) listNote('NOT ENOUGH MONEY (CASH + STASH)'); return; }
+  s.homes[id] = price; s.home = id;
+  Snd.sfx('clear'); toast('YOU BOUGHT THE ' + H.name + '. YOU LIVE HERE NOW', '#7dff8a');
+  autosave('HOME BOUGHT'); if (again) again();
+}
+function sellHome(id, again) {
+  const s = G.save, price = homeSellPrice(id);
+  // the stash moves with you; anything over the next home's limit goes in your pocket
+  delete s.homes[id];
+  if (s.home === id) s.home = Object.keys(s.homes).sort((a, b) => HOMES[b].stash - HOMES[a].stash)[0] || 'crashpad';
+  if (s.stash > stashCap()) { s.cash += s.stash - stashCap(); s.stash = stashCap(); }
+  s.garage = s.garage.slice(0, HOMES[s.home].garage);
+  s.cash += price; Snd.sfx('cash'); toast('SOLD +' + fmt$(price), '#7dff8a');
+  autosave('HOME SOLD'); if (again) again();
+}
+function buyBiz(id, again) {
+  const s = G.save, B = BUSINESSES[id];
+  if (s.level < B.lvl) { toast('UNLOCKS AT LEVEL ' + B.lvl, '#ff6a6a'); Snd.sfx('deny'); return; }
+  if (!pay(B.price)) { toast('NOT ENOUGH MONEY (CASH + STASH)', '#ff6a6a'); Snd.sfx('deny'); return; }
+  s.biz[id] = { up: 0, last: Date.now(), bank: 0, paid: B.price };
+  Snd.sfx('clear'); toast('YOU OWN THE ' + B.name + '. COME BACK TO COLLECT', '#7dff8a');
+  autosave('BUSINESS BOUGHT'); if (again) again();
+}
+function collectAt(id) {
+  const amt = collectBiz(id);
+  if (amt <= 0) { toast('NOTHING TO COLLECT YET', '#bbbbbb'); return; }
+  Snd.sfx('cash'); toast('COLLECTED +' + fmt$(amt), '#7dff8a');
+  autosave('COLLECTED');
+}
+
+// ---------------------------------------------------------------- the handler (informing)
+function handler(back) {
+  const s = G.save, now = Date.now(), tipWait = Math.max(0, (s.tipT || 0) - now), fixWait = Math.max(0, (s.fixT || 0) - now);
+  const tipPay = Math.round(250 * (1 + 0.1 * (s.level - 1)) / 10) * 10;
+  list('CALL ' + NAMES.rival, [
+    { label: 'TIP HIM OFF  +' + fmt$(tipPay), sub: tipWait ? 'HE\'S STILL WORKING THE LAST ONE. ' + Math.ceil(tipWait / 60000) + ' MIN' : 'STREET CRED ' + CRED.tip + ', HIS TRUST +10', dis: tipWait > 0, action: () => {
+      s.cash += tipPay; s.copTrust = Math.min(100, s.copTrust + 10); s.tipT = Date.now() + 5 * 60000; addCred(CRED.tip);
+      Snd.sfx('cash'); writeSave();
+      say([['rival', pick(['Good. Keep your head down.', 'That\'ll do. For now.', 'You\'re useful. Don\'t get cocky.'])]], () => handler(back));
+    } },
+    { label: 'MAKE MY HEAT GO AWAY', sub: heatLevel() === 0 ? 'YOU\'RE NOT HOT RIGHT NOW' : s.copTrust < 10 ? 'HE DOESN\'T TRUST YOU ENOUGH YET' : fixWait ? 'NOT AGAIN SO SOON. ' + Math.ceil(fixWait / 60000) + ' MIN' : 'STREET CRED ' + CRED.fix + ', USES 10 OF HIS TRUST', dis: heatLevel() === 0 || s.copTrust < 10 || fixWait > 0, action: () => {
+      s.copTrust -= 10; s.fixT = Date.now() + 10 * 60000; addCred(CRED.fix); clearHeat();
+      writeSave(); say([['rival', 'Fine. Your description just got "lost". Don\'t make me regret it.']], () => handler(back));
+    } },
+  ], back, NAMES.rival + '\'S TRUST <b>' + s.copTrust + '</b> &nbsp; YOUR STREET CRED <b style="color:' + credBand().col + '">' + Math.round(s.cred) + ' ' + credBand().name + '</b>',
+  'INFORMING PAYS, BUT EVERY TIP COSTS YOU STREET CRED. WITH 20+ TRUST HE CAN GET YOU OUT OF A BUST.');
+}
+
+// ---------------------------------------------------------------- phone (in the streets)
+function phone() {
+  G.mode = 'paused'; releaseLock(); hideTouch(); resetTouchSticks(); Snd.setEngine(false); Snd.setSiren(0, 0);
+  const s = G.save;
+  list('PHONE', [
+    { label: 'STREET JOBS', cls: 'red', action: () => jobsMenu(phone) },
+    { label: 'PROPERTY + MARKET', action: () => property(phone) },
+    { label: 'CALL ' + NAMES.rival, cls: 'alt', action: () => handler(phone) },
+    { label: 'CLOSE', cls: 'alt', action: resume },
+  ], resume,
+  'LV <b>' + s.level + ' ' + rankName() + '</b> (' + s.xp + '/' + xpFor(s.level) + ' XP) &nbsp; CASH <b>' + fmt$(s.cash) + '</b> &nbsp; STASH <b>' + fmt$(s.stash) + '</b><br>STREET CRED <b style="color:' + credBand().col + '">' + Math.round(s.cred) + ' ' + credBand().name + '</b>',
+  'THE LAPTOP, STASH, SUPPLIER AND SHOPS ARE AT HOME.', 0, true);
+}
+
+// ---------------------------------------------------------------- crossed over (Street Cred hit 0)
+function crossedOver() {
+  G.pendingCrossed = false;
+  G.mode = 'paused'; releaseLock(); hideTouch();
+  list('YOU\'VE CROSSED OVER', [
+    { label: 'SWITCH SIDES', sub: 'COMING SOON: THE COP SIDE ISN\'T BUILT YET', dis: true },
+    { label: 'STAY AND BUILD IT BACK', cls: 'red', action: resume },
+  ], resume, 'STREET CRED <b style="color:#a060ff">0</b>', 'NO CRIMINAL IN ' + NAMES.city + ' TRUSTS YOU. CREWS WON\'T WORK WITH YOU, DEALERS WON\'T SELL, AND PEOPLE ARE COMING FOR YOU. JOBS AND CRIMES BUILD YOUR CRED BACK.', 1, true);
+}
+// RAT: every few minutes the crews send people after you
+function hitSquads(dt) {
+  if (G.save.cred >= 25 || G.inside || G.mission || G.player.dead) { squadT = Math.max(squadT, 90); return; }
+  squadT -= dt; if (squadT > 0) return;
+  squadT = rand(150, 260);
+  const pl = G.player, px = pl.car ? pl.car.x : pl.x, pz = pl.car ? pl.car.z : pl.z;
+  let n = 0;
+  for (let k = 0; k < 30 && n < 3; k++) {
+    const l = pick(CITY.loops), c = l[irand(0, 3)], d = dist(c[0], c[1], px, pz);
+    if (d < 35 || d > 70) continue;
+    const g = addPerson('gang', c[0] + rand(-1, 1), c[1] + rand(-1, 1), GANG_LOOK(), { weapon: 'pistol', cash: irand(30, 90) });
+    g.enemy = true; g.aggro = true; n++;
+  }
+  if (n) { toast('THE CREWS SENT PEOPLE FOR YOU', '#ff3a3a'); Snd.sfx('alarm'); }
 }
 
 // ---------------------------------------------------------------- saving
 function autosave(why) {
   if (G.mission) return;
-  writeSave(G.player && !G.player.car && !G.inside ? { x: G.player.x, z: G.player.z, a: G.player.a } : null);
+  writeSave(G.player && !G.player.car && !G.inside && G.mode === 'play' ? { x: G.player.x, z: G.player.z, a: G.player.a } : null);
   toast('AUTOSAVED' + (why ? ': ' + why : ''), '#a8c8ff');
   if (!signedIn()) toast('SAVED ON THIS DEVICE ONLY. SIGN IN TO KEEP IT', '#bbbbbb');
 }
@@ -359,108 +549,33 @@ function autosave(why) {
 // ---------------------------------------------------------------- pause
 function pause() {
   G.mode = 'paused'; releaseLock(); hideTouch(); resetTouchSticks();
-  Snd.setEngine(false); Snd.setSiren(0, 0);   // updateHeat turns the siren back on after RESUME
+  Snd.setEngine(false); Snd.setSiren(0, 0);
   show('pause');
   const canSave = !G.mission && heatLevel() === 0 && !G.player.car && !G.inside;
   const items = [
     { label: 'RESUME', action: resume },
+    { label: 'PHONE', cls: 'red', action: phone },
     { label: 'SAVE GAME', sub: G.mission ? 'NOT DURING A JOB' : G.inside ? 'NOT INSIDE A STORE' : heatLevel() ? 'LOSE THE HEAT FIRST' : G.player.car ? 'GET OUT OF THE CAR FIRST' : '', dis: !canSave, action: () => { writeSave({ x: G.player.x, z: G.player.z, a: G.player.a }); $('pauseNote').textContent = 'GAME SAVED' + (signedIn() ? '' : ' (THIS DEVICE ONLY. SIGN IN TO KEEP IT)'); } },
   ];
-  if (G.mission) items.push({ label: 'QUIT THIS JOB', cls: 'red', action: () => { quitMission(); } });
+  if (G.mission) items.push({ label: 'QUIT THIS JOB', cls: 'red', action: () => { endJob(); resume(); } });
   items.push({ label: soundLabel, cls: 'alt', action: toggleSound });
   items.push({ label: goreLabel, cls: 'red', action: toggleGore });
   items.push({ label: () => signedIn() ? 'ACCOUNT' : 'SIGN IN', cls: 'alt', action: () => window.NBScores && window.NBScores.account({ game: GAME_ID, onClose: () => pause() }) });
-  items.push({ label: 'QUIT TO TITLE', cls: 'red', action: () => { if (G.mission) quitMission(true); titleScreen(); } });
+  items.push({ label: 'QUIT TO TITLE', cls: 'red', action: () => { if (G.mission) endJob(); titleScreen(); } });
   items.push({ label: 'EXIT TO ARCADE', cls: 'red', action: exitToArcade });
   menu('pauseMenu', items, { back: resume });
-  $('pauseNote').textContent = G.mission ? 'JOB: ' + G.mission.def.title : '';
+  $('pauseNote').textContent = G.mission ? 'JOB: ' + jobInfo(G.mission.id).name : '';
   $('pauseHelp').innerHTML = helpText();
 }
 function helpText() {
-  if (G.dev === 'touch') return 'LEFT SIDE: DRAG TO MOVE / STEER &nbsp; RIGHT SIDE: DRAG TO LOOK, HOLD TO DRIVE<br>SHOOT AUTO-AIMS. ACTION GETS IN CARS, MUGS, ROBS, SELLS.';
-  if (G.dev === 'pad') return 'L STICK MOVE &nbsp; R STICK LOOK &nbsp; R2 SHOOT (DRIVING: R2 GAS, L2 BRAKE, R1 SHOOT)<br>CROSS ACTION &nbsp; TRIANGLE SWITCH GUN &nbsp; OPTIONS PAUSE';
-  return 'WASD MOVE / DRIVE &nbsp; MOUSE LOOK &nbsp; CLICK SHOOT &nbsp; E ACTION &nbsp; Q SWITCH GUN<br>SPACE HANDBRAKE &nbsp; ESC PAUSE';
+  if (G.dev === 'touch') return 'LEFT SIDE: DRAG TO MOVE / STEER &nbsp; RIGHT SIDE: DRAG TO LOOK, HOLD TO DRIVE<br>SHOOT AUTO-AIMS. ACTION GETS IN CARS, MUGS, ROBS, SELLS. PHONE BUTTON: JOBS + PROPERTY.';
+  if (G.dev === 'pad') return 'L STICK MOVE &nbsp; R STICK LOOK &nbsp; R2 SHOOT (DRIVING: R2 GAS, L2 BRAKE, R1 SHOOT)<br>CROSS ACTION &nbsp; TRIANGLE SWITCH GUN &nbsp; TOUCHPAD PHONE &nbsp; OPTIONS PAUSE';
+  return 'WASD MOVE / DRIVE &nbsp; MOUSE LOOK &nbsp; CLICK SHOOT &nbsp; E ACTION &nbsp; Q SWITCH GUN<br>TAB PHONE &nbsp; SPACE HANDBRAKE &nbsp; ESC PAUSE';
 }
 function resume() { G.mode = 'play'; hideScreens(); if (G.dev === 'key') requestLock(); }
 function hideTouch() { $('touch').classList.remove('on'); }
 
-// ---------------------------------------------------------------- missions
-let snapshot = null;
-function startMission(i) {
-  const def = MISSIONS[i]; if (!def) return;
-  snapshot = JSON.stringify(G.save);
-  const M = { def, i, owned: [], objective: '', stage: 0, t: 0 };
-  M.actions = () => def.actions ? def.actions(M) : [];
-  M.onEnterCar = c => def.onEnterCar && def.onEnterCar(M, c);
-  M.onExitCar = c => def.onExitCar && def.onExitCar(M, c);
-  G.mission = M;
-  G.mode = 'safe'; hideScreens();
-  say([['narrator', 'JOB ' + (i + 1) + ': ' + def.title]].concat(def.brief), () => {
-    leaveSafe();
-    def.start(M);
-  });
-}
-function completeMission(M, res) {
-  if (G.mission !== M || M.ended) return;
-  M.ended = true;
-  const s = G.save;
-  if (res.cash) s.cash += res.cash;
-  if (res.rep) s.rep += res.rep;
-  if (res.crewTrust) s.crewTrust = Math.min(100, s.crewTrust + res.crewTrust);
-  if (res.product) for (const k in res.product) s.product[k] += res.product[k];
-  s.mission = Math.max(s.mission, M.i + 1);
-  Snd.sfx('clear');
-  const finish = () => {
-    cleanupMission(M); G.mission = null; clearHeat();
-    if (G.player.car) exitCar(true);
-    const atSafe = M.def.id === 'crossroads' || M.def.onEnterSafe;
-    writeSave(atSafe ? null : { x: G.player.x, z: G.player.z, a: G.player.a });
-    G.mode = 'over'; releaseLock(); hideTouch();
-    show('result');
-    $('resTitle').textContent = res.title || 'JOB DONE';
-    $('resTitle').className = 'endTitle gold';
-    $('resMsg').innerHTML = M.def.title + (M.i === MISSIONS.length - 1 ? '<br><br>THAT\'S THE FIRST 5 JOBS. MORE COMING SOON.' : '');
-    $('resStats').innerHTML = row('PAID', res.cash || res.paid ? fmt$(res.cash || res.paid) : '-') + row('REP', '+' + (res.rep || 0)) + (res.product ? Object.entries(res.product).map(([k, v]) => row(PRODUCT[k].name, '+' + v)).join('') : '') + row('CASH', fmt$(s.cash)) + (res.path ? row('PATH', res.path === 'informant' ? 'INFORMANT' : 'STRAIGHT CRIMINAL') : '') + (signedIn() ? '' : '<div class="row dim">AUTOSAVED ON THIS DEVICE ONLY</div>');
-    const items = [{ label: atSafe ? 'BACK TO THE SAFE HOUSE' : 'KEEP PLAYING', action: () => { if (atSafe) safeMenu(); else startPlay(); } }];
-    if (!signedIn()) items.push({ label: 'SIGN IN TO KEEP YOUR SAVE', cls: 'alt', action: () => window.NBScores && window.NBScores.account({ game: GAME_ID, reason: 'SIGN IN SO YOUR GAME FOLLOWS YOU TO EVERY DEVICE. GUEST SAVES LIVE ON THIS DEVICE ONLY.', onClose: () => { if (atSafe) safeMenu(); else startPlay(); } }) });
-    menu('resMenu', items);
-  };
-  if (res.lines && res.lines.length) say(res.lines, finish); else finish();
-}
-const row = (a, b) => '<div class="row"><span>' + a + '</span><span>' + b + '</span></div>';
-function failMission(M, reason, title) {
-  if (G.mission !== M || M.ended) return;
-  M.ended = true;
-  Snd.sfx('fail');
-  G.mode = 'over'; releaseLock(); hideTouch();
-  show('result');
-  $('resTitle').textContent = title || 'JOB FAILED'; $('resTitle').className = 'endTitle red';
-  $('resMsg').textContent = reason;
-  $('resStats').innerHTML = row('JOB', M.def.title);
-  menu('resMenu', [{ label: 'RETRY', action: () => retryMission(M) }, { label: 'QUIT THE JOB', cls: 'red', action: () => { quitMission(); } }]);
-}
-function resetAfterJob() {
-  resetRoom();
-  if (G.player.car) exitCar(true);
-  clearWorld(); clearDecals();
-  G.player.dead = false; G.player.hp = 100; G.player.m.body.rotation.x = 0; G.player.m.root.visible = true;
-}
-function retryMission(M) {
-  cleanupMission(M); G.mission = null;
-  if (snapshot) G.save = JSON.parse(snapshot);
-  resetAfterJob();
-  G.player.armor = G.save.armor || 0;
-  startMission(M.i);
-}
-function quitMission(silent) {
-  const M = G.mission; if (!M) return;
-  cleanupMission(M); G.mission = null;
-  if (snapshot) G.save = JSON.parse(snapshot);
-  resetAfterJob();
-  if (!silent) safeMenu();
-}
-
-// ---------------------------------------------------------------- wasted / busted
+// ---------------------------------------------------------------- wasted / busted (10% of the cash on you; busted also takes your product)
 function over(kind) {
   const pl = G.player; if (pl.dead || G.mode !== 'play') return;
   pl.dead = true;
@@ -470,17 +585,41 @@ function over(kind) {
   G.hud.fade = 0.6;
   setTimeout(() => {
     G.hud.fade = 0;
-    if (G.mission) { const M = G.mission; failMission(M, kind === 'wasted' ? 'YOU DIED. TRY IT AGAIN.' : NAMES.rival + ' WOULD LIKE A WORD. TRY IT AGAIN.', kind === 'wasted' ? 'WASTED' : 'BUSTED'); return; }
-    G.mode = 'over'; releaseLock(); hideTouch();
-    show('result');
-    $('resTitle').textContent = kind === 'wasted' ? 'WASTED' : 'BUSTED'; $('resTitle').className = 'endTitle red';
-    $('resMsg').textContent = kind === 'wasted' ? 'YOU WAKE UP BACK AT THE SAFE HOUSE.' : 'A FEW HOURS IN A CELL. ' + NAMES.boss + '\'S LAWYER GETS YOU OUT.';
-    $('resStats').innerHTML = row('HEAT', 'CLEARED');
-    menu('resMenu', [{ label: 'BACK TO THE SAFE HOUSE', action: () => { resetAfterJob(); safeMenu(); } }]);
+    const s = G.save, lose = Math.floor(s.cash * 0.1);
+    const takeHit = () => {
+      s.cash -= lose;
+      let lost = row(kind === 'wasted' ? 'HOSPITAL BILL' : 'COPS TOOK', '-' + fmt$(lose));
+      if (kind === 'busted' && s.product.weed + s.product.pills > 0) { lost += row('PRODUCT', 'TAKEN (' + s.product.weed + ' WEED, ' + s.product.pills + ' PILLS)'); s.product.weed = 0; s.product.pills = 0; }
+      return lost;
+    };
+    const bailout = kind === 'busted' && s.copTrust >= 20;
+    const finish = lost => {
+      writeSave();
+      if (G.mission) { const M = G.mission; M.lost = lost; failJob(M, kind === 'wasted' ? 'YOU DIED. THE STASH AT HOME IS SAFE.' : 'BUSTED. THE STASH AT HOME IS SAFE.', kind === 'wasted' ? 'WASTED' : 'BUSTED'); return; }
+      G.mode = 'over'; releaseLock(); hideTouch();
+      show('result');
+      $('resTitle').textContent = kind === 'wasted' ? 'WASTED' : 'BUSTED'; $('resTitle').className = 'endTitle red';
+      $('resMsg').textContent = kind === 'wasted' ? 'YOU WAKE UP AT HOME. THE STASH IS SAFE.' : 'A NIGHT IN A CELL. THE STASH AT HOME IS SAFE.';
+      $('resStats').innerHTML = lost + row('HEAT', 'CLEARED');
+      menu('resMenu', [{ label: 'BACK HOME', action: () => { resetAfterOver(); homeMenu(); } }]);
+    };
+    if (bailout) {
+      G.mode = 'over'; releaseLock(); hideTouch();
+      show('result');
+      $('resTitle').textContent = 'BUSTED'; $('resTitle').className = 'endTitle red';
+      $('resMsg').textContent = NAMES.rival + ' COULD MAKE THIS GO AWAY. FOR A PRICE.';
+      $('resStats').innerHTML = row('IF YOU TAKE THE HIT', '-' + fmt$(lose) + ' + PRODUCT') + row('IF YOU CALL HIM', 'STREET CRED ' + CRED.bailout);
+      menu('resMenu', [
+        { label: 'CALL ' + NAMES.rival, cls: 'alt', action: () => { s.copTrust -= 20; addCred(CRED.bailout); finish(row('BAILED OUT BY', NAMES.rival) + row('STREET CRED', '' + CRED.bailout)); } },
+        { label: 'TAKE THE HIT', cls: 'red', action: () => finish(takeHit()) },
+      ]);
+      return;
+    }
+    finish(takeHit());
   }, 1600);
 }
 
 // ---------------------------------------------------------------- go
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 window.__CR = { G, R, CITY };
-void THREE; void makePerson; void clamp; void T; void HEAT; void onHeatClear; void curScreen; void takeMenu; void snapshot;
+void THREE; void canPay; void angTo; void listBack;

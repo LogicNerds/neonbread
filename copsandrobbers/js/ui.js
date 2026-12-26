@@ -8,6 +8,8 @@ import { Snd } from './audio.js';
 import { NAMES, NBLK, BLK, ROAD, roadC, blkMin, HALF, WEAPONS } from './config.js';
 import { heatLevel, HEAT } from './world.js';
 import { ammo } from './play.js';
+import { rankName, credBand } from './economy.js';
+import { xpFor } from './config.js';
 
 // ---------------------------------------------------------------- screens + menus
 const UI = { stack: [], menus: {} };
@@ -232,6 +234,13 @@ export function drawHud(dt) {
   const bw = 150 * S, bh = 10 * S;
   bar(g, rx - bw, y, bw, bh, pl.hp / 100, pl.hp < 30 ? '#ff3a3a' : '#e84a4a'); y += bh + 5 * S;
   if (pl.armor > 0) { bar(g, rx - bw, y, bw, bh * 0.7, pl.armor / 100, '#4a9aff'); y += bh * 0.7 + 5 * S; }
+  // level + XP, then Street Cred (always on screen)
+  const sv = G.save;
+  txt(g, 'LV ' + sv.level + ' ' + rankName(), rx, y + 2 * S, 10 * S, '#c8cce0', 'right'); y += 15 * S;
+  bar(g, rx - bw, y, bw, 4 * S, sv.xp / xpFor(sv.level), '#c8a8ff'); y += 4 * S + 8 * S;
+  const cb = credBand();
+  txt(g, 'STREET CRED: ' + cb.name, rx, y, 10 * S, cb.col, 'right'); y += 15 * S;
+  credBar(g, rx - bw, y, bw, bh, sv.cred / 100, cb.col); y += bh + 7 * S;
   const wk = pl.weapon, a = ammo(wk);
   txt(g, WEAPONS[wk].name + (wk === 'fists' ? '' : '  ' + a), rx, y + 4 * S, 14 * S, '#e8e8e8', 'right'); y += 26 * S;
   if (G.save.product.weed + G.save.product.pills > 0) { txt(g, 'WEED ' + G.save.product.weed + '  PILLS ' + G.save.product.pills, rx, y, 10 * S, '#a8e0a0', 'right'); y += 18 * S; }
@@ -267,7 +276,7 @@ export function drawHud(dt) {
   }
   if (G.hud.meter) drawMeter(g, W, H, S);
   // ---- prompt (bottom centre)
-  if (G.hud.prompt && !G.frozen) {
+  if (G.hud.prompt && !G.frozen && G.mode === 'play') {
     const s = (touch ? '' : '[' + keyName() + '] ') + G.hud.prompt;
     g.font = 14 * S + 'px "Press Start 2P"'; const w = g.measureText(s).width + 30 * S;
     if (touch) {   // phones: under the minimap, out of the way of the thumbs and the car
@@ -286,6 +295,11 @@ function drawFade(g, W, H, dt) {
   G.hud.fadeV = G.hud.fadeV || 0;
   const want = G.hud.fade || 0; G.hud.fadeV += (want - G.hud.fadeV) * Math.min(1, dt * 3);
   if (G.hud.fadeV > 0.01) { g.fillStyle = 'rgba(0,0,0,' + G.hud.fadeV + ')'; g.fillRect(0, 0, W, H); }
+}
+// Street Cred scale: CROSSED OVER on the left, SOLID on the right, with band ticks
+function credBar(g, x, y, w, h, k, col) {
+  bar(g, x, y, w, h, k, col);
+  g.fillStyle = 'rgba(0,0,0,.7)'; for (const t of [0.25, 0.5, 0.8]) g.fillRect(x + w * t - 1, y, 2, h);
 }
 function bar(g, x, y, w, h, k, col) { g.fillStyle = 'rgba(0,0,0,.65)'; g.fillRect(x - 2, y - 2, w + 4, h + 4); g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x, y, w, h); g.fillStyle = col; g.fillRect(x, y, w * clamp(k, 0, 1), h); }
 function star(g, cx, cy, r, col, blink) {

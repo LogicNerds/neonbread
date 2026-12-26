@@ -190,6 +190,7 @@ function payout() {
   const amt = I.opt.payout || irand(200, 480);
   G.save.cash += amt; toast('REGISTER EMPTIED +' + fmt$(amt), '#7dff8a'); Snd.sfx('cash');
   G.stats.stores = (G.stats.stores || 0) + 1;
+  if (G.onCrime) G.onCrime('store');
   // the store has cameras: you're on the news either way
   // 2 stars for a store job, a little more if the alarm went off or a customer called it in
   setHeat(Math.min(5, Math.max(G.heat + 0.3, I.alarm || I.called ? 2.5 : 2)));

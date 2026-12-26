@@ -1,36 +1,58 @@
 // Progress: one save per device in localStorage. The arcade's sign-in syncs this key to the
 // player's account (shared/nb-scores.js lists it in SYNC_KEYS), so signed-in players keep it everywhere.
+// v2 = open world (Dec 26 2026). v1 saves (story version) are converted on load.
 import { SAVE_KEY, BASE_SHIRTS, BASE_PANTS, SKINS, HAIR_COLS } from './config.js';
 import { G, lsGet, lsSet } from './state.js';
+import { initMarket } from './economy.js';
 
-export function newSave(track = 'robbers') {
-  return {
-    v: 1, track, created: Date.now(), updated: Date.now(),
+export function newSave(track = 'criminal') {
+  const s = {
+    v: 2, track, created: Date.now(), updated: Date.now(),
     char: { gender: 'm', skin: SKINS[2], hair: 'short', hairCol: HAIR_COLS[0], shirt: BASE_SHIRTS[0], pants: BASE_PANTS[0], top: null, hat: null, capCol: '#1e3a6a', face: null, neck: null },
     clothes: {},                       // bought wardrobe items
-    cash: 150, armor: 0,
+    cash: 150,                         // on you: you can lose some of it
+    stash: 0,                          // at home: nobody touches it but you
+    armor: 0,
     weapons: { pistol: { own: false, ammo: 0 }, smg: { own: false, ammo: 0 }, shotgun: { own: false, ammo: 0 } },
-    garage: [],                        // [{type,color}] up to 3
+    garage: [],                        // [{type,color,owned}]
     product: { weed: 0, pills: 0 },
-    mission: 0,                        // next story mission (index)
-    path: null,                        // null until Crossroads: 'informant' | 'criminal'
-    rep: 0, crewTrust: 50, copTrust: 0, suspicion: 0,
+    xp: 0, level: 1,
+    cred: 50,                          // Street Cred 0..100
+    copTrust: 0,                       // your handler's trust (informing)
+    home: 'crashpad', homes: { crashpad: 0 },   // owned homes -> price paid
+    biz: {},                           // id -> { up, last, bank, raidUntil, paid }
+    online: {},                        // online job id -> next allowed time (ms)
+    jobs: {},                          // job id -> times done
     stats: {},
-    pos: null,                         // {x,z,a} on a manual save outside the safe house
-    created2: false,
+    pos: null,
   };
+  initMarket(s);
+  return s;
 }
 export function loadSave() {
   const raw = lsGet(SAVE_KEY); if (!raw) return null;
-  try { const s = JSON.parse(raw); if (!s || s.v !== 1) return null; return fill(s); } catch (e) { return null; }
+  try {
+    let s = JSON.parse(raw); if (!s) return null;
+    if (s.v === 1) s = fromV1(s);
+    if (s.v !== 2) return null;
+    return fill(s);
+  } catch (e) { return null; }
 }
-// older saves get any fields added later
+// story-version save -> open world: keep the character, money, guns, cars and product
+function fromV1(o) {
+  const s = newSave('criminal');
+  for (const k of ['char', 'clothes', 'cash', 'armor', 'weapons', 'garage', 'product', 'stats']) if (o[k] != null) s[k] = o[k];
+  s.level = 1 + Math.min(9, (o.mission || 0) * 2);
+  s.garage = s.garage.slice(0, 1);
+  return s;
+}
 function fill(s) {
   const d = newSave(s.track);
   for (const k in d) if (s[k] == null) s[k] = d[k];
   for (const k in d.weapons) if (!s.weapons[k]) s.weapons[k] = d.weapons[k];
   for (const k in d.product) if (s.product[k] == null) s.product[k] = 0;
   for (const k in d.char) if (s.char[k] === undefined) s.char[k] = d.char[k];
+  initMarket(s);
   return s;
 }
 export function writeSave(pos) {

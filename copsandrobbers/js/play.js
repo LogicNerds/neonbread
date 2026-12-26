@@ -7,6 +7,8 @@ import { In } from './input.js';
 import { Snd } from './audio.js';
 import { WEAPONS, WEAPON_ORDER, CARS, PRODUCT, T, NAMES, blkMin, SPOTS } from './config.js';
 import { roomActions, enterRoom } from './interior.js';
+import { sellPrice, homePrice, bizEarned, canPay, pay, level } from './economy.js';
+import { HOMES, BUSINESSES } from './config.js';
 import { fire, hurtPlayer, hitPerson, crime, heatLevel, scare, toast, ejectDriver, moveCar, addPerson, randomLook, vol, damageCar, onHeatClear, HEAT } from './world.js';
 
 const fwd = a => [Math.sin(a), Math.cos(a)];
@@ -107,7 +109,7 @@ function interactions() {
     const c = pl.car;
     // garage at the safe house
     const gs = garageSpot();
-    if (dist2(c.x, c.z, gs.x, gs.z) < 30 && !c.cop && !G.mission) out.push({ label: 'STORE CAR IN THE GARAGE', fn: storeCar });
+    if (dist2(c.x, c.z, gs.x, gs.z) < 30 && !c.cop && !G.mission) out.push({ label: 'STORE CAR IN YOUR GARAGE', fn: storeCar });
     const ch = chopSpot();
     if (dist2(c.x, c.z, ch.x, ch.z) < 36 && !c.owned && !c.cop && !(G.mission && G.mission.usesChop)) out.push({ label: 'SELL IT TO ' + NAMES.chop + ' (' + fmt$(chopPrice(c)) + ')', fn: sellToChop });
     return out;
@@ -123,16 +125,35 @@ function interactions() {
     if (p.kind === 'buyer' && sellable()) out.push({ label: 'SELL ' + PRODUCT[sellable()].name + ' (' + fmt$(salePrice(sellable(), p)) + ')', fn: () => sellTo(p), pri: 2 });
     else if (p.kind === 'ped' && p.state !== 'handsup' && p.state !== 'flee') out.push({ label: 'MUG', fn: () => mug(p), pri: 0 });
   }
-  // places
-  const sh = CITY.places.safehouse;
-  if (sh && dist2(pl.x, pl.z, sh.x, sh.z) < 7) out.push({ label: 'ENTER THE SAFE HOUSE', fn: enterSafe, pri: 3 });
+  // homes: yours (enter / move in) or for sale
+  for (const id in HOMES) {
+    const P = homePlace(id); if (!P || dist2(pl.x, pl.z, P.x, P.z) > 7) continue;
+    const s = G.save, H = HOMES[id];
+    if (s.home === id) out.push({ label: 'GO HOME', fn: enterSafe, pri: 3 });
+    else if (s.homes[id] != null) out.push({ label: 'MOVE INTO YOUR ' + H.name, fn: () => { s.home = id; toast('YOU LIVE AT THE ' + H.name + ' NOW', '#7dff8a'); Snd.sfx('door'); }, pri: 3 });
+    else out.push({ label: H.name + ' FOR SALE ' + fmt$(homePrice(id)) + (level() < H.lvl ? ' (LEVEL ' + H.lvl + ')' : ''), fn: () => { if (G.onBuyHome) G.onBuyHome(id); }, pri: 3 });
+  }
+  // businesses: collect in person, or buy
+  for (const id in BUSINESSES) {
+    const P = CITY.places[id]; if (!P || dist2(pl.x, pl.z, P.x, P.z) > 7) continue;
+    const b = G.save.biz[id], B = BUSINESSES[id];
+    if (b) {
+      if (b.raidUntil > Date.now()) out.push({ label: B.name + ': CLOSED AFTER A RAID', fn: () => Snd.sfx('deny'), pri: 3 });
+      else out.push({ label: 'COLLECT FROM YOUR ' + B.name + ' (' + fmt$(bizEarned(id)) + ')', fn: () => { if (G.onCollect) G.onCollect(id); }, pri: 3 });
+    } else out.push({ label: 'BUY THIS ' + B.name + ' ' + fmt$(B.price) + (level() < B.lvl ? ' (LEVEL ' + B.lvl + ')' : ''), fn: () => { if (G.onBuyBiz) G.onBuyBiz(id); }, pri: 3 });
+  }
   for (const s of CITY.stores) {
     if (G.mission && G.mission.store === s) continue;
     if (dist2(pl.x, pl.z, s.x, s.z) < 9) out.push(s.cool > G.t ? { label: 'CLOSED. COME BACK LATER', fn: () => Snd.sfx('deny'), pri: 1 } : { label: 'GO INSIDE', fn: () => enterStore(s), pri: 2 });
   }
   return out;
 }
-export function garageSpot() { const sh = CITY.places.safehouse; return { x: sh.x + 9, z: blkMin(SPOTS.safehouse.b[1]) - 4, a: Math.PI / 2 }; }
+export const homePlace = id => CITY.places[id === 'crashpad' ? 'safehouse' : id];
+// the curb in front of your home: 4 units into the road, 9 along the front
+export function garageSpot() {
+  const P = homePlace(G.save.home), nx = Math.sin(P.a), nz = Math.cos(P.a), tx = Math.cos(P.a), tz = -Math.sin(P.a);
+  return { x: P.x + nx * 4.5 + tx * 9, z: P.z + nz * 4.5 + tz * 9, a: Math.atan2(tx, tz) };
+}
 export function chopSpot() { const c = CITY.places.chop; return { x: c.x, z: c.z - 4 }; }
 export function chopPrice(c) { return Math.max(50, Math.round((CARS[c.type].sell || 200) * (0.4 + 0.6 * c.hp / c.hpMax) / 10) * 10); }
 
@@ -175,9 +196,10 @@ function mug(p) {
   }, 900);
 }
 function sellable() { const pr = G.save.product; return pr.pills > 0 ? 'pills' : pr.weed > 0 ? 'weed' : null; }
-function salePrice(k, p) { const P = PRODUCT[k]; return Math.round(p.down ? P.sell[1] - rand(0, 8) : P.sell[0] + (p.priceBonus || 0)); }
+function salePrice(k, p) { return sellPrice(k, p.down); }
 function sellTo(p) {
   const k = sellable(); if (!k) return;
+  if (G.save.cred < 25) { toast('"I DON\'T DEAL WITH RATS."', '#ff6a6a'); Snd.sfx('deny'); scare(p, G.player.x, G.player.z); return; }
   const price = p.price || (p.price = salePrice(k, p));
   G.save.product[k]--; G.save.cash += price; p.sold = (p.sold || 0) + 1; p.price = 0;
   toast('SOLD ' + PRODUCT[k].name + ' +' + fmt$(price), '#7dff8a'); Snd.sfx('cash');
@@ -196,7 +218,8 @@ function enterSafe() {
 function storeCar() {
   const c = G.player.car, s = G.save;
   if (heatLevel() >= 1) { toast('LOSE THE HEAT FIRST', '#ff6a6a'); return; }
-  if (s.garage.length >= 3) { toast('GARAGE FULL (3 CARS)', '#ff6a6a'); return; }
+  const cap = HOMES[s.home].garage;
+  if (s.garage.length >= cap) { toast('GARAGE FULL (' + cap + ' CAR' + (cap > 1 ? 'S' : '') + '). A BIGGER HOME HAS MORE ROOM', '#ff6a6a'); return; }
   s.garage.push({ type: c.type, color: c.color, owned: !!c.owned });   // bought cars keep their tag
   exitCar(true);
   // the car goes inside

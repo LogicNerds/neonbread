@@ -221,6 +221,7 @@ export const HEAT = { seenT: 0, evade: 0, bustT: 0, rivalCool: 0, losT: 0, seen:
 export const heatLevel = () => Math.floor(G.heat + 1e-6);
 export function crime(type, x, z, extra = 0) {
   if (G.mission && G.mission.noHeat) return;
+  if (G.onCrime) G.onCrime(type);   // XP + Street Cred (main.js)
   let amt = (CRIME[type] || 0) + extra;
   const seen = G.peds.some(p => (p.kind === 'cop' || p.kind === 'rival') && !p.dead && dist2(p.x, p.z, x, z) < T.sight * T.sight) ||
     G.cars.some(c => c.cop && !c.dead && c.driver && dist2(c.x, c.z, x, z) < T.sight * T.sight * 0.6);

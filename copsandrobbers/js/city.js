@@ -137,6 +137,7 @@ export function buildCity() {
   tag(SPOTS.safehouse.b, 'safehouse'); tag(SPOTS.chop.b, 'chop'); tag(SPOTS.bar.b, 'bar'); tag(SPOTS.pharmacy.b, 'pharmacy');
   tag(SPOTS.warehouse.b, 'warehouse'); tag(SPOTS.precinct.b, 'precinct'); tag(SPOTS.park.b, 'park'); tag(SPOTS.gym.b, 'gym');
   SPOTS.stores.forEach((s, i) => tag(s.b, 'store' + i));
+  for (const k of ['studio', 'rowhouse', 'penthouse', 'laundromat', 'carwash', 'pizza']) tag(SPOTS[k].b, k);
 
   for (let bx = 0; bx < NBLK; bx++) {
     CITY.blockKind[bx] = [];
@@ -242,6 +243,12 @@ function buildSpecial(name, bx, bz, ix0, iz0, ix1, iz1, mb, signs) {
     warehouse: { w: 30, d: 20, h: 11, mat: 'stucco', tint: '#9a9a90', sign: null },
     precinct: { w: 30, d: 18, h: 14, mat: 'tower', tint: '#c8ccd4', sign: ['POLICE', '#1a2a5a', '#ffffff'] },
     gym: { w: 26, d: 16, h: 10, mat: 'glass', tint: '#ffffff', sign: ['IRON GYM', '#1a1a1a', '#ff8a1a'] },
+    studio: { w: 12, d: 10, h: 9, mat: 'brick', tint: '#d8c8c0', sign: null },
+    rowhouse: { w: 18, d: 10, h: 10, mat: 'brick', tint: '#c8a8a0', sign: null },
+    penthouse: { w: 24, d: 18, h: 62, mat: 'glass', tint: '#f0f0ff', sign: ['THE SUMMIT', '#0a0a0a', '#e8c030'] },
+    laundromat: { w: 14, d: 10, h: 6, mat: 'stucco', tint: '#d8e0e8', sign: ['LAUNDROMAT', '#2a6ab8', '#ffffff'] },
+    carwash: { w: 20, d: 12, h: 6, mat: 'stucco', tint: '#e0e8f0', sign: ['CAR WASH', '#1a8ac8', '#ffffff'] },
+    pizza: { w: 12, d: 10, h: 7, mat: 'brick', tint: '#e0c8b0', sign: ['PIZZA', '#c81e1e', '#ffe080'] },
   }[name] || { w: 12, d: 10, h: 6, mat: bz < 3 ? 'stucco' : 'brick', tint: '#e0d8d0', sign: ['CORNER STORE', '#c81e1e', '#ffffff'] };
   const cxm = (ix0 + ix1) / 2, czm = (iz0 + iz1) / 2;
   let L, door, out, a;

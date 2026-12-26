@@ -45,7 +45,15 @@ export const SPOTS = {
   precinct: { b: [3, 0], side: 's' },
   park: { b: [2, 1] },
   stores: [{ b: [0, 4], side: 'e' }, { b: [3, 4], side: 's' }, { b: [1, 1], side: 's' }, { b: [5, 2], side: 'w' }],
-  gym: { b: [3, 1], side: 'e' },        // the Joyride car is parked outside
+  gym: { b: [3, 1], side: 'e' },
+  // homes you can buy (open world)
+  studio: { b: [4, 3], side: 'n' },
+  rowhouse: { b: [2, 5], side: 'n' },
+  penthouse: { b: [2, 0], side: 's' },
+  // businesses you can buy
+  laundromat: { b: [5, 4], side: 'w' },
+  carwash: { b: [1, 5], side: 'n' },
+  pizza: { b: [5, 1], side: 'w' },
 };
 
 // ---------------------------------------------------------------- tuning
@@ -117,3 +125,45 @@ export const CRIME = {
   punch: 0.15, mug: 0.4, carjack: 0.4, shots: 0.06, kill: 1.0, hitrun: 0.6,
   store: 2.0, hitCop: 1.0, killCop: 1.6, sale: 0, explode: 1.0,
 };
+
+// =====================================================================
+// OPEN WORLD (Dec 26 2026): levels, Street Cred, jobs, homes, businesses, markets
+// =====================================================================
+// ranks by level (Elijah approved the names)
+export const RANKS = [[1, 'NOBODY'], [3, 'CORNER BOY'], [6, 'HUSTLER'], [10, 'SHOOTER'], [15, 'EARNER'], [21, 'LIEUTENANT'], [30, 'BOSS'], [40, 'KINGPIN']];
+export const xpFor = L => Math.round(100 * Math.pow(L, 1.5));   // XP needed to go from level L to L+1
+// Street Cred bands (0..100). CROSSED OVER is exactly 0.
+export const CRED_BANDS = [[80, 'SOLID', '#7dff8a'], [50, 'TRUSTED', '#ffd23a'], [25, 'SKETCHY', '#ff8a2a'], [1, 'RAT', '#ff3a3a'], [0, 'CROSSED OVER', '#a060ff']];
+export const CRED = {   // how actions move Street Cred
+  store: 2, job: 4, mug: 0.3, sale: 0.15, killCop: 1, online: 0.5,
+  tip: -8, fix: -5, bailout: -5,
+};
+// street jobs (played in the city). lvl = unlock level, cred = minimum Street Cred (crew jobs)
+export const JOBS = [
+  { id: 'stickup', name: 'STORE STICKUP', lvl: 1, cred: 0, xp: 40, desc: 'Rob a corner store and get away.' },
+  { id: 'cartheft', name: 'CAR THEFT', lvl: 2, cred: 0, xp: 60, desc: 'Steal a car for ' + NAMES.chop + '. Deliver it in one piece.' },
+  { id: 'collections', name: 'COLLECTIONS', lvl: 4, cred: 25, xp: 80, desc: 'Three people owe ' + NAMES.boss + '. Collect.' },
+  { id: 'pharmacy', name: 'PHARMACY BREAK-IN', lvl: 7, cred: 25, xp: 120, desc: 'Night job. Pick the lock, grab the stock, watch the guard.' },
+  { id: 'deal', name: 'THE BUY', lvl: 10, cred: 50, xp: 200, desc: 'Watch ' + NAMES.fixer + '\'s back at a big buy. It might be a setup.' },
+];
+// online jobs (laptop at home). cd = real minutes between runs
+export const ONLINE = [
+  { id: 'phish', name: 'PHISHING EMAILS', lvl: 1, pay: [80, 200], xp: 10, cd: 2, fail: 0.1 },
+  { id: 'fakestore', name: 'FAKE ONLINE STORE', lvl: 4, pay: [300, 700], xp: 25, cd: 5, fail: 0.15 },
+  { id: 'pump', name: 'CRYPTO PUMP AND DUMP', lvl: 9, pay: [1000, 3000], xp: 60, cd: 10, fail: 0.2 },
+  { id: 'ransom', name: 'RANSOMWARE', lvl: 16, pay: [4000, 10000], xp: 150, cd: 20, fail: 0.25 },
+];
+// homes: base price (times the neighborhood's market index), stash cap, garage size
+export const HOMES = {
+  crashpad: { name: 'CRASH PAD', hood: 'flats', base: 0, stash: 2500, garage: 1, lvl: 1, free: true },
+  studio: { name: 'FLATS STUDIO', hood: 'flats', base: 15000, stash: 50000, garage: 2, lvl: 3 },
+  rowhouse: { name: 'FLATS ROWHOUSE', hood: 'flats', base: 90000, stash: 500000, garage: 3, lvl: 10 },
+  penthouse: { name: 'DOWNTOWN PENTHOUSE', hood: 'down', base: 2500000, stash: Infinity, garage: 6, lvl: 25 },
+};
+// businesses: earn per real hour while you're away, up to cap hours. Upgrades: +50% each, 2 levels.
+export const BUSINESSES = {
+  laundromat: { name: 'LAUNDROMAT', price: 40000, rate: 400, lvl: 3 },
+  carwash: { name: 'CAR WASH', price: 120000, rate: 1100, lvl: 8 },
+  pizza: { name: 'PIZZA PLACE', price: 350000, rate: 2800, lvl: 15 },
+};
+export const BIZ_CAP_HOURS = 8;

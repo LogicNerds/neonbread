@@ -235,6 +235,7 @@ h1.red{text-shadow:0 0 22px var(--red),5px 5px 0 #000}
 #tBrake{right:calc(max(18px,env(safe-area-inset-right)) + 96px);bottom:calc(max(18px,env(safe-area-inset-bottom)) + 96px);width:66px;height:66px;display:none;font-size:8px;border-color:rgba(120,170,255,.75);background:rgba(43,107,255,.14)}
 #touch.car #tBrake{display:flex}
 #tPause{top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));width:48px;height:48px;background:rgba(0,0,0,.25)}
+#tPhone{top:max(10px,env(safe-area-inset-top));left:calc(max(10px,env(safe-area-inset-left)) + 140px);width:48px;height:48px;font-size:7px;background:rgba(0,0,0,.25);border-color:rgba(125,255,138,.7)}
 .paw{width:26px;height:26px;fill:currentColor;display:block;pointer-events:none}
 #rotate{position:fixed;inset:0;z-index:999;display:none;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle,#101a3a 0%,#04040c 75%);text-align:center}
 #rotate.on{display:flex}
@@ -909,7 +910,7 @@ body.playing #view{cursor:crosshair}
   const SDK_URL = 'https://www.gstatic.com/firebasejs/10.12.2/';
   const SYNC_KEYS = [TK_KEY, NAME_KEY, 'chonx26_save_v1', 'cheekyops_save_v1', 'fiveo_save_v1', 'gta-week', 'cheekyops_best', 'fiveo_best', 'bodykaren26_best', 'yeet26_best', 'gta-bestweek', 'pedxing_best', 'pedxing_cash', 'pedxing_cars', 'pedxing_car', 'pedxing_paint', 'copsrobbers_save_v1'];
   const BEST_KEYS = ['cheekyops_best', 'fiveo_best', 'bodykaren26_best', 'yeet26_best', 'gta-bestweek', 'pedxing_best'];
-  const PROGRESS = { chonx26_save_v1: s => +s.level || 0, cheekyops_save_v1: s => (s.missions || []).filter(m => m && (m.done || m.locked)).length, 'gta-week': s => +s.dayIdx || 0, fiveo_save_v1: s => +s.stages || 0, copsrobbers_save_v1: s => (+s.mission || 0) * 1e6 + (+s.rep || 0) };
+  const PROGRESS = { chonx26_save_v1: s => +s.level || 0, cheekyops_save_v1: s => (s.missions || []).filter(m => m && (m.done || m.locked)).length, 'gta-week': s => +s.dayIdx || 0, fiveo_save_v1: s => +s.stages || 0, copsrobbers_save_v1: s => (+s.level || +s.mission || 0) * 1e7 + (+s.xp || 0) };
   // keys that only make sense together: on the first sign-in the whole group comes from whichever side is further along
   const GROUPS = [{ keys: ['pedxing_cash', 'pedxing_cars', 'pedxing_car', 'pedxing_paint'], score: g => { const c = pj(g.pedxing_cars); return (Array.isArray(c) ? c.length : 0) * 1e9 + (+g.pedxing_cash || 0); } }];
   const UID_KEY = 'nb_sync_uid', BASE_KEY = 'nb_sync_base', PEND_KEY = 'nb_email_pending';
@@ -1802,6 +1803,7 @@ body.playing #view{cursor:crosshair}
   <div class="tb" id="tAction"><span>ACTION</span></div>
   <div class="tb" id="tWeapon"><span>GUN</span></div>
   <div class="tb" id="tBrake"><span>BRAKE</span></div>
+  <div class="tb" id="tPhone" aria-label="Phone"><span>PHONE</span></div>
   <div class="tb" id="tPause" aria-label="Pause"><svg class="paw" viewBox="0 0 24 24" aria-hidden="true"><ellipse cx="12" cy="15.8" rx="5.6" ry="4.6"/><ellipse cx="4.8" cy="9.8" rx="2.1" ry="2.7" transform="rotate(-22 4.8 9.8)"/><ellipse cx="9.3" cy="5.7" rx="2.1" ry="2.8" transform="rotate(-6 9.3 5.7)"/><ellipse cx="14.7" cy="5.7" rx="2.1" ry="2.8" transform="rotate(6 14.7 5.7)"/><ellipse cx="19.2" cy="9.8" rx="2.1" ry="2.7" transform="rotate(22 19.2 9.8)"/></svg></div>
 </div>
 <div id="stage">
@@ -1824,7 +1826,7 @@ body.playing #view{cursor:crosshair}
     <div class="panel"><h1 id="creatorTitle">WHO ARE YOU?</h1><div class="menu" id="creatorMenu"></div><div class="note" id="creatorNote"></div></div>
   </div>
   <div class="screen" id="safe">
-    <div class="panel"><h1>SAFE HOUSE</h1><div class="stats" id="safeStats"></div><div class="menu" id="safeMenu"></div><div class="note" id="safeNote"></div></div>
+    <div class="panel"><h1 id="safeTitle">HOME</h1><div class="stats" id="safeStats"></div><div class="menu" id="safeMenu"></div><div class="note" id="safeNote"></div></div>
   </div>
   <div class="screen" id="list">
     <div class="panel"><h1 id="listTitle"></h1><div class="stats" id="listInfo"></div><div class="menu" id="listMenu"></div><div class="note" id="listNote"></div></div>
