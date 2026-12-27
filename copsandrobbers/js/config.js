@@ -154,11 +154,12 @@ export const ONLINE = [
   { id: 'ransom', name: 'RANSOMWARE', lvl: 16, pay: [4000, 10000], xp: 150, cd: 20, fail: 0.25 },
 ];
 // homes: base price (times the neighborhood's market index), stash cap, garage size
+// stash limit = twice what the next home up costs right now (moves with the housing market); the penthouse has no limit
 export const HOMES = {
-  crashpad: { name: 'CRASH PAD', hood: 'flats', base: 0, stash: 2500, garage: 1, lvl: 1, free: true },
-  studio: { name: 'FLATS STUDIO', hood: 'flats', base: 15000, stash: 50000, garage: 2, lvl: 3 },
-  rowhouse: { name: 'FLATS ROWHOUSE', hood: 'flats', base: 90000, stash: 500000, garage: 3, lvl: 10 },
-  penthouse: { name: 'DOWNTOWN PENTHOUSE', hood: 'down', base: 2500000, stash: Infinity, garage: 6, lvl: 25 },
+  crashpad: { name: 'CRASH PAD', hood: 'flats', base: 0, next: 'studio', garage: 1, lvl: 1, free: true },
+  studio: { name: 'FLATS STUDIO', hood: 'flats', base: 15000, next: 'rowhouse', garage: 2, lvl: 3 },
+  rowhouse: { name: 'FLATS ROWHOUSE', hood: 'flats', base: 90000, next: 'penthouse', garage: 3, lvl: 10 },
+  penthouse: { name: 'DOWNTOWN PENTHOUSE', hood: 'down', base: 2500000, next: null, garage: 6, lvl: 25 },
 };
 // businesses: earn per real hour while you're away, up to cap hours. Upgrades: +50% each, 2 levels.
 export const BUSINESSES = {

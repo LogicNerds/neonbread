@@ -44,7 +44,8 @@ export function pay(n) {
   const a = Math.min(s.cash, n); s.cash -= a; s.stash -= (n - a);
   return true;
 }
-export function stashCap() { return HOMES[G.save.home].stash; }
+export function stashCapFor(id) { const n = HOMES[id].next; return n ? 2 * homePrice(n) : Infinity; }
+export function stashCap() { return stashCapFor(G.save.home); }
 
 // ---------------------------------------------------------------- markets (housing + drugs), stepped in real time
 // housing: one price index per neighborhood, a step every 5 real minutes, news events now and then

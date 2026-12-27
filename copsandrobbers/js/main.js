@@ -11,7 +11,7 @@ import { makePlayer, buildPlayerModel, updatePlayer, updateCamera, garageSpot, u
 import { JOB_DEFS, MX, cleanupJob, clearMarks, jobInfo } from './jobs.js';
 import { buildRooms, updateRoom, roomAI, roomHit, resetRoom } from './interior.js';
 import { newSave, loadSave, writeSave, hasSave, signedIn } from './save.js';
-import { addXP, addCred, credBand, rankName, pay, canPay, wealth, stashCap, tickMarkets, tickRaids, homePrice, homeSellPrice, sellPrice, buyPrice, bizEarned, bizRate, collectBiz, bizUpCost } from './economy.js';
+import { addXP, addCred, credBand, rankName, pay, canPay, wealth, stashCap, stashCapFor, tickMarkets, tickRaids, homePrice, homeSellPrice, sellPrice, buyPrice, bizEarned, bizRate, collectBiz, bizUpCost } from './economy.js';
 import { show, hideScreens, menu, refresh, navMenus, say, dialogOn, tickDialog, initDialog, initHud, resizeHud, drawHud, drawBigMap } from './ui.js';
 
 G.stats = {};
@@ -288,7 +288,7 @@ function stashMenu() {
     { label: 'WITHDRAW $1,000', cls: 'alt', action: () => wd(1000) },
     { label: 'WITHDRAW ALL', cls: 'alt', action: () => wd(Infinity) },
   ], homeMenu, 'ON YOU <b>' + fmt$(s.cash) + '</b> &nbsp; STASH <b>' + fmt$(s.stash) + '</b> / ' + (cap === Infinity ? 'NO LIMIT' : fmt$(cap)),
-  'ONLY YOU CAN TOUCH YOUR STASH. CASH ON YOU IS 10% GONE IF YOU GET WASTED OR BUSTED.');
+  'ONLY YOU CAN TOUCH YOUR STASH. CASH ON YOU IS 10% GONE IF YOU GET WASTED OR BUSTED. THE LIMIT IS TWICE WHAT THE NEXT HOME UP COSTS, SO IT MOVES WITH THE MARKET. IF IT DROPS BELOW WHAT YOU HAVE, NOTHING IS LOST: YOU JUST CAN\'T PUT MORE IN.');
 }
 function supplier() {
   const s = G.save, items = [];
@@ -445,7 +445,7 @@ function property(back) {
   for (const id in HOMES) {
     const H = HOMES[id]; if (H.free) continue;
     const owned = s.homes[id] != null, price = homePrice(id), lock = s.level < H.lvl;
-    if (!owned) items.push({ label: 'BUY ' + H.name + '  ' + fmt$(price), sub: lock ? 'UNLOCKS AT LEVEL ' + H.lvl : 'STASH ' + (H.stash === Infinity ? 'NO LIMIT' : fmt$(H.stash)) + ', GARAGE ' + H.garage, dis: lock, action: () => buyHome(id, () => property(back)) });
+    if (!owned) items.push({ label: 'BUY ' + H.name + '  ' + fmt$(price), sub: lock ? 'UNLOCKS AT LEVEL ' + H.lvl : 'STASH ' + (stashCapFor(id) === Infinity ? 'NO LIMIT' : fmt$(stashCapFor(id)) + ' (MOVES WITH THE MARKET)') + ', GARAGE ' + H.garage, dis: lock, action: () => buyHome(id, () => property(back)) });
     else items.push({ label: 'SELL ' + H.name + '  +' + fmt$(homeSellPrice(id)), sub: 'YOU PAID ' + fmt$(s.homes[id]) + (s.home === id ? '. YOU LIVE HERE' : ''), cls: 'red', action: () => sellHome(id, () => property(back)) });
   }
   for (const id in BUSINESSES) {
@@ -475,7 +475,7 @@ function sellHome(id, again) {
   const s = G.save, price = homeSellPrice(id);
   // the stash moves with you; anything over the next home's limit goes in your pocket
   delete s.homes[id];
-  if (s.home === id) s.home = Object.keys(s.homes).sort((a, b) => HOMES[b].stash - HOMES[a].stash)[0] || 'crashpad';
+  if (s.home === id) s.home = Object.keys(s.homes).sort((a, b) => HOMES[b].base - HOMES[a].base)[0] || 'crashpad';
   if (s.stash > stashCap()) { s.cash += s.stash - stashCap(); s.stash = stashCap(); }
   s.garage = s.garage.slice(0, HOMES[s.home].garage);
   s.cash += price; Snd.sfx('cash'); toast('SOLD +' + fmt$(price), '#7dff8a');
