@@ -275,6 +275,8 @@ function buildSpecial(name, bx, bz, ix0, iz0, ix1, iz1, mb, signs) {
   const place = { x: out.x, z: out.z, a, door, name, b: [bx, bz] };
   if (name.startsWith('store')) { place.store = true; CITY.stores.push(place); }
   CITY.places[name] = place;
+  // the gun fence works the back alley behind the bar
+  if (name === 'bar' && side === 's') CITY.places.fence = { x: ix1 - 2.6, z: L.z0 - 2.75, a: Math.PI / 2, name: 'fence', alley: true };
   // filler buildings on the far half of the block
   const lots = [];
   const f = 1.5;

@@ -9,7 +9,7 @@ import { WEAPONS, WEAPON_ORDER, CARS, PRODUCT, T, NAMES, blkMin, SPOTS } from '.
 import { roomActions, enterRoom } from './interior.js';
 import { sellPrice, homePrice, bizEarned, canPay, pay, level } from './economy.js';
 import { HOMES, BUSINESSES } from './config.js';
-import { fire, hurtPlayer, hitPerson, crime, heatLevel, scare, toast, ejectDriver, moveCar, addPerson, randomLook, vol, damageCar, onHeatClear, HEAT } from './world.js';
+import { setHeat, fire, hurtPlayer, hitPerson, crime, heatLevel, scare, toast, ejectDriver, moveCar, addPerson, randomLook, vol, damageCar, onHeatClear, HEAT } from './world.js';
 
 const fwd = a => [Math.sin(a), Math.cos(a)];
 const right = a => [-Math.cos(a), Math.sin(a)];
@@ -123,7 +123,11 @@ function interactions() {
     if (p.dead || p.car || p.knock > 0) continue;
     const d = dist(pl.x, pl.z, p.x, p.z); if (d > 2.2) continue;
     if (p.kind === 'buyer' && sellable()) out.push({ label: 'SELL ' + PRODUCT[sellable()].name + ' (' + fmt$(salePrice(sellable(), p)) + ')', fn: () => sellTo(p), pri: 2 });
-    else if (p.kind === 'ped' && p.state !== 'handsup' && p.state !== 'flee') out.push({ label: 'MUG', fn: () => mug(p), pri: 0 });
+    else if (p.kind === 'ped' && p.state !== 'handsup' && p.state !== 'flee') {
+      // anyone might buy: offer first; if they say no you can mug them or walk away
+      if (sellable() && !p.asked) out.push({ label: 'OFFER ' + PRODUCT[sellable()].name + ' (' + fmt$(offerPrice(sellable(), p)) + ')', fn: () => offer(p), pri: 0.5 });
+      else out.push({ label: p.asked === 'no' ? 'MUG THEM (OR WALK AWAY)' : 'MUG', fn: () => mug(p), pri: 0 });
+    }
   }
   // homes: yours (enter / move in) or for sale
   for (const id in HOMES) {
@@ -140,11 +144,31 @@ function interactions() {
     if (b) {
       if (b.raidUntil > Date.now()) out.push({ label: B.name + ': CLOSED AFTER A RAID', fn: () => Snd.sfx('deny'), pri: 3 });
       else out.push({ label: 'COLLECT FROM YOUR ' + B.name + ' (' + fmt$(bizEarned(id)) + ')', fn: () => { if (G.onCollect) G.onCollect(id); }, pri: 3 });
-    } else out.push({ label: 'BUY THIS ' + B.name + ' ' + fmt$(B.price) + (level() < B.lvl ? ' (LEVEL ' + B.lvl + ')' : ''), fn: () => { if (G.onBuyBiz) G.onBuyBiz(id); }, pri: 3 });
+    }
   }
+  // everything you don't own can be robbed: corner stores, the pharmacy (daytime), businesses
+  for (const t of robTargets()) {
+    const P = t.place; if (dist2(pl.x, pl.z, P.x, P.z) > 9) continue;
+    if (t.closed) out.push({ label: t.closed, fn: () => Snd.sfx('deny'), pri: 1 });
+    else out.push({ label: 'GO INSIDE' + (t.biz ? ' (FOR SALE ' + fmt$(BUSINESSES[t.biz].price) + ')' : ''), fn: () => enterPlace(t), pri: 2 });
+  }
+  // the gun fence
+  const F = G.fence;
+  if (F && !F.dead && !F.car && F.kind === 'npc' && dist(pl.x, pl.z, F.x, F.z) < 2.4) out.push({ label: 'SELL GUNS TO THE FENCE', fn: () => { if (heatLevel() >= 1) { toast('FENCE: "NOT WITH THE HEAT ON YOU."', '#ff6a6a'); Snd.sfx('deny'); return; } if (G.onFence) G.onFence(); }, pri: 3 });
+  return out;
+}
+// robbable places, with why they're shut (or null) and what's inside
+export function robTargets() {
+  const out = [];
   for (const s of CITY.stores) {
     if (G.mission && G.mission.store === s) continue;
-    if (dist2(pl.x, pl.z, s.x, s.z) < 9) out.push(s.cool > G.t ? { label: 'CLOSED. COME BACK LATER', fn: () => Snd.sfx('deny'), pri: 1 } : { label: 'GO INSIDE', fn: () => enterStore(s), pri: 2 });
+    out.push({ place: s, kind: 'store', guards: s.b[1] < 3 ? 1 : 0, closed: s.cool > G.t ? 'CLOSED. COME BACK LATER' : null });
+  }
+  const ph = CITY.places.pharmacy;
+  if (ph && !(G.mission && G.mission.id === 'pharmacy')) out.push({ place: ph, kind: 'pharmacy', guards: 1, closed: ph.cool > G.t ? 'CLOSED. COME BACK LATER' : G.night ? 'CLOSED FOR THE NIGHT' : null });
+  for (const id in BUSINESSES) {
+    const P = CITY.places[id]; if (!P || G.save.biz[id]) continue;
+    out.push({ place: P, kind: id, biz: id, guards: 0, closed: P.cool > G.t ? 'CLOSED. COME BACK LATER' : null });
   }
   return out;
 }
@@ -208,6 +232,41 @@ function sellTo(p) {
   if (p.sold >= 3) { p.kind = 'ped'; p.state = 'walk'; p.home = null; const b = p.spot; if (b) b.cool = G.t + 150; toast('THAT BUYER\'S DONE FOR NOW', '#bbbbbb'); }
   if (G.onSale) G.onSale();
 }
+// random people pay a bit less than corner buyers, and saying no can go badly for you
+function offerPrice(k, p) { return Math.round(sellPrice(k, p.z < 0) * 0.8); }
+function offer(p) {
+  const k = sellable(), pl = G.player; if (!k) return;
+  p.asked = 'no'; p.a = angTo(p.x, p.z, pl.x, pl.z); p.state = 'stand'; p.spd = 0; p.faceP = true;
+  const back = ms => setTimeout(() => { if (!p.dead && p.kind === 'ped' && p.state === 'stand' && !p.home) { p.state = 'walk'; p.faceP = false; } }, ms);
+  let yes = 0.35 + (p.z > 0 ? 0.15 : 0) + (G.night ? 0.1 : 0);
+  if (G.save.cred < 25) yes = 0.1;
+  if (Math.random() < yes) {
+    p.asked = 'yes';
+    const price = offerPrice(k, p);
+    G.save.product[k]--; G.save.cash += price;
+    toast(pick(['"YEAH, ALRIGHT."', '"FINALLY. YES."', '"KEEP IT QUIET."']) + ' SOLD ' + PRODUCT[k].name + ' +' + fmt$(price), '#7dff8a'); Snd.sfx('cash');
+    crime('sale', p.x, p.z); G.stats.sales = (G.stats.sales || 0) + 1;
+    if (G.onSale) G.onSale();
+    back(1200);
+    return;
+  }
+  const r = Math.random();
+  if (r < 0.04) {   // undercover
+    p.asked = 'cop';
+    toast('"UNDERCOVER. YOU\'RE UNDER ARREST."', '#ff3a3a'); Snd.sfx('alarm');
+    G.actionLock = true;
+    setTimeout(() => { G.actionLock = false; if (!G.player.dead && G.onBusted) G.onBusted(); }, 1400);
+    return;
+  }
+  if (r < 0.19) {   // calls it in
+    toast('"I\'M CALLING THE COPS!"', '#ff6a6a');
+    scare(p, pl.x, pl.z); setHeat(Math.max(G.heat, 1));
+    return;
+  }
+  back(4500);
+  toast(pick(['"NAH, I\'M GOOD."', '"NOT INTERESTED."', '"GET AWAY FROM ME."']) + ' MUG THEM OR WALK AWAY', '#ffd23a');
+  Snd.sfx('deny');
+}
 function enterSafe() {
   const lvl = heatLevel();
   const copNear = G.peds.some(p => (p.kind === 'cop' || p.kind === 'rival') && !p.dead && dist2(p.x, p.z, G.player.x, G.player.z) < 1600);
@@ -237,11 +296,12 @@ function sellToChop() {
   toast('SOLD TO ' + NAMES.chop + ' +' + fmt$(price), '#7dff8a'); Snd.sfx('cash');
   if (G.autosave) G.autosave('SIDE JOB DONE');
 }
-// stores: walk inside (interior.js). Downtown stores have a security guard.
-function enterStore(s) {
-  enterRoom('store', s, {
-    guards: s.b[1] < 3 ? 1 : 0,
-    onRobbed: () => { s.cool = G.t + 300; if (!G.mission) onHeatClear(() => { if (!G.mission && G.autosave) G.autosave('STORE JOB DONE'); }); },
+// stores, the pharmacy and businesses: walk inside (interior.js). Downtown stores and the pharmacy have a guard.
+function enterPlace(t) {
+  const P = t.place;
+  enterRoom(t.kind, P, {
+    guards: t.guards, bizId: t.biz || null,
+    onRobbed: () => { P.cool = G.t + 300; if (!G.mission) onHeatClear(() => { if (!G.mission && G.autosave) G.autosave('ROBBERY DONE'); }); },
   });
 }
 
@@ -390,5 +450,18 @@ export function updateBuyers(dt) {
       b.p.down = b.down; b.p.spot = b; b.p.faceP = true;
     }
   }
+}
+// the gun fence: one guy in the alley behind the bar, there whenever you're near
+let fenceCool = 0;
+export function updateFence() {
+  const F = CITY.places.fence; if (!F || G.inside) return;
+  const pl = G.player, px = pl.car ? pl.car.x : pl.x, pz = pl.car ? pl.car.z : pl.z, d = dist(px, pz, F.x, F.z);
+  const f = G.fence;
+  if (f && (f.dead || !G.peds.includes(f))) { if (f.dead) fenceCool = G.t + 240; G.fence = null; }
+  if (!G.fence && d < 80 && G.t > fenceCool) {
+    G.fence = addPerson('npc', F.x, F.z, { gender: 'm', skin: pick(['#e0ac82', '#8d5a3b', '#5a3a22']), hair: 'short', hairCol: '#1a1410', shirt: '#2a2a2e', pants: '#1a1a1e', top: 'hoodie', hat: 'beanie', capCol: '#1a1a1e' }, { state: 'stand', home: [F.x, F.z], noDespawn: true, cash: irand(80, 200) });
+    G.fence.faceP = true; G.fence.isFence = true;
+  }
+  if (G.fence) G.fence.noDespawn = d < 140;
 }
 void burst; void vol; void damageCar; void HEAT; void pick;

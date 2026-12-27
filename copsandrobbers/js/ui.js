@@ -1,7 +1,7 @@
 // Screens (title, creator, safe house, shops, pause, results), dialogue boxes with portraits,
 // menu navigation (keyboard / controller / touch) and the in-game HUD.
 import { THREE, R } from './gfx.js';
-import { CITY, blockAt } from './city.js';
+import { CITY, blockAt, rayHit } from './city.js';
 import { G, $, clamp, fmt$, angWrap } from './state.js';
 import { In, takeMenu } from './input.js';
 import { Snd } from './audio.js';
@@ -10,6 +10,7 @@ import { heatLevel, HEAT } from './world.js';
 import { ammo } from './play.js';
 import { rankName, credBand } from './economy.js';
 import { xpFor } from './config.js';
+import { mapPlaces, drawIcon, MC } from './marks.js';
 
 // ---------------------------------------------------------------- screens + menus
 const UI = { stack: [], menus: {} };
@@ -217,6 +218,8 @@ export function drawHud(dt) {
   // hurt vignette
   if (pl.hurtT > 0 || pl.hp < 30) { const k = Math.max(pl.hurtT * 2, pl.hp < 30 ? 0.25 + Math.sin(G.t * 6) * 0.1 : 0); const r = g.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.8); r.addColorStop(0, 'rgba(160,0,0,0)'); r.addColorStop(1, 'rgba(160,0,0,' + Math.min(0.6, k) + ')'); g.fillStyle = r; g.fillRect(0, 0, W, H); }
   if (G.mode === 'safe') { drawFade(g, W, H, dt); return; }
+  // ---- what each place is, floating over its door (crisp: drawn on the HUD, not in the 3D scene)
+  if (!G.inside) drawDoorTags(g, S);
   // ---- minimap (top left)
   const mr = 78 * S, mx = 14 * S + mr, my = 14 * S + mr;
   drawMinimap(g, mx, my, mr);
@@ -337,9 +340,14 @@ function drawMinimap(g, cx, cy, r) {
   // things on the map
   const toMap = (x, z) => { const dx = x - px, dz = z - pz; return [(-cy0 * dx + sy0 * dz) * zoom, (-sy0 * dx - cy0 * dz) * zoom]; };
   const dot = (x, z, col, size, clampEdge) => { let [mx, mz] = toMap(x, z); const d = Math.hypot(mx, mz); if (d > r - size) { if (!clampEdge) return; mx *= (r - size) / d; mz *= (r - size) / d; } g.fillStyle = col; g.fillRect(cx + mx - size / 2, cy + mz - size / 2, size, size); };
-  const sh = CITY.places.safehouse; dot(sh.x, sh.z, '#ffd23a', 8, true);
   const sz = r / 70;
-  for (const s of CITY.stores) dot(s.x, s.z, s.cool > G.t ? '#5a5a5a' : '#7dff8a', 5);
+  // places: lettered icons (home is pinned to the edge so you can always find it)
+  const isz = Math.max(10, r / 6.5);
+  for (const m of mapPlaces()) {
+    let [mx, mz] = toMap(m.P.x, m.P.z); const d = Math.hypot(mx, mz);
+    if (d > r - isz * 0.7) { if (!m.big) continue; mx *= (r - isz * 0.7) / d; mz *= (r - isz * 0.7) / d; }
+    drawIcon(g, cx + mx, cy + mz, isz, m);
+  }
   for (const b of CITY.buyers) if (b.p && b.p.kind === 'buyer' && (G.save.product.weed + G.save.product.pills > 0)) dot(b.x, b.z, '#a8e0a0', 5);
   for (const c of G.cars) if (c.responder && !c.dead && !c.leaving) dot(c.x, c.z, Math.floor(G.t * 6) % 2 ? '#ff2a2a' : '#3a6aff', 6);
   for (const p of G.peds) if (!p.dead && !p.car && (p.kind === 'cop' || p.kind === 'rival' || p.kind === 'gang')) dot(p.x, p.z, p.kind === 'gang' ? '#ff8a2a' : '#6a9aff', 4);
@@ -352,3 +360,39 @@ function drawMinimap(g, cx, cy, r) {
   void angWrap;
 }
 void blockAt;
+
+function drawDoorTags(g, S) {
+  const pl = G.player, px = pl.car ? pl.car.x : pl.x, pz = pl.car ? pl.car.z : pl.z;
+  for (const m of mapPlaces()) {
+    const P = m.P, door = P.door || P, d = Math.hypot(door.x - px, door.z - pz);
+    if (d > 50 || d < 1.2) continue;
+    const p = project(door.x + Math.sin(P.a || 0) * 0.6, m.low ? 2.9 : 6.2, door.z + Math.cos(P.a || 0) * 0.6); if (!p.ok) continue;
+    const k = clamp(1.25 - d / 60, 0.45, 1) * S, a = clamp((50 - d) / 10, 0, 1) * (rayHit(px, pz, door.x + Math.sin(P.a || 0) * 1.2, door.z + Math.cos(P.a || 0) * 1.2, 1.5) < 0.98 ? 0.3 : 1);
+    g.globalAlpha = a;
+    drawIcon(g, p.x, p.y - 30 * k, 30 * k, m);
+    txt(g, m.label, p.x, p.y - 8 * k, 12 * k, '#ffffff', 'center');
+    if (m.sub) txt(g, m.sub, p.x, p.y + 10 * k, 9 * k, m.fill === MC.off ? '#a0a0a8' : m.edge && m.sub.includes('ROB') ? '#ffb0b0' : m.fill, 'center');
+    g.globalAlpha = 1;
+  }
+}
+
+// ---------------------------------------------------------------- the phone map: the whole city, north up
+export function drawBigMap(cv) {
+  const g = cv.getContext('2d'), W = cv.width, k = W / hud.map.width, o = hud.mapO;
+  const P = (x, z) => [(x + o) * k, (z + o) * k];
+  g.imageSmoothingEnabled = false;
+  g.fillStyle = '#0a0b10'; g.fillRect(0, 0, W, W);
+  g.drawImage(hud.map, 0, 0, W, W);
+  // neighborhood names
+  g.font = '18px "Press Start 2P", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,255,255,.35)';
+  g.fillText('DOWNTOWN', W / 2, 18); g.fillText(NAMES.flats || 'THE FLATS', W / 2, W - 18);
+  // corner buyers (when you have product)
+  if (G.save.product.weed + G.save.product.pills > 0) for (const b of CITY.buyers) { const [x, y] = P(b.x, b.z); g.fillStyle = '#a8e0a0'; g.fillRect(x - 5, y - 5, 10, 10); }
+  for (const m of mapPlaces()) { const [x, y] = P(m.P.x, m.P.z); drawIcon(g, x, y, m.big ? 48 : 40, m); }
+  for (const mk of G.markers) { const [x, y] = P(mk.x, mk.z); g.strokeStyle = '#ffd23a'; g.lineWidth = 4; g.beginPath(); g.arc(x, y, 16, 0, Math.PI * 2); g.stroke(); g.fillStyle = '#ffd23a'; g.fillRect(x - 5, y - 5, 10, 10); }
+  // you
+  const pl = G.player, px = pl.car ? pl.car.x : pl.x, pz = pl.car ? pl.car.z : pl.z, a = pl.car ? pl.car.a : pl.a, [x, y] = P(px, pz);
+  g.save(); g.translate(x, y); g.rotate(Math.PI - a); g.fillStyle = '#ffffff'; g.strokeStyle = '#000'; g.lineWidth = 3;
+  g.beginPath(); g.moveTo(0, -16); g.lineTo(12, 12); g.lineTo(0, 6); g.lineTo(-12, 12); g.closePath(); g.stroke(); g.fill(); g.restore();
+  void MC;
+}

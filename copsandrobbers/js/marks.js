@@ -1,0 +1,50 @@
+// Map marks: what every place in the city is, by color: on the minimap, the phone map and
+// floating over the doors (drawn by ui.js).
+//   RED   = you can rob it            BLUE = for sale (price shown)
+//   GOLD  = yours                     GREEN = you can sell here (C = cars, G = guns)
+// A business you don't own is blue with a red edge: it's for sale AND you can rob it.
+import { CITY } from './city.js';
+import { G, fmt$ } from './state.js';
+import { HOMES, BUSINESSES, NAMES } from './config.js';
+import { homePrice } from './economy.js';
+
+export const MC = { rob: '#ff3a3a', sale: '#3a7aff', mine: '#ffd23a', sell: '#3adf5a', off: '#6a6a70' };
+const BIZ_LETTER = { laundromat: 'L', carwash: 'W', pizza: 'Z' };
+const short$ = n => n >= 1e6 ? '$' + (n / 1e6).toFixed(n % 1e6 ? 1 : 0) + 'M' : n >= 1000 ? '$' + Math.round(n / 1000) + 'K' : fmt$(n);
+
+// every marked place right now: { id, x, z, fill, edge, letter, label, sub, doorY }
+export function mapPlaces() {
+  const out = [], s = G.save; if (!s) return out;
+  const pharmacyJob = G.mission && G.mission.id === 'pharmacy';
+  CITY.stores.forEach((P, i) => {
+    const shut = P.cool > G.t, job = G.mission && G.mission.store === P;
+    out.push({ id: 'store' + i, P, fill: shut ? MC.off : MC.rob, letter: 'S', label: 'CORNER STORE', sub: job ? 'YOUR JOB' : shut ? 'CLOSED FOR NOW' : 'ROB IT' });
+  });
+  const ph = CITY.places.pharmacy;
+  if (ph) { const shut = !pharmacyJob && (ph.cool > G.t || G.night); out.push({ id: 'pharmacy', P: ph, fill: shut ? MC.off : MC.rob, letter: '+', label: 'PHARMACY', sub: pharmacyJob ? 'YOUR JOB' : shut ? 'CLOSED' : 'ROB IT (GUARD)' }); }
+  for (const id in BUSINESSES) {
+    const P = CITY.places[id]; if (!P) continue;
+    const B = BUSINESSES[id], mine = !!s.biz[id], shut = P.cool > G.t;
+    out.push(mine ? { id, P, fill: MC.mine, letter: BIZ_LETTER[id], label: 'YOUR ' + B.name, sub: 'COLLECT HERE' }
+      : { id, P, fill: MC.sale, edge: shut ? MC.off : MC.rob, letter: BIZ_LETTER[id], label: B.name, sub: 'FOR SALE ' + short$(B.price) + (shut ? '' : ' OR ROB IT') });
+  }
+  for (const id in HOMES) {
+    const P = CITY.places[id === 'crashpad' ? 'safehouse' : id]; if (!P) continue;
+    const H = HOMES[id], home = s.home === id, owned = s.homes[id] != null;
+    if (home) out.push({ id: 'home-' + id, P, fill: MC.mine, letter: 'H', label: 'HOME', sub: H.name, big: true });
+    else if (owned) out.push({ id: 'home-' + id, P, fill: MC.mine, letter: 'H', label: 'YOUR ' + H.name, sub: 'MOVE IN HERE' });
+    else if (id !== 'crashpad') out.push({ id: 'home-' + id, P, fill: MC.sale, letter: 'H', label: H.name, sub: 'FOR SALE ' + short$(homePrice(id)) });
+  }
+  const ch = CITY.places.chop; if (ch) out.push({ id: 'chop', P: ch, fill: MC.sell, letter: 'C', label: 'CHOP SHOP', sub: 'SELL STOLEN CARS (' + NAMES.chop + ')' });
+  const f = CITY.places.fence; if (f) out.push({ id: 'fence', P: f, fill: MC.sell, letter: 'G', label: 'THE FENCE', sub: 'SELL GUNS (ALLEY BEHIND THE BAR)', low: true });
+  return out;
+}
+
+// one map icon: a colored square with a letter (used on the minimap and the phone map)
+export function drawIcon(g, x, y, sz, m) {
+  g.fillStyle = 'rgba(0,0,0,.7)'; g.fillRect(x - sz / 2 - 2, y - sz / 2 - 2, sz + 4, sz + 4);
+  if (m.edge) { g.fillStyle = m.edge; g.fillRect(x - sz / 2 - 2, y - sz / 2 - 2, sz + 4, sz + 4); }
+  g.fillStyle = m.fill; g.fillRect(x - sz / 2, y - sz / 2, sz, sz);
+  g.font = Math.round(sz * 0.62) + 'px "Press Start 2P", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.fillStyle = m.fill === MC.mine || m.fill === MC.sell ? '#000000' : '#ffffff'; g.fillText(m.letter, x + sz * 0.04, y + sz * 0.06);
+}

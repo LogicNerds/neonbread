@@ -7,12 +7,12 @@ import { NAMES, GORE_KEY, GAME_ID, WEAPONS, CLOTHES, BUY_CARS, CARS, CAR_COLORS,
 import { Snd } from './audio.js';
 import { In, initInput, pollInput, releaseLock, requestLock, resetTouchSticks, takeMenu } from './input.js';
 import { updateWorld, manageSpawns, clearWorld, clearHeat, heatLevel, addCar, addPerson, toast, GANG_LOOK } from './world.js';
-import { makePlayer, buildPlayerModel, updatePlayer, updateCamera, garageSpot, updateBuyers, exitCar, homePlace } from './play.js';
+import { makePlayer, buildPlayerModel, updatePlayer, updateCamera, garageSpot, updateBuyers, updateFence, exitCar, homePlace } from './play.js';
 import { JOB_DEFS, MX, cleanupJob, clearMarks, jobInfo } from './jobs.js';
 import { buildRooms, updateRoom, roomAI, roomHit, resetRoom } from './interior.js';
 import { newSave, loadSave, writeSave, hasSave, signedIn } from './save.js';
 import { addXP, addCred, credBand, rankName, pay, canPay, wealth, stashCap, tickMarkets, tickRaids, homePrice, homeSellPrice, sellPrice, buyPrice, bizEarned, bizRate, collectBiz, bizUpCost } from './economy.js';
-import { show, hideScreens, menu, refresh, navMenus, say, dialogOn, tickDialog, initDialog, initHud, resizeHud, drawHud } from './ui.js';
+import { show, hideScreens, menu, refresh, navMenus, say, dialogOn, tickDialog, initDialog, initHud, resizeHud, drawHud, drawBigMap } from './ui.js';
 
 G.stats = {};
 G.gore = lsGet(GORE_KEY) === 'low' ? 'low' : 'max';
@@ -37,7 +37,7 @@ function boot() {
   G.onWasted = () => over('wasted'); G.onBusted = () => over('busted');
   G.onEnterSafe = enterHome; G.autosave = autosave;
   G.onCrime = onCrime; G.onCredBand = now => { if (now === 'CROSSED OVER') G.pendingCrossed = true; };
-  G.onBuyHome = id => buyHome(id, null); G.onBuyBiz = id => buyBiz(id, null); G.onCollect = collectAt;
+  G.onBuyHome = id => buyHome(id, null); G.onBuyBiz = id => buyBiz(id, null); G.onCollect = collectAt; G.onFence = () => fenceMenu();
   R.camera.position.set(0, 60, 120); R.camera.lookAt(0, 0, 0);
   titleScreen();
   $('loading').style.display = 'none';
@@ -75,7 +75,7 @@ function loop(now) {
       updateWorld(dt);
       if (G.inside) updateRoom(dt);
       manageSpawns(dt);
-      updateBuyers(dt);
+      updateBuyers(dt); updateFence();
       tickRaids(dt, heatLevel());
       hitSquads(dt);
       if (G.mission && G.mission.def.update) G.mission.def.update(G.mission, dt);
@@ -306,12 +306,27 @@ function gunShop(foc = 0) {
     if (!w.own) items.push({ label: 'BUY ' + W.name + '  ' + fmt$(W.price), sub: lock ? 'UNLOCKS AT LEVEL ' + need[k] : W.ammoPack + ' ROUNDS INCLUDED', dis: lock, action: () => buy(W.price, () => { w.own = true; w.ammo += W.ammoPack; }, () => gunShop(i)) });
     else {
       items.push({ label: W.name + ' AMMO +' + W.ammoPack + '  ' + fmt$(W.ammoPrice), sub: 'YOU HAVE ' + w.ammo, action: () => buy(W.ammoPrice, () => { w.ammo += W.ammoPack; }, () => gunShop(i)) });
-      items.push({ label: 'SELL ' + W.name + '  +' + fmt$(Math.round(W.price / 2)), cls: 'red', action: () => { w.own = false; w.ammo = 0; s.cash += Math.round(W.price / 2); Snd.sfx('cash'); if (G.player.weapon === k) G.player.weapon = 'fists'; writeSave(); gunShop(i); } });
     }
   }
   const ai = items.length;
   items.push({ label: 'BODY ARMOR  ' + fmt$(ARMOR_PRICE), sub: 'ARMOR ' + Math.round(G.player.armor) + '/100', dis: G.player.armor >= 100, action: () => buy(ARMOR_PRICE, () => { G.player.armor = 100; s.armor = 100; }, () => gunShop(ai)) });
-  list('GUNS + AMMO', items, homeMenu, null, '', foc);
+  list('GUNS + AMMO', items, homeMenu, null, 'TO SELL A GUN, TAKE IT TO THE FENCE IN THE ALLEY BEHIND ' + NAMES.bar + ' (THE GREEN G ON THE MAP).', foc);
+}
+// the fence in the alley behind the bar buys guns for half what they cost
+function fenceMenu(foc = 0) {
+  G.mode = 'paused'; releaseLock(); hideTouch(); resetTouchSticks(); Snd.setEngine(false);
+  const s = G.save, items = [];
+  for (const k of ['pistol', 'smg', 'shotgun']) {
+    const W = WEAPONS[k], w = s.weapons[k]; if (!w || !w.own) continue;
+    const price = Math.round(W.price / 2), i = items.length;
+    items.push({ label: 'SELL YOUR ' + W.name + '  +' + fmt$(price), sub: w.ammo + ' ROUNDS GO WITH IT', cls: 'red', action: () => {
+      w.own = false; w.ammo = 0; s.cash += price; Snd.sfx('cash');
+      if (G.player.weapon === k) G.player.weapon = 'fists';
+      writeSave(); fenceMenu(i);
+    } });
+  }
+  if (!items.length) items.push({ label: 'YOU\'VE GOT NOTHING HE WANTS', dis: true });
+  list('THE FENCE', items, resume, null, '"HALF WHAT YOU PAID. NO QUESTIONS." BUY GUNS AT HOME.', foc);
 }
 function garage() {
   const s = G.save, cap = HOMES[s.home].garage, items = [];
@@ -469,6 +484,7 @@ function sellHome(id, again) {
 function buyBiz(id, again) {
   const s = G.save, B = BUSINESSES[id];
   if (s.level < B.lvl) { toast('UNLOCKS AT LEVEL ' + B.lvl, '#ff6a6a'); Snd.sfx('deny'); return; }
+  if (heatLevel() >= 1 && !again) { toast('LOSE THE HEAT FIRST', '#ff6a6a'); Snd.sfx('deny'); return; }
   if (!pay(B.price)) { toast('NOT ENOUGH MONEY (CASH + STASH)', '#ff6a6a'); Snd.sfx('deny'); return; }
   s.biz[id] = { up: 0, last: Date.now(), bank: 0, paid: B.price };
   Snd.sfx('clear'); toast('YOU OWN THE ' + B.name + '. COME BACK TO COLLECT', '#7dff8a');
@@ -505,12 +521,18 @@ function phone() {
   const s = G.save;
   list('PHONE', [
     { label: 'STREET JOBS', cls: 'red', action: () => jobsMenu(phone) },
+    { label: 'MAP', action: () => mapScreen(phone) },
     { label: 'PROPERTY + MARKET', action: () => property(phone) },
     { label: 'CALL ' + NAMES.rival, cls: 'alt', action: () => handler(phone) },
     { label: 'CLOSE', cls: 'alt', action: resume },
   ], resume,
   'LV <b>' + s.level + ' ' + rankName() + '</b> (' + s.xp + '/' + xpFor(s.level) + ' XP) &nbsp; CASH <b>' + fmt$(s.cash) + '</b> &nbsp; STASH <b>' + fmt$(s.stash) + '</b><br>STREET CRED <b style="color:' + credBand().col + '">' + Math.round(s.cred) + ' ' + credBand().name + '</b>',
   'THE LAPTOP, STASH, SUPPLIER AND SHOPS ARE AT HOME.', 0, true);
+}
+
+function mapScreen(back) {
+  show('mapScr'); drawBigMap($('bigMap'));
+  menu('mapMenu', [{ label: 'BACK', cls: 'alt', action: back }], { back });
 }
 
 // ---------------------------------------------------------------- crossed over (Street Cred hit 0)

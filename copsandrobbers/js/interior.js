@@ -5,7 +5,8 @@
 import { THREE, R, MB, VC, TEX, tileTex, setInside, setHandsUp } from './gfx.js';
 import { addCol, pushOut, rayHit } from './city.js';
 import { G, rand, irand, pick, clamp, dist, dist2, angWrap, angTo, fmt$ } from './state.js';
-import { NAMES, SKINS, HAIR_COLS } from './config.js';
+import { NAMES, SKINS, HAIR_COLS, BUSINESSES } from './config.js';
+import { level } from './economy.js';
 import { In } from './input.js';
 import { Snd } from './audio.js';
 import { addPerson, removePerson, randomLook, COP_LOOK, crime, setHeat, heatLevel, hurtPlayer, fire, toast, dropCash, HEAT } from './world.js';
@@ -33,7 +34,37 @@ export const ROOMS = {
     guardSpots: [[-8.5, -4.5], [8.5, 5.5]],
     guardRoute: [[-8.6, -3.6], [8.6, -3.6], [8.6, 6.2], [-8.6, 6.2]],
   },
+  // businesses you can buy (or rob while somebody else owns them)
+  laundromat: {
+    ox: 860, oz: 0, w: 16, d: 12, name: 'LAUNDROMAT', wall: '#dce8f0', shirt: '#2a6ab8', back: 'shelf', backCols: ['#2a7ad8', '#e8e8e8', '#ff8a2a', '#4aa84a'],
+    clerk: [-4.5, -4.8], counter: [-7, -4.2, -2, -3.4], register: [-4.5, -3.4],
+    shelves: [],
+    fixtures: [[0.5, -5.9, 7.9, -4.9, 'washer'], [7, -3.4, 7.9, 4.6, 'washer'], [-1.2, -0.6, 2.4, 0.6, 'washer'], [-7.9, 0.5, -7.3, 4.8, 'chairs'], [-5.6, 1.4, -3.8, 3.2, 'table']],
+    loot: [[2, -4.1, 'BREAK OPEN A COIN BOX'], [6.1, 1.6, 'BREAK OPEN A COIN BOX'], [0.6, 1.4, 'BREAK OPEN A COIN BOX'], [-4.7, 4, 'GRAB SOMEBODY\'S LAUNDRY BAG']],
+    walk: [[-5, -1.5], [-1, -2.6], [3, -2.8], [5, 0], [4.5, 3.5], [-2, 3], [0, 4.4], [-6, 0]],
+    guardSpots: [[5.5, 4.5]],
+  },
+  carwash: {
+    ox: 940, oz: 0, w: 16, d: 12, name: 'CAR WASH', wall: '#e0eaf4', shirt: '#1a8ac8', back: 'window',
+    clerk: [0, -4.8], counter: [-3, -4.2, 3, -3.4], register: [1.5, -3.4],
+    shelves: [[3.8, 1, 4.6, 4.4]],
+    fixtures: [[-7.9, -1.5, -7.1, 4.6, 'chairs'], [6.9, -3, 7.9, -1.8, 'vending'], [6.9, -0.6, 7.9, 0.6, 'vending'], [-4.6, -1, -2.6, 0.6, 'table']],
+    loot: [[6.2, -2.4, 'BREAK INTO THE VENDING MACHINE'], [6.2, 0, 'BREAK INTO THE VENDING MACHINE'], [3.1, 2.6, 'GRAB STUFF OFF THE SHELF']],
+    walk: [[-5.5, 2], [-1, 1.5], [1.5, -1.8], [-1.5, -2], [5.5, 3], [0, 4.2], [-5.5, -2.5]],
+    guardSpots: [[-5.8, -4.6]],
+  },
+  pizza: {
+    ox: 1020, oz: 0, w: 14, d: 12, name: 'PIZZA PLACE', wall: '#f0dcc0', shirt: '#c81e1e', hat: 'cap', back: 'oven',
+    clerk: [-1.5, -4.5], counter: [-5, -3.6, 5, -2.8], register: [-1.5, -2.8],
+    shelves: [],
+    fixtures: [[-5.8, -0.6, -4, 0.8, 'table'], [-0.9, 0, 0.9, 1.4, 'table'], [4, -0.6, 5.8, 0.8, 'table'], [-5.8, 2.8, -4, 4.2, 'table'], [4, 2.8, 5.8, 4.2, 'table']],
+    loot: [[3.8, -2, 'GRAB THE TIP JAR'], [1.7, 0.7, 'GRAB A WALLET OFF A TABLE']],
+    walk: [[-3, -1.6], [2.4, -1.6], [-2.6, 2.2], [2.6, 2.2], [0, 4.2], [-6, 1.8], [6, 1.8]],
+    guardSpots: [[5.6, -1.8]],
+  },
 };
+// what each robbable kind pays out of the register
+export const ROB_PAY = { store: [200, 480], pharmacy: [600, 1100], laundromat: [300, 650], carwash: [500, 950], pizza: [400, 800] };
 const WALL_H = 4;
 export function buildRooms() {
   const floor = new THREE.MeshLambertMaterial({ map: tileTex(), vertexColors: true });
@@ -43,7 +74,7 @@ export function buildRooms() {
     const fb = new MB(), wb = new MB(), pb = new MB();
     fb.flat(ox - hw, oz - hd, ox + hw, oz + hd, 0, '#ffffff', 2);
     // walls (door gap 2.4 wide in the +z wall)
-    const wall = (x0, z0, x1, z1) => { wb.box(x0, 0, z0, x1, WALL_H, z1, k === 'pharmacy' ? '#e8eef0' : '#f0e0c0', 4); addCol(x0, z0, x1, z1, WALL_H); };
+    const wall = (x0, z0, x1, z1) => { wb.box(x0, 0, z0, x1, WALL_H, z1, rm.wall || (k === 'pharmacy' ? '#e8eef0' : '#f0e0c0'), 4); addCol(x0, z0, x1, z1, WALL_H); };
     wall(ox - hw - t, oz - hd - t, ox + hw + t, oz - hd);
     wall(ox - hw - t, oz - hd, ox - hw, oz + hd + t);
     wall(ox + hw, oz - hd, ox + hw + t, oz + hd + t);
@@ -62,9 +93,20 @@ export function buildRooms() {
     pb.box(ox + c0 - 0.4, 0, oz - hd, ox + c0, 1.05, oz + cz1, '#5a3a24'); addCol(ox + c0 - 0.4, oz - hd, ox + c0, oz + cz1, 1.1);
     const [rx, rz] = rm.register;
     pb.box(ox + rx - 0.35, 1.12, oz + rz - 0.55, ox + rx + 0.35, 1.45, oz + rz - 0.15, '#2a2a30'); pb.box(ox + rx - 0.25, 1.45, oz + rz - 0.5, ox + rx + 0.25, 1.6, oz + rz - 0.35, '#3a8a5a');
-    // back wall shelving behind the counter
-    pb.box(ox + c0, 0, oz - hd, ox + c1, 2.6, oz - hd + 0.5, '#7a5a3a');
-    for (let y = 0.5; y < 2.5; y += 0.6) for (let x = c0 + 0.2; x < c1 - 0.2; x += 0.45) pb.box(ox + x, y, oz - hd + 0.05, ox + x + 0.35, y + 0.32, oz - hd + 0.45, pick(k === 'pharmacy' ? ['#e8e8f0', '#d84a4a', '#4a8ad8', '#f0f0f0'] : ['#d84a2a', '#e8c030', '#2a7ad8', '#4aa84a', '#e8e8e8', '#8a2a8a']));
+    // back wall behind the counter: shelving, a pizza oven, or a window onto the wash bay
+    if (rm.back === 'oven') {
+      pb.box(ox + c0 + 1, 0, oz - hd, ox + c0 + 5, 2.4, oz - hd + 1.2, '#8a4a2a'); pb.box(ox + c0 + 1.8, 0.9, oz - hd + 1.18, ox + c0 + 4.2, 1.7, oz - hd + 1.22, '#ff7a1a', 0, 'n');
+      pb.box(ox + c0 + 1, 2.4, oz - hd, ox + c0 + 5, 2.6, oz - hd + 1.2, '#5a2a1a');
+      pb.box(ox + c0 + 6, 0, oz - hd, ox + c1, 0.95, oz - hd + 0.8, '#c8c8cc'); pb.box(ox + c0 + 6, 1.6, oz - hd, ox + c1, 1.65, oz - hd + 0.5, '#7a5a3a');
+      for (let x = c0 + 6.2; x < c1 - 0.3; x += 0.7) pb.box(ox + x, 1.65, oz - hd + 0.1, ox + x + 0.5, 1.95, oz - hd + 0.4, pick(['#e8c030', '#c81e1e', '#4aa84a']));
+      addCol(ox + c0 + 1, oz - hd, ox + c0 + 5, oz - hd + 1.2, 2.4);
+    } else if (rm.back === 'window') {
+      pb.box(ox - hw + 1, 1, oz - hd + 0.01, ox + hw - 1, 3.2, oz - hd + 0.05, '#7ab8e0', 0, 's');
+      for (let x = -hw + 3; x < hw - 1; x += 4) pb.box(ox + x - 0.06, 1, oz - hd + 0.02, ox + x + 0.06, 3.2, oz - hd + 0.08, '#d8d8e0', 0, 's');
+    } else {
+      pb.box(ox + c0, 0, oz - hd, ox + c1, 2.6, oz - hd + 0.5, '#7a5a3a');
+      for (let y = 0.5; y < 2.5; y += 0.6) for (let x = c0 + 0.2; x < c1 - 0.2; x += 0.45) pb.box(ox + x, y, oz - hd + 0.05, ox + x + 0.35, y + 0.32, oz - hd + 0.45, pick(rm.backCols || (k === 'pharmacy' ? ['#e8e8f0', '#d84a4a', '#4a8ad8', '#f0f0f0'] : ['#d84a2a', '#e8c030', '#2a7ad8', '#4aa84a', '#e8e8e8', '#8a2a8a'])));
+    }
     // aisle shelves with products
     for (const [x0, z0, x1, z1] of rm.shelves) {
       pb.box(ox + x0, 0, oz + z0, ox + x1, 1.8, oz + z1, '#8a8a90');
@@ -75,9 +117,37 @@ export function buildRooms() {
         pb.box(ox + x1 - 0.1, y, oz + z, ox + x1 + 0.06, y + 0.3, oz + z + 0.32, col);
       }
     }
+    // a FOR SALE board by the door (businesses)
+    if (BUSINESSES[k]) { const sx = ox + hw - 1.6, sz = oz + hd - 1.4; pb.box(sx - 0.06, 0, sz - 0.06, sx + 0.06, 1.3, sz + 0.06, '#3a3a40'); pb.box(sx - 0.6, 1.3, sz - 0.05, sx + 0.6, 2, sz + 0.05, '#2a6aff'); pb.box(sx - 0.45, 1.5, sz + 0.05, sx + 0.45, 1.8, sz + 0.08, '#ffffff'); addCol(sx - 0.2, sz - 0.2, sx + 0.2, sz + 0.2, 1.3); }
+    // washers, tables, chairs, vending machines
+    for (const [x0, z0, x1, z1, type] of rm.fixtures || []) fixture(pb, ox, oz, x0, z0, x1, z1, type);
     // a drinks cooler in the store
     if (k === 'store') { pb.box(ox + 4.8, 0, oz - hd + 0.1, ox + 7.9, 2.3, oz - hd + 1.0, '#c8d8e8'); pb.box(ox + 4.9, 0.2, oz - hd + 1.0, ox + 7.8, 2.2, oz - hd + 1.02, '#6a9ac8'); addCol(ox + 4.8, oz - hd + 0.1, ox + 7.9, oz - hd + 1.0, 2.3); }
     R.scene.add(new THREE.Mesh(fb.geo(), floor), new THREE.Mesh(wb.geo(), walls), new THREE.Mesh(pb.geo(), VC));
+  }
+}
+
+function fixture(pb, ox, oz, x0, z0, x1, z1, type) {
+  const X0 = ox + x0, Z0 = oz + z0, X1 = ox + x1, Z1 = oz + z1, alongX = x1 - x0 > z1 - z0;
+  if (type === 'washer') {
+    pb.box(X0, 0, Z0, X1, 1.1, Z1, '#e8e8ec'); addCol(X0, Z0, X1, Z1, 1.1);
+    // a round-ish dark door on each machine, on both long faces
+    const n = Math.max(1, Math.round((alongX ? x1 - x0 : z1 - z0) / 0.95));
+    for (let i = 0; i < n; i++) {
+      const t0 = (alongX ? x0 : z0) + (i + 0.2) * (alongX ? x1 - x0 : z1 - z0) / n, t1 = t0 + 0.6 * (alongX ? x1 - x0 : z1 - z0) / n;
+      if (alongX) { pb.box(ox + t0, 0.3, Z1, ox + t1, 0.9, Z1 + 0.03, '#2a3040'); pb.box(ox + t0, 0.3, Z0 - 0.03, ox + t1, 0.9, Z0, '#2a3040'); }
+      else { pb.box(X0 - 0.03, 0.3, oz + t0, X0, 0.9, oz + t1, '#2a3040'); pb.box(X1, 0.3, oz + t0, X1 + 0.03, 0.9, oz + t1, '#2a3040'); }
+    }
+  } else if (type === 'table') {
+    pb.box(X0, 0.72, Z0, X1, 0.8, Z1, '#c83a2a');
+    for (const [lx, lz] of [[X0 + 0.15, Z0 + 0.15], [X1 - 0.25, Z0 + 0.15], [X0 + 0.15, Z1 - 0.25], [X1 - 0.25, Z1 - 0.25]]) pb.box(lx, 0, lz, lx + 0.1, 0.72, lz + 0.1, '#3a3a40');
+    addCol(X0, Z0, X1, Z1, 0.8);
+  } else if (type === 'chairs') {
+    pb.box(X0, 0, Z0, X1, 0.5, Z1, '#2a5a9a'); pb.box(alongX ? X0 : X0, 0.5, alongX ? Z0 : Z0, alongX ? X1 : X0 + 0.15, 1.1, alongX ? Z0 + 0.15 : Z1, '#2a5a9a');
+    addCol(X0, Z0, X1, Z1, 0.6);
+  } else if (type === 'vending') {
+    pb.box(X0, 0, Z0, X1, 2, Z1, '#c82a2a'); pb.box(X0 - 0.03, 0.8, Z0 + 0.15, X0, 1.85, Z1 - 0.15, '#9ad8ff');
+    addCol(X0, Z0, X1, Z1, 2);
   }
 }
 
@@ -116,7 +186,7 @@ function spawnPeople(rm, opt) {
   const L = (x, z) => [rm.ox + x, rm.oz + z];
   if (!opt.closed) {
     const [cx, cz] = L(...rm.clerk);
-    const c = addPerson('clerk', cx, cz, Object.assign(randomLook(), { top: null, shirt: rm === ROOMS.pharmacy ? '#e8f0f0' : '#c81e1e', hat: rm === ROOMS.store ? 'cap' : null, capCol: '#c81e1e' }), { state: 'idle', noDespawn: true, a: 0, cash: irand(10, 40) });
+    const c = addPerson('clerk', cx, cz, Object.assign(randomLook(), { top: null, shirt: rm.shirt || (rm === ROOMS.pharmacy ? '#e8f0f0' : '#c81e1e'), hat: rm === ROOMS.store || rm.hat ? 'cap' : null, capCol: rm.shirt || '#c81e1e' }), { state: 'idle', noDespawn: true, a: 0, cash: irand(10, 40) });
     c.room = true; c.home = [cx, cz]; c.hp = c.hpMax = 45; c.sneaky = Math.random() < 0.35;
     G.inside.clerk = c;
     const n = irand(2, 4);
@@ -147,17 +217,23 @@ export function roomActions() {
   // the register
   const [rx, rz] = L(rm.register[0], rm.register[1] + 0.9);
   const c = I.clerk;
-  if (c && !I.robbed && !I.rob && near(rx, rz, 2.6)) {
+  const mine = I.opt.bizId && G.save.biz[I.opt.bizId];
+  if (c && !mine && !I.robbed && !I.rob && near(rx, rz, 2.6)) {
     if (!c.dead && c.state !== 'fight') out.push({ label: 'STICK UP THE CLERK', pri: 5, fn: startRob });
     else out.push({ label: 'EMPTY THE REGISTER', pri: 5, fn: () => holdJob('EMPTYING THE REGISTER', 3.5, rx, rz, 2.6, payout) });
   }
   // job stock (After Hours)
   if (I.opt.stock && !I.stockDone && rm.stock) { const [sx, sz] = L(...rm.stock); if (near(sx, sz, 2.4)) out.push({ label: I.opt.stock.label, pri: 5, fn: () => holdJob(I.opt.stock.hold || 'CLEANING OUT THE SHELVES', I.opt.stock.dur || 5, sx, sz, 2.6, () => { I.stockDone = true; I.opt.stock.done(I); }) }); }
+  // buy the place (businesses you don't own yet)
+  if (I.opt.bizId && !mine) {
+    const B = BUSINESSES[I.opt.bizId], [sx, sz] = L(rm.w / 2 - 1.6, rm.d / 2 - 1.4);
+    if (near(sx, sz, 1.9)) out.push({ label: 'BUY THIS ' + B.name + ' ' + fmt$(B.price) + (level() < B.lvl ? ' (LEVEL ' + B.lvl + ')' : ''), pri: 4, fn: () => { if (G.onBuyBiz) G.onBuyBiz(I.opt.bizId); } });
+  }
   // shelves
-  rm.loot.forEach((sp, i) => {
+  if (!mine) rm.loot.forEach((sp, i) => {
     if (I.looted[i]) return;
-    const [lx, lz] = L(...sp);
-    if (near(lx, lz, 1.6)) out.push({ label: 'GRAB STUFF OFF THE SHELF', pri: 3, fn: () => holdJob('STUFFING YOUR POCKETS', 1.4, lx, lz, 2, () => { I.looted[i] = true; const a = irand(20, 60); G.save.cash += a; toast('+' + fmt$(a), '#7dff8a'); Snd.sfx('cash'); }) });
+    const [lx, lz] = L(sp[0], sp[1]);
+    if (near(lx, lz, 1.6)) out.push({ label: sp[2] || 'GRAB STUFF OFF THE SHELF', pri: 3, fn: () => holdJob('STUFFING YOUR POCKETS', 1.4, lx, lz, 2, () => { I.looted[i] = true; const a = irand(20, 60); G.save.cash += a; toast('+' + fmt$(a), '#7dff8a'); Snd.sfx('cash'); }) });
   });
   // customers with their hands up
   for (const p of G.peds) {
@@ -187,7 +263,7 @@ function payout() {
   const I = G.inside;
   if (I.robbed) return;
   I.robbed = true; I.rob = null;
-  const amt = I.opt.payout || irand(200, 480);
+  const pr = ROB_PAY[I.kind] || ROB_PAY.store, amt = I.opt.payout || irand(pr[0], pr[1]);
   G.save.cash += amt; toast('REGISTER EMPTIED +' + fmt$(amt), '#7dff8a'); Snd.sfx('cash');
   G.stats.stores = (G.stats.stores || 0) + 1;
   if (G.onCrime) G.onCrime('store');
