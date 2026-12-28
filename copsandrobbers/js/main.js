@@ -3,7 +3,7 @@
 import { THREE, R, initRenderer, resize, buildTextures, initFX, updateFX, clearDecals, setTimeOfDay, animMarker, disposeGroup } from './gfx.js';
 import { buildCity, CITY } from './city.js';
 import { G, $, fmt$, isCoarse, dist2, lsGet, lsSet, pick, irand, rand, dist, angTo } from './state.js';
-import { NAMES, GORE_KEY, GAME_ID, WEAPONS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, BIZ_CAP_HOURS, CRED, xpFor } from './config.js';
+import { NAMES, GORE_KEY, GAME_ID, WEAPONS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, BIZ_CAP_HOURS, CRED, xpFor, FOOD, SNACKS, SNACK_MAX, HOSPITAL_PRICE } from './config.js';
 import { Snd } from './audio.js';
 import { In, initInput, pollInput, releaseLock, requestLock, resetTouchSticks, takeMenu } from './input.js';
 import { updateWorld, manageSpawns, clearWorld, clearHeat, heatLevel, addCar, addPerson, toast, GANG_LOOK } from './world.js';
@@ -37,7 +37,7 @@ function boot() {
   G.onWasted = () => over('wasted'); G.onBusted = () => over('busted');
   G.onEnterSafe = enterHome; G.autosave = autosave;
   G.onCrime = onCrime; G.onCredBand = now => { if (now === 'CROSSED OVER') G.pendingCrossed = true; };
-  G.onBuyHome = id => buyHome(id, null); G.onBuyBiz = id => buyBiz(id, null); G.onCollect = collectAt; G.onFence = () => fenceMenu();
+  G.onBuyHome = id => buyHome(id, null); G.onBuyBiz = id => buyBiz(id, null); G.onCollect = collectAt; G.onFood = k => foodMenu(k); G.onSnacks = () => snackShop(); G.onHospital = hospital; G.onFence = () => fenceMenu();
   R.camera.position.set(0, 60, 120); R.camera.lookAt(0, 0, 0);
   titleScreen();
   $('loading').style.display = 'none';
@@ -540,12 +540,54 @@ function phone() {
   list('PHONE', [
     { label: 'STREET JOBS', cls: 'red', action: () => jobsMenu(phone) },
     { label: 'MAP', action: () => mapScreen(phone) },
+    { label: 'EAT A SNACK (' + snackCount() + ')', action: () => snackBag(phone) },
     { label: 'PROPERTY + MARKET', action: () => property(phone) },
     { label: 'CALL ' + NAMES.rival, cls: 'alt', action: () => handler(phone) },
     { label: 'CLOSE', cls: 'alt', action: resume },
   ], resume,
   'LV <b>' + s.level + ' ' + rankName() + '</b> (' + s.xp + '/' + xpFor(s.level) + ' XP) &nbsp; CASH <b>' + fmt$(s.cash) + '</b> &nbsp; STASH <b>' + fmt$(s.stash) + '</b><br>STREET CRED <b style="color:' + credBand().col + '">' + Math.round(s.cred) + ' ' + credBand().name + '</b>',
   'THE LAPTOP, STASH, SUPPLIER AND SHOPS ARE AT HOME.', 0, true);
+}
+
+// ---------------------------------------------------------------- food, snacks, the hospital
+const hpTxt = () => 'HEALTH <b>' + Math.ceil(G.player.hp) + '/100</b> &nbsp; CASH <b>' + fmt$(G.save.cash) + '</b>';
+function stopForMenu() { G.mode = 'paused'; releaseLock(); hideTouch(); resetTouchSticks(); Snd.setEngine(false); }
+function heal(n) { G.player.hp = Math.min(100, G.player.hp + n); }
+function foodMenu(k, foc = 0) {
+  stopForMenu();
+  const full = G.player.hp >= 100;
+  const items = FOOD[k].map((f, i) => ({ label: f.name + '  ' + fmt$(f.price), sub: '+' + f.hp + ' HEALTH', dis: full, action: () => {
+    if (!pay(f.price)) { Snd.sfx('deny'); listNote('NOT ENOUGH CASH'); return; }
+    heal(f.hp); Snd.sfx('cash'); foodMenu(k, i); listNote('YOU ATE THE ' + f.name + '. +' + f.hp + ' HEALTH');
+  } }));
+  list('ORDER FOOD', items, resume, hpTxt(), full ? 'YOU\'RE FULL. HEALTH IS AT 100.' : 'ORDER AS MUCH AS YOU WANT. HEALTH STOPS AT 100.', foc);
+}
+const snackCount = () => Object.values(G.save.snacks || {}).reduce((a, b) => a + b, 0);
+function snackShop(foc = 0) {
+  stopForMenu();
+  const s = G.save, n = snackCount();
+  const items = Object.entries(SNACKS).map(([id, S], i) => ({ label: S.name + '  ' + fmt$(S.price), sub: '+' + S.hp + ' HEALTH · YOU HAVE ' + (s.snacks[id] || 0), dis: n >= SNACK_MAX, action: () => {
+    if (!pay(S.price)) { Snd.sfx('deny'); listNote('NOT ENOUGH CASH'); return; }
+    s.snacks[id] = (s.snacks[id] || 0) + 1; Snd.sfx('cash'); writeSave(); snackShop(i);
+  } }));
+  list('SNACKS', items, resume, 'YOU\'RE CARRYING <b>' + n + '/' + SNACK_MAX + '</b> SNACKS &nbsp; CASH <b>' + fmt$(s.cash) + '</b>', n >= SNACK_MAX ? 'YOUR POCKETS ARE FULL.' : 'SNACKS STAY WITH YOU. EAT THEM ANY TIME FROM THE PHONE OR PAUSE MENU.', foc);
+}
+function snackBag(back, foc = 0) {
+  stopForMenu();
+  const s = G.save, full = G.player.hp >= 100, items = [];
+  for (const [id, S] of Object.entries(SNACKS)) if (s.snacks[id] > 0) items.push({ label: 'EAT ' + S.name + ' (' + s.snacks[id] + ')', sub: '+' + S.hp + ' HEALTH', dis: full, action: () => {
+    s.snacks[id]--; heal(S.hp); Snd.sfx('select'); writeSave(); snackBag(back, items.length > 1 ? Math.min(foc, items.length - 1) : 0);
+  } });
+  if (!items.length) items.push({ label: 'NO SNACKS. BUY THEM AT A CORNER STORE', dis: true });
+  list('SNACKS', items, back, hpTxt(), full ? 'YOU\'RE AT FULL HEALTH.' : 'YOU CARRY UP TO ' + SNACK_MAX + '. BUY MORE AT ANY CORNER STORE (PUT YOUR GUN AWAY AT THE COUNTER).', foc);
+}
+function hospital() {
+  stopForMenu();
+  const hurt = G.player.hp < 100;
+  list('HOSPITAL', [{ label: 'PAY FOR A VISIT  ' + fmt$(HOSPITAL_PRICE), sub: 'HEALS YOU ALL THE WAY', dis: !hurt, action: () => {
+    if (!pay(HOSPITAL_PRICE)) { Snd.sfx('deny'); listNote('NOT ENOUGH CASH'); return; }
+    G.player.hp = 100; Snd.sfx('cash'); hospital(); listNote('ALL PATCHED UP.');
+  } }], resume, hpTxt(), hurt ? '"HAVE A SEAT. THE DOCTOR WILL SEE YOU."' : '"YOU LOOK FINE TO ME."');
 }
 
 function mapScreen(back) {
@@ -595,6 +637,7 @@ function pause() {
   const items = [
     { label: 'RESUME', action: resume },
     { label: 'PHONE', cls: 'red', action: phone },
+    { label: 'EAT A SNACK (' + snackCount() + ')', action: () => snackBag(pause) },
     { label: 'SAVE GAME', sub: G.mission ? 'NOT DURING A JOB' : G.inside ? 'NOT INSIDE A STORE' : heatLevel() ? 'LOSE THE HEAT FIRST' : G.player.car ? 'GET OUT OF THE CAR FIRST' : '', dis: !canSave, action: () => { writeSave({ x: G.player.x, z: G.player.z, a: G.player.a }); $('pauseNote').textContent = 'GAME SAVED' + (signedIn() ? '' : ' (THIS DEVICE ONLY. SIGN IN TO KEEP IT)'); } },
   ];
   if (G.mission) items.push({ label: 'QUIT THIS JOB', cls: 'red', action: () => { endJob(); resume(); } });

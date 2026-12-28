@@ -54,6 +54,9 @@ export const SPOTS = {
   laundromat: { b: [5, 4], side: 'w' },
   carwash: { b: [1, 5], side: 'n' },
   pizza: { b: [5, 1], side: 'w' },
+  diner: { b: [0, 2], side: 'e' },
+  taco: { b: [5, 3], side: 'w' },
+  hospital: { b: [1, 0], side: 's' },
 };
 
 // ---------------------------------------------------------------- tuning
@@ -166,5 +169,17 @@ export const BUSINESSES = {
   laundromat: { name: 'LAUNDROMAT', price: 40000, rate: 400, lvl: 3 },
   carwash: { name: 'CAR WASH', price: 120000, rate: 1100, lvl: 8 },
   pizza: { name: 'PIZZA PLACE', price: 350000, rate: 2800, lvl: 15 },
+  taco: { name: 'TACO SPOT', price: 80000, rate: 750, lvl: 6 },
+  diner: { name: 'DINER', price: 200000, rate: 1800, lvl: 12 },
 };
+// food: each item heals a set amount; order as much as you want (health stops at 100)
+export const FOOD = {
+  diner: [{ id: 'donut', name: 'COFFEE + DONUT', hp: 10, price: 8 }, { id: 'burger', name: 'BURGER', hp: 25, price: 15 }, { id: 'breakfast', name: 'FULL BREAKFAST', hp: 50, price: 30 }, { id: 'works', name: 'THE WORKS', hp: 100, price: 55 }],
+  taco: [{ id: 'taco', name: 'TACO', hp: 10, price: 4 }, { id: 'burrito', name: 'BURRITO', hp: 30, price: 12 }, { id: 'plate', name: 'PLATE', hp: 60, price: 25 }],
+  pizza: [{ id: 'slice', name: 'SLICE', hp: 15, price: 6 }, { id: 'combo', name: 'TWO SLICES + SODA', hp: 35, price: 14 }, { id: 'pie', name: 'WHOLE PIE', hp: 100, price: 40 }],
+};
+// corner store snacks: carried (max 5 total), eaten from the phone or pause menu, never lost
+export const SNACKS = { chips: { name: 'CHIPS', hp: 10, price: 5 }, energy: { name: 'ENERGY DRINK', hp: 15, price: 8 }, jerky: { name: 'JERKY', hp: 20, price: 12 } };
+export const SNACK_MAX = 5;
+export const HOSPITAL_PRICE = 100;
 export const BIZ_CAP_HOURS = 8;

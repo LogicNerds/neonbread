@@ -367,7 +367,7 @@ export function fire(shooter, wkey, ox, oy, oz, ax, ay, az, spreadMul = 1) {
 export function hurtPlayer(d, from) {
   const pl = G.player; if (pl.dead || G.god) return;
   if (pl.car) { damageCar(pl.car, d * 1.4, from); d *= 0.25; }
-  if (pl.armor > 0) { const a = Math.min(pl.armor, d * 0.7); pl.armor -= a; d -= a; }
+  if (pl.armor > 0) { const a = Math.min(pl.armor, d); pl.armor -= a; d -= a; }   // armor takes the whole hit until it's gone
   pl.hp -= d; pl.hurtT = 0.3;
   if (Math.random() < 0.3) Snd.sfx('hurt');
   if (!pl.car) burst(pl.x, 1.3, pl.z, 'blood', G.gore === 'max' ? 4 : 1);

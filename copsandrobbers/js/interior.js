@@ -5,7 +5,7 @@
 import { THREE, R, MB, VC, TEX, tileTex, setInside, setHandsUp } from './gfx.js';
 import { addCol, pushOut, rayHit } from './city.js';
 import { G, rand, irand, pick, clamp, dist, dist2, angWrap, angTo, fmt$ } from './state.js';
-import { NAMES, SKINS, HAIR_COLS, BUSINESSES } from './config.js';
+import { NAMES, SKINS, HAIR_COLS, BUSINESSES, FOOD, HOSPITAL_PRICE } from './config.js';
 import { level } from './economy.js';
 import { In } from './input.js';
 import { Snd } from './audio.js';
@@ -62,9 +62,36 @@ export const ROOMS = {
     walk: [[-3, -1.6], [2.4, -1.6], [-2.6, 2.2], [2.6, 2.2], [0, 4.2], [-6, 1.8], [6, 1.8]],
     guardSpots: [[5.6, -1.8]],
   },
+  diner: {
+    ox: 1100, oz: 0, w: 16, d: 12, name: 'DINER', wall: '#f0e8d8', shirt: '#1a8a9a', back: 'shelf', backCols: ['#e8e8e8', '#c81e1e', '#e8c030', '#7a4a2a'],
+    clerk: [-2, -4.8], counter: [-6, -4.2, 3, -3.4], register: [-2, -3.4],
+    shelves: [],
+    fixtures: [[-7.9, -1.4, -6.5, 0.4, 'table'], [-7.9, 1.6, -6.5, 3.4, 'table'], [6.5, -1.4, 7.9, 0.4, 'table'], [6.5, 1.6, 7.9, 3.4, 'table'], [-0.9, 0.2, 0.9, 1.6, 'table']],
+    loot: [[4.2, -2.6, 'GRAB THE TIP JAR'], [5.7, 2.5, 'GRAB A WALLET OFF A TABLE']],
+    walk: [[-4, -2], [1.5, -2.2], [-4.8, 1.5], [4.6, 0], [0, 3.4], [-3, 4.2], [3.5, 4]],
+    guardSpots: [[5.8, -4.2]],
+  },
+  taco: {
+    ox: 1180, oz: 0, w: 14, d: 10, name: 'TACO SPOT', wall: '#f4e0a0', shirt: '#2a8a3a', back: 'oven',
+    clerk: [-1, -3.8], counter: [-4.5, -3.2, 4.5, -2.4], register: [-1, -2.4],
+    shelves: [],
+    fixtures: [[-6.8, -0.4, -5.2, 1, 'table'], [5.2, -0.4, 6.8, 1, 'table'], [-0.8, 0.4, 0.8, 1.8, 'table']],
+    loot: [[3.6, -1.7, 'GRAB THE TIP JAR']],
+    walk: [[-3, -1.2], [2.6, -1.2], [-3.4, 2.4], [3.4, 2.4], [0, 3.2]],
+    guardSpots: [[5.6, -1.6]],
+  },
+  hospital: {
+    ox: 1260, oz: 0, w: 20, d: 14, name: 'HOSPITAL', wall: '#eef2f4', shirt: '#4aa8c8', back: 'none', noRob: true,
+    clerk: [0, -5.6], counter: [-4, -5, 4, -4.2], register: [0, -4.2],
+    shelves: [],
+    fixtures: [[-9.9, -3, -9.1, 5.4, 'chairs'], [9.1, -3, 9.9, 5.4, 'chairs'], [-4.6, 0.6, 4.6, 1.4, 'chairs'], [7.4, -6.9, 8.4, -5.7, 'vending']],
+    loot: [],
+    walk: [[-6, -2.4], [6, -2.4], [-6, 3], [6, 3], [0, 3.6], [-2.5, -2.6], [2.5, -2.6]],
+    guardSpots: [[-7.8, -5.6]],
+  },
 };
 // what each robbable kind pays out of the register
-export const ROB_PAY = { store: [200, 480], pharmacy: [600, 1100], laundromat: [300, 650], carwash: [500, 950], pizza: [400, 800] };
+export const ROB_PAY = { store: [200, 480], pharmacy: [600, 1100], laundromat: [300, 650], carwash: [500, 950], pizza: [400, 800], taco: [250, 550], diner: [450, 900] };
 const WALL_H = 4;
 export function buildRooms() {
   const floor = new THREE.MeshLambertMaterial({ map: tileTex(), vertexColors: true });
@@ -100,6 +127,8 @@ export function buildRooms() {
       pb.box(ox + c0 + 6, 0, oz - hd, ox + c1, 0.95, oz - hd + 0.8, '#c8c8cc'); pb.box(ox + c0 + 6, 1.6, oz - hd, ox + c1, 1.65, oz - hd + 0.5, '#7a5a3a');
       for (let x = c0 + 6.2; x < c1 - 0.3; x += 0.7) pb.box(ox + x, 1.65, oz - hd + 0.1, ox + x + 0.5, 1.95, oz - hd + 0.4, pick(['#e8c030', '#c81e1e', '#4aa84a']));
       addCol(ox + c0 + 1, oz - hd, ox + c0 + 5, oz - hd + 1.2, 2.4);
+    } else if (rm.back === 'none') {
+      pb.box(ox - hw + 2, 1.2, oz - hd + 0.01, ox - hw + 6, 3, oz - hd + 0.05, '#4aa8c8', 0, 's'); pb.box(ox + hw - 6, 1.2, oz - hd + 0.01, ox + hw - 2, 3, oz - hd + 0.05, '#d81e1e', 0, 's');
     } else if (rm.back === 'window') {
       pb.box(ox - hw + 1, 1, oz - hd + 0.01, ox + hw - 1, 3.2, oz - hd + 0.05, '#7ab8e0', 0, 's');
       for (let x = -hw + 3; x < hw - 1; x += 4) pb.box(ox + x - 0.06, 1, oz - hd + 0.02, ox + x + 0.06, 3.2, oz - hd + 0.08, '#d8d8e0', 0, 's');
@@ -218,7 +247,14 @@ export function roomActions() {
   const [rx, rz] = L(rm.register[0], rm.register[1] + 0.9);
   const c = I.clerk;
   const mine = I.opt.bizId && G.save.biz[I.opt.bizId];
-  if (c && !mine && !I.robbed && !I.rob && near(rx, rz, 2.6)) {
+  const fists = G.player.weapon === 'fists', calm = c && !c.dead && c.state !== 'fight' && !I.rob && !I.panic;
+  // the counter: order food (restaurants), buy snacks (stores), see a doctor (hospital). Pull a gun and it's a stick-up.
+  if (calm && near(rx, rz, 2.6) && (rm.noRob || fists || mine)) {
+    if (rm.noRob) out.push({ label: 'PAY FOR A VISIT ' + fmt$(HOSPITAL_PRICE) + ' (HEALS YOU ALL THE WAY)', pri: 5, fn: () => G.onHospital && G.onHospital() });
+    else if (FOOD[I.kind]) out.push({ label: 'ORDER FOOD', pri: 5, fn: () => G.onFood && G.onFood(I.kind) });
+    else if (I.kind === 'store') out.push({ label: 'BUY SNACKS', pri: 5, fn: () => G.onSnacks && G.onSnacks() });
+  }
+  if (c && !mine && !rm.noRob && !I.robbed && !I.rob && near(rx, rz, 2.6) && !(calm && fists && (FOOD[I.kind] || I.kind === 'store'))) {
     if (!c.dead && c.state !== 'fight') out.push({ label: 'STICK UP THE CLERK', pri: 5, fn: startRob });
     else out.push({ label: 'EMPTY THE REGISTER', pri: 5, fn: () => holdJob('EMPTYING THE REGISTER', 3.5, rx, rz, 2.6, payout) });
   }

@@ -16,6 +16,7 @@ export function newSave(track = 'criminal') {
     weapons: { pistol: { own: false, ammo: 0 }, smg: { own: false, ammo: 0 }, shotgun: { own: false, ammo: 0 } },
     garage: [],                        // [{type,color,owned}]
     product: { weed: 0, pills: 0 },
+    snacks: { chips: 0, energy: 0, jerky: 0 },
     xp: 0, level: 1,
     cred: 50,                          // Street Cred 0..100
     copTrust: 0,                       // your handler's trust (informing)

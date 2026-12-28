@@ -151,6 +151,12 @@ function interactions() {
     if (t.closed) out.push({ label: t.closed, fn: () => Snd.sfx('deny'), pri: 1 });
     else out.push({ label: 'GO INSIDE' + (t.biz ? ' (FOR SALE ' + fmt$(BUSINESSES[t.biz].price) + ')' : ''), fn: () => enterPlace(t), pri: 2 });
   }
+  // the hospital: walk in and pay to get patched up. Not with heat on you.
+  const H = CITY.places.hospital;
+  if (H && dist2(pl.x, pl.z, H.x, H.z) < 9) out.push({ label: 'GO INSIDE', pri: 2, fn: () => {
+    if (heatLevel() >= 1) { toast('"WE DON\'T TREAT PEOPLE WITH THE COPS ON THEM."', '#ff6a6a'); Snd.sfx('deny'); return; }
+    enterRoom('hospital', H, { guards: 0 });
+  } });
   // the gun fence
   const F = G.fence;
   if (F && !F.dead && !F.car && F.kind === 'npc' && dist(pl.x, pl.z, F.x, F.z) < 2.4) out.push({ label: 'SELL GUNS TO THE FENCE', fn: () => { if (heatLevel() >= 1) { toast('FENCE: "NOT WITH THE HEAT ON YOU."', '#ff6a6a'); Snd.sfx('deny'); return; } if (G.onFence) G.onFence(); }, pri: 3 });
