@@ -118,6 +118,7 @@ function titleScreen() {
   if (has) items.push({ label: 'CONTINUE', action: continueGame });
   items.push({ label: 'NEW GAME', action: () => has ? confirmNew() : pickSide() });
   items.push({ label: () => signedIn() ? 'ACCOUNT' : 'SIGN IN', cls: 'alt', action: () => window.NBScores && window.NBScores.account({ game: GAME_ID, onClose: () => titleScreen() }) });
+  if (fsOK) items.push({ label: fsLabel, cls: 'alt', action: toggleFullscreen });
   items.push({ label: soundLabel, cls: 'alt', action: toggleSound });
   items.push({ label: goreLabel, cls: 'red', action: toggleGore });
   items.push({ label: 'EXIT TO ARCADE', cls: 'red', action: exitToArcade });
@@ -128,6 +129,18 @@ const soundLabel = () => 'SOUND: ' + (Snd.muted ? 'OFF' : 'ON');
 const goreLabel = () => 'GORE: ' + (G.gore === 'low' ? 'LOW' : 'MAX');
 function toggleSound() { Snd.setMuted(!Snd.muted); ['titleMenu', 'pauseMenu'].forEach(refresh); }
 function toggleGore() { G.gore = G.gore === 'low' ? 'max' : 'low'; lsSet(GORE_KEY, G.gore); ['titleMenu', 'pauseMenu'].forEach(refresh); }
+// full screen (hidden where the browser doesn't allow it, e.g. iPhone Safari)
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+const fsOK = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+const fsLabel = () => fsEl() ? 'EXIT FULL SCREEN' : 'FULL SCREEN';
+function toggleFullscreen() {
+  const d = document, el = d.documentElement;
+  try {
+    const p = fsEl() ? (d.exitFullscreen || d.webkitExitFullscreen).call(d) : (el.requestFullscreen || el.webkitRequestFullscreen).call(el, { navigationUI: 'hide' });
+    if (p && p.catch) p.catch(() => {});
+  } catch (e) { }
+}
+['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => { layout(); ['titleMenu', 'pauseMenu'].forEach(refresh); }));
 function exitToArcade() { if (window.NBA) NBA.quit(); location.href = location.origin + '/'; }
 function confirmNew() {
   show('confirm');
@@ -585,6 +598,7 @@ function pause() {
     { label: 'SAVE GAME', sub: G.mission ? 'NOT DURING A JOB' : G.inside ? 'NOT INSIDE A STORE' : heatLevel() ? 'LOSE THE HEAT FIRST' : G.player.car ? 'GET OUT OF THE CAR FIRST' : '', dis: !canSave, action: () => { writeSave({ x: G.player.x, z: G.player.z, a: G.player.a }); $('pauseNote').textContent = 'GAME SAVED' + (signedIn() ? '' : ' (THIS DEVICE ONLY. SIGN IN TO KEEP IT)'); } },
   ];
   if (G.mission) items.push({ label: 'QUIT THIS JOB', cls: 'red', action: () => { endJob(); resume(); } });
+  if (fsOK) items.push({ label: fsLabel, cls: 'alt', action: toggleFullscreen });
   items.push({ label: soundLabel, cls: 'alt', action: toggleSound });
   items.push({ label: goreLabel, cls: 'red', action: toggleGore });
   items.push({ label: () => signedIn() ? 'ACCOUNT' : 'SIGN IN', cls: 'alt', action: () => window.NBScores && window.NBScores.account({ game: GAME_ID, onClose: () => pause() }) });
