@@ -228,8 +228,10 @@ function buy(price, fn, again) {
 }
 
 // ---------------------------------------------------------------- home
-function enterHome() {
+function enterHome(id) {
   if (G.mission) { toast('FINISH THE JOB FIRST (OR QUIT IT FROM PAUSE)', '#ffd23a'); return; }
+  G.at = id || G.save.home;
+  G.homeNote = heatLevel() >= 1 ? 'YOU MADE IT HOME. HEAT\'S OFF.' : '';
   Snd.sfx('door');
   G.player.hp = 100; G.save.armor = Math.round(G.player.armor);
   writeSave(); homeMenu();
@@ -239,11 +241,14 @@ function homeMenu() {
   if (G.player.car) exitCar(true);
   clearHeat();
   show('safe');
-  const s = G.save, H = HOMES[s.home], P = homePlace(s.home);
+  const s = G.save;
+  if (!G.at || s.homes[G.at] == null) G.at = s.home;
+  const at = G.at, here = at === s.home, H = HOMES[s.home], P = homePlace(at);
   G.player.x = P.x; G.player.z = P.z; G.player.m.root.visible = true; G.player.m.gun.visible = false; G.player.m.root.position.set(P.x, 0.12, P.z);
-  $('safeTitle').textContent = H.name;
+  $('safeTitle').textContent = HOMES[at].name + (here ? '' : ' (YOU DON\'T LIVE HERE)');
   $('safeStats').innerHTML = 'CASH <b>' + fmt$(s.cash) + '</b> &nbsp; STASH <b>' + fmt$(s.stash) + '</b> &nbsp; LV <b>' + s.level + ' ' + rankName() + '</b><br>STREET CRED <b style="color:' + credBand().col + '">' + Math.round(s.cred) + ' ' + credBand().name + '</b> &nbsp; WEED <b>' + s.product.weed + '</b> &nbsp; PILLS <b>' + s.product.pills + '</b>';
   menu('safeMenu', [
+    ...(here ? [] : [{ label: 'MOVE IN HERE', sub: 'YOUR STASH LIMIT, GARAGE AND SPAWN MOVE HERE', action: () => { s.home = at; toast('YOU LIVE AT THE ' + HOMES[at].name + ' NOW', '#7dff8a'); writeSave(); homeMenu(); } }]),
     { label: 'HIT THE STREETS', action: leaveHome },
     { label: 'STREET JOBS', cls: 'red', action: () => jobsMenu(homeMenu) },
     { label: 'LAPTOP: ONLINE JOBS', cls: 'red', action: laptop },
@@ -251,16 +256,16 @@ function homeMenu() {
     { label: 'SUPPLIER: BUY PRODUCT', cls: 'alt', action: supplier },
     { label: 'GUNS + AMMO', cls: 'alt', action: () => gunShop() },
     { label: 'WARDROBE', cls: 'alt', action: () => creator(true) },
-    { label: 'GARAGE (' + s.garage.length + '/' + H.garage + ')', cls: 'alt', action: garage },
+    here ? { label: 'GARAGE (' + s.garage.length + '/' + H.garage + ')', cls: 'alt', action: garage } : { label: 'GARAGE IS AT YOUR ' + H.name, cls: 'alt', dis: true },
     { label: 'PROPERTY + MARKET', cls: 'alt', action: () => property(homeMenu) },
     { label: 'CALL ' + NAMES.rival, cls: 'alt', action: () => handler(homeMenu) },
     { label: 'SAVE GAME', cls: 'alt', action: () => { writeSave(); $('safeNote').textContent = 'GAME SAVED' + (signedIn() ? '' : ' (THIS DEVICE ONLY. SIGN IN TO KEEP IT)'); } },
     { label: 'QUIT TO TITLE', cls: 'red', action: () => { writeSave(); titleScreen(); } },
   ], { back: leaveHome });
-  $('safeNote').textContent = '';
+  $('safeNote').textContent = G.homeNote || ''; G.homeNote = '';
 }
 function leaveHome() {
-  const P = homePlace(G.save.home), pl = G.player;
+  const P = homePlace(G.at && G.save.homes[G.at] != null ? G.at : G.save.home), pl = G.player;
   pl.x = P.x + Math.sin(P.a) * 1.2; pl.z = P.z + Math.cos(P.a) * 1.2; pl.a = P.a;
   G.camYaw = P.a; G.camPitch = 0.25;
   if (G.pendingCar) {

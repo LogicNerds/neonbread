@@ -133,8 +133,7 @@ function interactions() {
   for (const id in HOMES) {
     const P = homePlace(id); if (!P || dist2(pl.x, pl.z, P.x, P.z) > 7) continue;
     const s = G.save, H = HOMES[id];
-    if (s.home === id) out.push({ label: 'GO HOME', fn: enterSafe, pri: 3 });
-    else if (s.homes[id] != null) out.push({ label: 'MOVE INTO YOUR ' + H.name, fn: () => { s.home = id; toast('YOU LIVE AT THE ' + H.name + ' NOW', '#7dff8a'); Snd.sfx('door'); }, pri: 3 });
+    if (s.home === id || s.homes[id] != null) out.push({ label: 'GO INSIDE', fn: () => enterSafe(id), pri: 3 });
     else out.push({ label: H.name + ' FOR SALE ' + fmt$(homePrice(id)) + (level() < H.lvl ? ' (LEVEL ' + H.lvl + ')' : ''), fn: () => { if (G.onBuyHome) G.onBuyHome(id); }, pri: 3 });
   }
   // businesses: collect in person, or buy
@@ -267,12 +266,9 @@ function offer(p) {
   toast(pick(['"NAH, I\'M GOOD."', '"NOT INTERESTED."', '"GET AWAY FROM ME."']) + ' MUG THEM OR WALK AWAY', '#ffd23a');
   Snd.sfx('deny');
 }
-function enterSafe() {
-  const lvl = heatLevel();
-  const copNear = G.peds.some(p => (p.kind === 'cop' || p.kind === 'rival') && !p.dead && dist2(p.x, p.z, G.player.x, G.player.z) < 1600);
-  if (lvl >= 1 && copNear) { toast('NOT WITH COPS WATCHING', '#ff6a6a'); Snd.sfx('deny'); return; }
-  if (lvl >= 1) { toast('LOSE THE HEAT FIRST', '#ff6a6a'); Snd.sfx('deny'); return; }
-  if (G.onEnterSafe) G.onEnterSafe();
+// any home you own: walk in, even with cops on you. Making it home clears your heat.
+function enterSafe(id) {
+  if (G.onEnterSafe) G.onEnterSafe(id || G.save.home);
 }
 function storeCar() {
   const c = G.player.car, s = G.save;
@@ -348,7 +344,7 @@ function onFoot(dt) {
   const [fx, fz] = fwd(G.camYaw), [rx, rz] = right(G.camYaw);
   let wx = fx * In.my + rx * In.mx, wz = fz * In.my + rz * In.mx;
   const mag = Math.min(1, Math.hypot(In.mx, In.my));
-  const speed = mag < 0.05 ? 0 : (mag > 0.7 || G.dev === 'key' ? T.run : T.walk);
+  const speed = mag < 0.05 ? 0 : (mag > 0.7 || G.dev !== 'pad' ? T.run : T.walk);   // phone + keyboard always run; a controller walks on a light push
   if (mag > 0.05) { wx /= mag; wz /= mag; }
   const armed = pl.weapon !== 'fists';
   // aim + shoot

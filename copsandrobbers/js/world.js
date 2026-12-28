@@ -400,7 +400,12 @@ export function killPerson(p, by, a) {
   if (by === G.player) {
     G.stats.kills = (G.stats.kills || 0) + 1;
     if (p.kind === 'cop') crime('killCop', p.x, p.z); else if (p.kind !== 'gang') crime('kill', p.x, p.z);
-    if (p.cash > 0 && p.kind !== 'cop') dropCash(p.x, p.z, p.cash);
+    if (p.cash > 0 && p.kind !== 'cop') {
+      // a clerk falls behind the counter: his cash lands on your side of it
+      const I = G.inside, rm = I && I.rm;
+      if (rm && p === I.clerk) dropCash(rm.ox + rm.register[0], rm.oz + rm.counter[3] + 0.9, p.cash);
+      else dropCash(p.x, p.z, p.cash);
+    }
   }
   for (const q of G.peds) if (q.kind === 'ped' && !q.dead && dist2(q.x, q.z, p.x, p.z) < 400) scare(q, p.x, p.z);
   if (p.onDeath) p.onDeath(p, by);
@@ -816,6 +821,19 @@ function collideCars() {
       }
     }
     if (hit) {
+      // who hit whom from behind? the car in front keeps its speed; the one behind eats it
+      const pc = G.player.car, other = a === pc ? b : b === pc ? a : null;
+      let rearEnded = false;
+      if (other) {
+        const [fx, fz] = fwd(pc.a), behind = (other.x - pc.x) * fx + (other.z - pc.z) * fz < -0.5;
+        rearEnded = behind && Math.cos(other.a - pc.a) > 0.3 && other.v >= pc.v - 0.5 && pc.v >= -0.5;
+      }
+      if (rearEnded) {
+        other.v = Math.min(other.v, pc.v * 0.9);
+        if (other.v * Math.cos(other.a - pc.a) > pc.v) pc.v = Math.min(pc.v + 1, other.v);   // a shove forward, never a stop
+        if (!pc.dead && other.v > 6) { Snd.sfx('bump', vol(pc.x, pc.z)); G.shake = Math.max(G.shake || 0, 0.15); }
+        continue;
+      }
       const rel = Math.abs(a.v - b.v * Math.cos(a.a - b.a));
       if (rel > 5) {
         const by = a === G.player.car || b === G.player.car ? G.player : null;

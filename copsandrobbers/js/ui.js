@@ -20,7 +20,7 @@ export const curScreen = () => UI.cur;
 // items: { label, sub, action, left, right, cls, dis, value }
 export function menu(id, items, opt = {}) {
   const el = $(id); el.innerHTML = '';
-  const m = UI.menus[id] = { el, items, foc: 0, back: opt.back || null };
+  const m = UI.menus[id] = { el, items, foc: 0, back: opt.back || null, born: performance.now() };
   items.forEach((it, i) => {
     const b = document.createElement('button');
     b.className = 'btn' + (it.cls ? ' ' + it.cls : '') + (it.dis ? ' dis' : '') + (it.left ? ' row' : '');
@@ -28,6 +28,7 @@ export function menu(id, items, opt = {}) {
     paintItem(b, it);
     b.addEventListener('click', e => {
       e.preventDefault(); Snd.unlock();
+      if (performance.now() - (G.tapT || 0) < 500) return;   // a tap on an in-game button that opened this menu must not also press a button in it (phone ghost tap)
       if (it.left && e.target.dataset.arrow) { (e.target.dataset.arrow === 'l' ? it.left : it.right)(); Snd.sfx('select'); refresh(id); return; }
       if (it.dis) { Snd.sfx('deny'); return; }
       m.foc = i; Snd.sfx('select'); it.action && it.action(); if (it.left && !it.action) { it.right(); refresh(id); }
@@ -61,7 +62,7 @@ export function navMenus() {
   if (e.up) step(-1); if (e.down) step(1);
   const it = m.items[m.foc];
   if (it && it.left && (e.left || e.right)) { (e.left ? it.left : it.right)(); Snd.sfx('select'); refresh(mEl.id); }
-  if (e.ok && it) { if (it.dis) Snd.sfx('deny'); else { Snd.sfx('select'); if (it.action) it.action(); else if (it.right) { it.right(); refresh(mEl.id); } } }
+  if (e.ok && it && performance.now() - m.born > 250) { if (it.dis) Snd.sfx('deny'); else { Snd.sfx('select'); if (it.action) it.action(); else if (it.right) { it.right(); refresh(mEl.id); } } }
   if (e.back && m.back) { Snd.sfx('back'); m.back(); }
 }
 

@@ -58,7 +58,7 @@ export const SPOTS = {
 
 // ---------------------------------------------------------------- tuning
 export const T = {
-  walk: 2.4, run: 6.0,
+  walk: 2.4, run: 7.0,
   playerHp: 100,
   copHp: 60, rivalHp: 260, gangHp: 55, pedHp: 30,
   pedCount: 24, trafficCount: 14, parkedCount: 10, patrolCount: 2,

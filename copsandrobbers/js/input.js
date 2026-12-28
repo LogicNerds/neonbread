@@ -80,6 +80,7 @@ function initTouch() {
   const R = 48;
   const T = In.touch;
   zl.addEventListener('pointerdown', e => {
+    G.tapT = performance.now();
     e.preventDefault(); setDev('touch'); Snd.unlock();
     try { zl.setPointerCapture(e.pointerId); } catch (er) { }
     moveId = e.pointerId; ox = e.clientX; oy = e.clientY;
@@ -98,6 +99,7 @@ function initTouch() {
   zl.addEventListener('pointerup', endL); zl.addEventListener('pointercancel', endL); zl.addEventListener('lostpointercapture', endL);
 
   zr.addEventListener('pointerdown', e => {
+    G.tapT = performance.now();
     e.preventDefault(); setDev('touch'); Snd.unlock();
     try { zr.setPointerCapture(e.pointerId); } catch (er) { }
     lookId = e.pointerId; lx = e.clientX; ly = e.clientY; T.gas = true;
@@ -111,7 +113,7 @@ function initTouch() {
 
   const btn = (id, down, up) => {
     const b = $(id);
-    b.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); setDev('touch'); Snd.unlock(); try { b.setPointerCapture(e.pointerId); } catch (er) { } b.classList.add('down'); down(); });
+    b.addEventListener('pointerdown', e => { G.tapT = performance.now(); e.preventDefault(); e.stopPropagation(); setDev('touch'); Snd.unlock(); try { b.setPointerCapture(e.pointerId); } catch (er) { } b.classList.add('down'); down(); });
     const u = e => { b.classList.remove('down'); if (up) up(); };
     b.addEventListener('pointerup', u); b.addEventListener('pointercancel', u); b.addEventListener('lostpointercapture', u);
   };
