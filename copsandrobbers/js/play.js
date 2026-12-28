@@ -5,7 +5,7 @@ import { CITY, pushOut, rayHit, groundY, areaName } from './city.js';
 import { G, clamp, dist, dist2, angWrap, angTo, rand, irand, pick, fmt$ } from './state.js';
 import { In } from './input.js';
 import { Snd } from './audio.js';
-import { WEAPONS, WEAPON_ORDER, CARS, PRODUCT, T, NAMES, blkMin, SPOTS } from './config.js';
+import { WEAPONS, WEAPON_ORDER, CARS, PRODUCT, T, NAMES, SPOTS, hoodAt } from './config.js';
 import { roomActions, enterRoom } from './interior.js';
 import { sellPrice, homePrice, bizEarned, canPay, pay, level } from './economy.js';
 import { HOMES, BUSINESSES } from './config.js';
@@ -113,6 +113,9 @@ function interactions() {
     if (dist2(c.x, c.z, gs.x, gs.z) < 30 && !c.cop && !G.mission) out.push({ label: 'STORE CAR IN YOUR GARAGE', fn: storeCar });
     const ch = chopSpot();
     if (dist2(c.x, c.z, ch.x, ch.z) < 36 && !c.owned && !c.cop && !(G.mission && G.mission.usesChop)) out.push({ label: 'SELL IT TO ' + NAMES.chop + ' (' + fmt$(chopPrice(c)) + ')', fn: sellToChop });
+    // your auto body shop: drive up for a free respray that drops 2 stars
+    const ab = CITY.places.autobody;
+    if (ab && G.save.biz.autobody && heatLevel() >= 1 && dist2(c.x, c.z, ab.x, ab.z) < 64) out.push({ label: G.t < (G.resprayT || 0) ? 'RESPRAY READY IN ' + Math.ceil(G.resprayT - G.t) + 'S' : 'RESPRAY IT (DROPS 2 STARS)', pri: 4, fn: respray });
     return out;
   }
   // nearest car
@@ -174,7 +177,7 @@ export function robTargets() {
   if (ph && !(G.mission && G.mission.id === 'pharmacy')) out.push({ place: ph, kind: 'pharmacy', guards: 1, closed: ph.cool > G.t ? 'CLOSED. COME BACK LATER' : G.night ? 'CLOSED FOR THE NIGHT' : null });
   for (const id in BUSINESSES) {
     const P = CITY.places[id]; if (!P || G.save.biz[id]) continue;
-    out.push({ place: P, kind: id, biz: id, guards: 0, closed: P.cool > G.t ? 'CLOSED. COME BACK LATER' : null });
+    out.push({ place: P, kind: id, biz: id, guards: BUSINESSES[id].guards || 0, closed: P.cool > G.t ? 'CLOSED. COME BACK LATER' : null });
   }
   return out;
 }
@@ -226,7 +229,7 @@ function mug(p) {
   }, 900);
 }
 function sellable() { const pr = G.save.product; return pr.pills > 0 ? 'pills' : pr.weed > 0 ? 'weed' : null; }
-function salePrice(k, p) { return sellPrice(k, p.down); }
+function salePrice(k, p) { return sellPrice(k, p.hood || hoodAt(p.x, p.z)); }
 function sellTo(p) {
   const k = sellable(); if (!k) return;
   if (G.save.cred < 25) { toast('"I DON\'T DEAL WITH RATS."', '#ff6a6a'); Snd.sfx('deny'); scare(p, G.player.x, G.player.z); return; }
@@ -239,12 +242,13 @@ function sellTo(p) {
   if (G.onSale) G.onSale();
 }
 // random people pay a bit less than corner buyers, and saying no can go badly for you
-function offerPrice(k, p) { return Math.round(sellPrice(k, p.z < 0) * 0.8); }
+function offerPrice(k, p) { return Math.round(sellPrice(k, hoodAt(p.x, p.z)) * 0.8); }
 function offer(p) {
   const k = sellable(), pl = G.player; if (!k) return;
   p.asked = 'no'; p.a = angTo(p.x, p.z, pl.x, pl.z); p.state = 'stand'; p.spd = 0; p.faceP = true;
   const back = ms => setTimeout(() => { if (!p.dead && p.kind === 'ped' && p.state === 'stand' && !p.home) { p.state = 'walk'; p.faceP = false; } }, ms);
-  let yes = 0.35 + (p.z > 0 ? 0.15 : 0) + (G.night ? 0.1 : 0);
+  const hood = hoodAt(p.x, p.z);
+  let yes = 0.35 + (hood === 'flats' || hood === 'docks' ? 0.15 : hood === 'hills' ? -0.15 : 0) + (G.night ? 0.1 : 0);
   if (G.save.cred < 25) yes = 0.1;
   if (Math.random() < yes) {
     p.asked = 'yes';
@@ -342,8 +346,8 @@ export function updatePlayer(dt) {
   } else if (!G.hud.meter) G.hud.progress = null;
   if (pl.car) driveCar(dt); else onFoot(dt);
   // neighborhood banner
-  const z = pl.car ? pl.car.z : pl.z;
-  const an = G.inside ? lastArea : areaName(z);
+  const ax = pl.car ? pl.car.x : pl.x, az = pl.car ? pl.car.z : pl.z;
+  const an = G.inside ? lastArea : areaName(ax, az);
   if (an !== lastArea) { lastArea = an; G.hud.area = an; G.hud.areaT = 3; }
 }
 function onFoot(dt) {
@@ -450,9 +454,17 @@ export function updateBuyers(dt) {
     if (b.p && (b.p.dead || !G.peds.includes(b.p) || b.p.kind !== 'buyer')) b.p = null;
     if (!b.p && d < 80 && d > 30 && !(b.cool > G.t) && !G.night) {
       b.p = addPerson('buyer', b.x, b.z, Object.assign(randomLook(), { top: 'hoodie' }), { state: 'stand', home: [b.x, b.z] });
-      b.p.down = b.down; b.p.spot = b; b.p.faceP = true;
+      b.p.down = b.down; b.p.hood = b.hood; b.p.spot = b; b.p.faceP = true;
     }
   }
+}
+function respray() {
+  if (G.t < (G.resprayT || 0)) { Snd.sfx('deny'); return; }
+  const c = G.player.car, cols = ['#b01818', '#e8c030', '#1a6ae8', '#e8e8e8', '#101010', '#2a8a3a', '#8a2a8a'];
+  G.resprayT = G.t + 120;
+  setHeat(Math.max(0, G.heat - 2));
+  try { c.color = pick(cols.filter(x => x !== c.color)); for (const m of c.m.paint || []) m.color.set(c.color); } catch (e) { }
+  toast('FRESH PAINT. -2 STARS', '#7dff8a'); Snd.sfx('cash');
 }
 // the gun fence: one guy in the alley behind the bar, there whenever you're near
 let fenceCool = 0;

@@ -2,7 +2,7 @@
 // Movement, collisions, AI, shooting, damage, gore, pickups, explosions and Heat.
 import { THREE, R, makePerson, animPerson, setHandsUp, makeCar, burst, tracer, flash, bloodPool, burnCar, disposeGroup } from './gfx.js';
 import { CITY, pushOut, rayHit, colsNear, groundY, blockAt } from './city.js';
-import { NBLK, ROAD, LANE, roadC, T, CARS, TRAFFIC_TYPES, CAR_COLORS, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, WEAPONS, CRIME, NAMES } from './config.js';
+import { NBX, NBZ, HALFX, HALFZ, hoodAt, ROAD, LANE, roadX, roadZ, T, CARS, TRAFFIC_TYPES, CAR_COLORS, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, WEAPONS, CRIME, NAMES } from './config.js';
 import { G, rand, irand, pick, clamp, dist, dist2, angWrap, angTo } from './state.js';
 import { Snd } from './audio.js';
 
@@ -79,8 +79,8 @@ const carR = c => c.C.wid / 2 + 0.05;
 
 // ---------------------------------------------------------------- traffic routing
 // node (i,j) is the intersection of road i (x) and road j (z)
-const nodePos = (i, j) => [roadC(i), roadC(j)];
-const validNode = (i, j) => i >= 0 && j >= 0 && i <= NBLK && j <= NBLK;
+const nodePos = (i, j) => [roadX(i), roadZ(j)];
+const validNode = (i, j) => i >= 0 && j >= 0 && i <= NBX && j <= NBZ;
 function laneEntry(c) { const [nx, nz] = nodePos(c.node[0], c.node[1]), D = DIRS[c.d], [rx, rz] = right(dirAng(c.d)); return [nx - D[0] * (ROAD / 2 + 2) + rx * LANE, nz - D[1] * (ROAD / 2 + 2) + rz * LANE]; }
 function chooseTurn(c, toward) {
   const opts = [];
@@ -106,17 +106,17 @@ export function laneSpot(i, j, d, s) {
 }
 function routeFrom(c) {
   // snap a car (anywhere) onto the nearest road edge heading roughly the way it faces
-  const fi = (c.x + 192) / 64, fj = (c.z + 192) / 64;
+  const fi = (c.x + HALFX) / 64, fj = (c.z + HALFZ) / 64;
   const ri = Math.round(fi), rj = Math.round(fj);
-  const onX = Math.abs(fi - ri) * 64 < ROAD; // on a N-S road (x = roadC(ri))
+  const onX = Math.abs(fi - ri) * 64 < ROAD; // on a N-S road (x = roadX(ri))
   const [fx, fz] = fwd(c.a);
   let d;
   if (onX && (!(Math.abs(fj - rj) * 64 < ROAD) || Math.abs(fz) >= Math.abs(fx))) d = fz >= 0 ? 1 : 3;
   else d = fx >= 0 ? 0 : 2;
-  const i = clamp(d === 1 || d === 3 ? ri : (d === 0 ? Math.floor(fi) + 1 : Math.ceil(fi) - 1), 0, NBLK);
-  const j = clamp(d === 0 || d === 2 ? rj : (d === 1 ? Math.floor(fj) + 1 : Math.ceil(fj) - 1), 0, NBLK);
+  const i = clamp(d === 1 || d === 3 ? ri : (d === 0 ? Math.floor(fi) + 1 : Math.ceil(fi) - 1), 0, NBX);
+  const j = clamp(d === 0 || d === 2 ? rj : (d === 1 ? Math.floor(fj) + 1 : Math.ceil(fj) - 1), 0, NBZ);
   c.d = d; c.node = [i, j];
-  if (!validNode(i, j)) { c.node = [clamp(i, 0, NBLK), clamp(j, 0, NBLK)]; }
+  if (!validNode(i, j)) { c.node = [clamp(i, 0, NBX), clamp(j, 0, NBZ)]; }
   c.wp = laneEntry(c); c.turning = false;
 }
 function advanceRoute(c, toward) {
@@ -127,7 +127,7 @@ function advanceRoute(c, toward) {
     c.d = d2; c.turning = true;
   } else {
     c.node = [c.node[0] + DIRS[c.d][0], c.node[1] + DIRS[c.d][1]];
-    if (!validNode(c.node[0], c.node[1])) { c.node = [clamp(c.node[0], 0, NBLK), clamp(c.node[1], 0, NBLK)]; c.d = (c.d + 2) % 4; }
+    if (!validNode(c.node[0], c.node[1])) { c.node = [clamp(c.node[0], 0, NBX), clamp(c.node[1], 0, NBZ)]; c.d = (c.d + 2) % 4; }
     c.wp = laneEntry(c); c.turning = false;
   }
 }
@@ -151,8 +151,11 @@ function spawnPoint(min, max, test) {
   }
   return null;
 }
+// spawn near the player: the city is big now, so pick from what's around them
+function nearLoops() { const [lx, lz] = lis(), r = T.spawnMax + 40; const l = CITY.loops.filter(L => dist2(L[0][0] + 23, L[0][1] + 23, lx, lz) < r * r); return l.length ? l : CITY.loops; }
+function nearNode() { const [lx, lz] = lis(); return [clamp(Math.round((lx + HALFX) / 64) + irand(-3, 3), 0, NBX), clamp(Math.round((lz + HALFZ) / 64) + irand(-3, 3), 0, NBZ)]; }
 function spawnPed() {
-  const loop = pick(CITY.loops);
+  const loop = pick(nearLoops());
   const li = irand(0, 3), a = loop[li], b = loop[(li + 1) % 4], k = Math.random();
   const p = spawnPoint(30, T.spawnMax, () => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k]);
   if (!p) return;
@@ -161,7 +164,7 @@ function spawnPed() {
   if (Math.random() < 0.5) { ped.dir = -1; ped.li = li; }
 }
 function spawnTraffic(type, cop) {
-  const i = irand(0, NBLK), j = irand(0, NBLK), d = irand(0, 3);
+  const [i, j] = nearNode(), d = irand(0, 3);
   if (!validNode(i + DIRS[d][0], j + DIRS[d][1])) return null;
   const s = rand(ROAD / 2 + 4, 64 - ROAD / 2 - 4);
   const p = spawnPoint(T.spawnMin, T.spawnMax + 20, () => laneSpot(i, j, d, s));
@@ -211,7 +214,9 @@ export function manageSpawns(dt) {
   const traffic = G.cars.filter(c => c.ai === 'traffic' && !c.patrol).length;
   if (traffic < T.trafficCount * (G.night ? 0.6 : 1)) spawnTraffic();
   const patrol = G.cars.filter(c => c.patrol && !c.dead).length;
-  if (patrol < T.patrolCount && !G.noPatrol) spawnTraffic('cruiser', true);
+  // the Hills are watched closely; the Docks barely
+  const hood = hoodAt(...lis()), patrolWant = T.patrolCount + (hood === 'hills' ? 2 : hood === 'docks' ? -1 : 0);
+  if (patrol < patrolWant && !G.noPatrol) spawnTraffic('cruiser', true);
   spawnParked();
   heatSpawns();
 }

@@ -7,6 +7,8 @@ export const NAMES = {
   city: '[CITY]',
   downtown: 'DOWNTOWN',
   flats: 'THE FLATS',
+  docks: 'THE DOCKS',        // west waterfront (placeholder)
+  hills: 'THE HILLS',        // east, the rich side (placeholder)
   rival: '[RIVAL]',          // the rival cop (robbers track)
   rivalFull: 'OFFICER [RIVAL]',
   boss: '[BOSS]',            // the crime boss who runs the bar
@@ -21,42 +23,62 @@ export const GORE_KEY = 'copsrobbers_gore';
 export const GAME_ID = 'copsrobbers';
 
 // ---------------------------------------------------------------- city grid
-// 6 x 6 blocks. Roads run on the grid lines; blocks sit between them.
-// North half (z < 0) is DOWNTOWN, south half (z > 0) is THE FLATS.
-export const NBLK = 6;
+// 10 x 6 blocks. Roads run on the grid lines; blocks sit between them.
+// Columns 0-1 are THE DOCKS (west), 2-7 the core, 8-9 THE HILLS (east).
+// In the core, the north half (z < 0) is DOWNTOWN and the south half (z > 0) is THE FLATS.
+export const NBX = 10, NBZ = 6, CORE0 = 2, CORE1 = 7;
 export const BLK = 50;            // block size (sidewalk included)
 export const ROAD = 14;           // road width
 export const PITCH = BLK + ROAD;  // 64
-export const HALF = (NBLK / 2) * PITCH; // 192 — outer road centre lines at +/-192
+export const HALFX = (NBX / 2) * PITCH; // 320 — outer road centre lines at x = +/-320
+export const HALFZ = (NBZ / 2) * PITCH; // 192 — and z = +/-192
 export const WALK = 4;            // sidewalk width
 export const LANE = 3.5;          // lane centre offset from road centre
-export const roadC = i => -HALF + i * PITCH;                  // road centre line i (0..6)
-export const blkMin = j => roadC(j) + ROAD / 2;               // block j spans [blkMin, blkMin + BLK]
-export const blkCenter = j => roadC(j) + PITCH / 2;
-export const WORLD = HALF + ROAD / 2 + 2;                     // walls just outside the ring road
+export const roadX = i => -HALFX + i * PITCH;                 // N-S road centre line i (0..10)
+export const roadZ = j => -HALFZ + j * PITCH;                 // E-W road centre line j (0..6)
+export const blkMinX = i => roadX(i) + ROAD / 2;              // block column i spans [blkMinX, blkMinX + BLK]
+export const blkMinZ = j => roadZ(j) + ROAD / 2;
+export const blkCenterX = i => roadX(i) + PITCH / 2;
+export const blkCenterZ = j => roadZ(j) + PITCH / 2;
+export const WORLDX = HALFX + ROAD / 2 + 2, WORLDZ = HALFZ + ROAD / 2 + 2;   // walls just outside the ring road
+// which neighborhood a block / a point is in
+export const hoodOf = (bx, bz) => bx < CORE0 ? 'docks' : bx > CORE1 ? 'hills' : bz < NBZ / 2 ? 'down' : 'flats';
+export const hoodAt = (x, z) => x < roadX(CORE0) ? 'docks' : x > roadX(CORE1 + 1) ? 'hills' : z < 0 ? 'down' : 'flats';
+export const HOODS = ['down', 'flats', 'docks', 'hills'];
+export const HOOD_NAME = { down: 'DOWNTOWN', flats: 'THE FLATS', docks: 'THE DOCKS', hills: 'THE HILLS' };
 
 // special blocks [bx, bz]
+// special blocks [bx, bz] (absolute grid: the core starts at column 2)
 export const SPOTS = {
-  safehouse: { b: [1, 4], side: 'n' },   // door faces the road to the north of the block
-  chop: { b: [4, 5], side: 'n' },
-  bar: { b: [2, 3], side: 's' },
-  pharmacy: { b: [4, 2], side: 'w' },
-  warehouse: { b: [0, 5], side: 'e' },
-  precinct: { b: [3, 0], side: 's' },
-  park: { b: [2, 1] },
-  stores: [{ b: [0, 4], side: 'e' }, { b: [3, 4], side: 's' }, { b: [1, 1], side: 's' }, { b: [5, 2], side: 'w' }],
-  gym: { b: [3, 1], side: 'e' },
+  safehouse: { b: [3, 4], side: 'n' },   // door faces the road to the north of the block
+  chop: { b: [6, 5], side: 'n' },
+  bar: { b: [4, 3], side: 's' },
+  pharmacy: { b: [6, 2], side: 'w' },
+  warehouse: { b: [2, 5], side: 'e' },
+  precinct: { b: [5, 0], side: 's' },
+  park: { b: [4, 1] },
+  stores: [{ b: [2, 4], side: 'e' }, { b: [5, 4], side: 's' }, { b: [3, 1], side: 's' }, { b: [7, 2], side: 'w' }, { b: [0, 3], side: 'e' }],
+  gym: { b: [5, 1], side: 'e' },
   // homes you can buy (open world)
-  studio: { b: [4, 3], side: 'n' },
-  rowhouse: { b: [2, 5], side: 'n' },
-  penthouse: { b: [2, 0], side: 's' },
+  studio: { b: [6, 3], side: 'n' },
+  rowhouse: { b: [4, 5], side: 'n' },
+  penthouse: { b: [4, 0], side: 's' },
   // businesses you can buy
-  laundromat: { b: [5, 4], side: 'w' },
-  carwash: { b: [1, 5], side: 'n' },
-  pizza: { b: [5, 1], side: 'w' },
-  diner: { b: [0, 2], side: 'e' },
-  taco: { b: [5, 3], side: 'w' },
-  hospital: { b: [1, 0], side: 's' },
+  laundromat: { b: [7, 4], side: 'w' },
+  carwash: { b: [3, 5], side: 'n' },
+  pizza: { b: [7, 1], side: 'w' },
+  diner: { b: [2, 2], side: 'e' },
+  taco: { b: [7, 3], side: 'w' },
+  hospital: { b: [3, 0], side: 's' },
+  // the new hoods
+  loft: { b: [1, 2], side: 'e' },
+  autobody: { b: [1, 4], side: 'e' },
+  depot: { b: [0, 1], side: 'e' },
+  pawn: { b: [5, 3], side: 's' },
+  nightclub: { b: [6, 1], side: 's' },
+  bank: { b: [8, 2], side: 'w' },
+  mansion: { b: [9, 1], side: 'w' },
+  golf: { b: [9, 4], side: 'w' },
 };
 
 // ---------------------------------------------------------------- tuning
@@ -118,8 +140,8 @@ export const CLOTHES = [
 
 // ---------------------------------------------------------------- product (bought at the safe house, sold on corners)
 export const PRODUCT = {
-  weed: { name: 'WEED', buy: 20, sell: [35, 55] },
-  pills: { name: 'PILLS', buy: 40, sell: [70, 110] },
+  weed: { name: 'WEED', buy: 20, sell: { flats: 35, down: 55, docks: 30, hills: 80 } },
+  pills: { name: 'PILLS', buy: 40, sell: { flats: 70, down: 110, docks: 60, hills: 160 } },
 };
 export const ARMOR_PRICE = 250;
 
@@ -160,9 +182,11 @@ export const ONLINE = [
 // stash limit = twice what the next home up costs right now (moves with the housing market); the penthouse has no limit
 export const HOMES = {
   crashpad: { name: 'CRASH PAD', hood: 'flats', base: 0, next: 'studio', garage: 1, lvl: 1, free: true },
-  studio: { name: 'FLATS STUDIO', hood: 'flats', base: 15000, next: 'rowhouse', garage: 2, lvl: 3 },
+  studio: { name: 'FLATS STUDIO', hood: 'flats', base: 15000, next: 'loft', garage: 2, lvl: 3 },
+  loft: { name: 'DOCKS LOFT', hood: 'docks', base: 40000, next: 'rowhouse', garage: 2, lvl: 6 },
   rowhouse: { name: 'FLATS ROWHOUSE', hood: 'flats', base: 90000, next: 'penthouse', garage: 3, lvl: 10 },
-  penthouse: { name: 'DOWNTOWN PENTHOUSE', hood: 'down', base: 2500000, next: null, garage: 6, lvl: 25 },
+  penthouse: { name: 'DOWNTOWN PENTHOUSE', hood: 'down', base: 2500000, next: 'mansion', garage: 6, lvl: 25 },
+  mansion: { name: 'HILLS MANSION', hood: 'hills', base: 10000000, next: null, garage: 10, lvl: 35 },
 };
 // businesses: earn per real hour while you're away, up to cap hours. Upgrades: +50% each, 2 levels.
 export const BUSINESSES = {
@@ -171,6 +195,10 @@ export const BUSINESSES = {
   pizza: { name: 'PIZZA PLACE', price: 350000, rate: 2800, lvl: 15 },
   taco: { name: 'TACO SPOT', price: 80000, rate: 750, lvl: 6 },
   diner: { name: 'DINER', price: 200000, rate: 1800, lvl: 12 },
+  pawn: { name: 'PAWN SHOP', price: 750000, rate: 5000, lvl: 18, perk: 'SELL GUNS HERE' },
+  autobody: { name: 'AUTO BODY', price: 2000000, rate: 12000, lvl: 22, perk: 'FREE RESPRAY: DRIVE UP TO DROP 2 STARS' },
+  golf: { name: 'GOLF CLUB', price: 5000000, rate: 25000, lvl: 27, guards: 1 },
+  nightclub: { name: 'NIGHTCLUB', price: 10000000, rate: 40000, lvl: 30, guards: 2 },
 };
 // food: each item heals a set amount; order as much as you want (health stops at 100)
 export const FOOD = {

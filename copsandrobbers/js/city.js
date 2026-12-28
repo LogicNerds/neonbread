@@ -1,7 +1,7 @@
-// The city: a 6x6 grid of blocks. Builds the meshes (merged by material), the colliders,
+// The city: a 10x6 grid of blocks (Docks | Downtown/Flats | Hills). Builds the meshes (merged by material), the colliders,
 // the road graph for traffic, sidewalk loops for pedestrians, parking spots and the named places.
 import { THREE, R, MB, TEX, MAT, VC, signTex } from './gfx.js';
-import { NBLK, BLK, ROAD, PITCH, HALF, WALK, roadC, blkMin, blkCenter, WORLD, SPOTS, NAMES } from './config.js';
+import { NBX, NBZ, BLK, ROAD, PITCH, HALFX, HALFZ, WALK, roadX, roadZ, blkMinX, blkMinZ, blkCenterX, blkCenterZ, WORLDX, WORLDZ, SPOTS, NAMES, hoodOf, hoodAt, HOOD_NAME } from './config.js';
 import { rand, irand, pick } from './state.js';
 
 export const CITY = {
@@ -13,7 +13,7 @@ export const CITY = {
   stores: [],
   buyers: [],          // corners where buyers hang out
   debtors: [],
-  blockKind: [],       // [bx][bz] -> 'down' | 'flats' | 'park' | ...
+  blockKind: [],       // [bx][bz] -> 'down' | 'flats' | 'docks' | 'hills' | 'park' | <special>
   lamps: [],
 };
 const CELL = 16;
@@ -52,10 +52,10 @@ export function pushOut(x, z, r) {
       x += dx * k; z += dz * k; res.hit = true; res.nx = dx / d; res.nz = dz / d;
     }
   }
-  const W = WORLD - r;
-  if (Math.abs(x) > WORLD + 150) { res.x = x; res.z = z; return res; }   // interiors sit far outside the city: no city walls there
-  if (x < -W) { x = -W; res.hit = true; res.nx = 1; } if (x > W) { x = W; res.hit = true; res.nx = -1; }
-  if (z < -W) { z = -W; res.hit = true; res.nz = 1; } if (z > W) { z = W; res.hit = true; res.nz = -1; }
+  const WX = WORLDX - r, WZ = WORLDZ - r;
+  if (Math.abs(x) > WORLDX + 150 || Math.abs(z) > WORLDZ + 300) { res.x = x; res.z = z; return res; }   // interiors sit far outside the city: no city walls there
+  if (x < -WX) { x = -WX; res.hit = true; res.nx = 1; } if (x > WX) { x = WX; res.hit = true; res.nx = -1; }
+  if (z < -WZ) { z = -WZ; res.hit = true; res.nz = 1; } if (z > WZ) { z = WZ; res.hit = true; res.nz = -1; }
   res.x = x; res.z = z; return res;
 }
 // segment vs buildings (2D). returns t of first hit (0..1) or 1
@@ -76,14 +76,14 @@ export function rayHit(x0, z0, x1, z1, y = 1) {
   return best;
 }
 export function blockAt(x, z) {
-  const fx = (x + HALF - ROAD / 2) / PITCH, fz = (z + HALF - ROAD / 2) / PITCH;
+  const fx = (x + HALFX - ROAD / 2) / PITCH, fz = (z + HALFZ - ROAD / 2) / PITCH;
   const bx = Math.floor(fx), bz = Math.floor(fz);
-  if (bx < 0 || bz < 0 || bx >= NBLK || bz >= NBLK) return null;
+  if (bx < 0 || bz < 0 || bx >= NBX || bz >= NBZ) return null;
   if ((fx - bx) * PITCH > BLK || (fz - bz) * PITCH > BLK) return null;  // on a road
   return [bx, bz];
 }
 export const groundY = (x, z) => blockAt(x, z) ? 0.12 : 0;
-export const areaName = z => z < 0 ? NAMES.downtown : NAMES.flats;
+export const areaName = (x, z) => ({ down: NAMES.downtown, flats: NAMES.flats, docks: NAMES.docks, hills: NAMES.hills })[hoodAt(x, z)] || HOOD_NAME[hoodAt(x, z)];
 
 // ---------------------------------------------------------------- build
 export function buildCity() {
@@ -106,20 +106,20 @@ export function buildCity() {
   const signs = [];
 
   // ground: one road slab under everything, plus a ring of "more city" outside
-  const E = WORLD + 60;
-  mb.asphalt.flat(-E, -E, E, E, 0, '#ffffff', 8);
+  const EX = WORLDX + 60, EZ = WORLDZ + 60;
+  mb.asphalt.flat(-WORLDX - 4, -EZ, EX, EZ, 0, '#ffffff', 8);
   // dashed centre lines + crosswalks
-  for (let i = 0; i <= NBLK; i++) {
-    const c = roadC(i);
-    for (let j = 0; j < NBLK; j++) {
-      const a = blkMin(j) + 3, b = a + BLK - 6;
-      for (let s = a; s < b; s += 4) {
-        mb.paint.flat(c - 0.08, s, c + 0.08, s + 2, 0.02, '#c8b030');   // N-S road
-        mb.paint.flat(s, c - 0.08, s + 2, c + 0.08, 0.02, '#c8b030');   // E-W road
-      }
-    }
-    for (let j = 0; j <= NBLK; j++) {
-      const cx = roadC(i), cz = roadC(j);
+  for (let i = 0; i <= NBX; i++) for (let j = 0; j < NBZ; j++) {   // N-S roads
+    const c = roadX(i), a = blkMinZ(j) + 3, b = a + BLK - 6;
+    for (let s = a; s < b; s += 4) mb.paint.flat(c - 0.08, s, c + 0.08, s + 2, 0.02, '#c8b030');
+  }
+  for (let j = 0; j <= NBZ; j++) for (let i = 0; i < NBX; i++) {   // E-W roads
+    const c = roadZ(j), a = blkMinX(i) + 3, b = a + BLK - 6;
+    for (let s = a; s < b; s += 4) mb.paint.flat(s, c - 0.08, s + 2, c + 0.08, 0.02, '#c8b030');
+  }
+  for (let i = 0; i <= NBX; i++) {
+    for (let j = 0; j <= NBZ; j++) {
+      const cx = roadX(i), cz = roadZ(j);
       // crosswalk stripes on each side of the intersection
       for (let k = -2; k <= 2; k++) {
         const o = k * 1.3;
@@ -137,20 +137,21 @@ export function buildCity() {
   tag(SPOTS.safehouse.b, 'safehouse'); tag(SPOTS.chop.b, 'chop'); tag(SPOTS.bar.b, 'bar'); tag(SPOTS.pharmacy.b, 'pharmacy');
   tag(SPOTS.warehouse.b, 'warehouse'); tag(SPOTS.precinct.b, 'precinct'); tag(SPOTS.park.b, 'park'); tag(SPOTS.gym.b, 'gym');
   SPOTS.stores.forEach((s, i) => tag(s.b, 'store' + i));
-  for (const k of ['studio', 'rowhouse', 'penthouse', 'laundromat', 'carwash', 'pizza', 'diner', 'taco', 'hospital']) tag(SPOTS[k].b, k);
+  for (const k of ['studio', 'rowhouse', 'penthouse', 'laundromat', 'carwash', 'pizza', 'diner', 'taco', 'hospital', 'loft', 'autobody', 'depot', 'pawn', 'nightclub', 'bank', 'mansion', 'golf']) tag(SPOTS[k].b, k);
 
-  for (let bx = 0; bx < NBLK; bx++) {
+  for (let bx = 0; bx < NBX; bx++) {
     CITY.blockKind[bx] = [];
-    for (let bz = 0; bz < NBLK; bz++) {
-      const x0 = blkMin(bx), z0 = blkMin(bz), x1 = x0 + BLK, z1 = z0 + BLK;
-      const down = bz < NBLK / 2;
+    for (let bz = 0; bz < NBZ; bz++) {
+      const x0 = blkMinX(bx), z0 = blkMinZ(bz), x1 = x0 + BLK, z1 = z0 + BLK;
+      const hood = hoodOf(bx, bz), down = hood === 'down';
       const sp = special[bx + ',' + bz];
-      CITY.blockKind[bx][bz] = sp || (down ? 'down' : 'flats');
+      CITY.blockKind[bx][bz] = sp || hood;
       // sidewalk slab (raised) + inner ground
       mb.sidewalk.box(x0, 0, z0, x1, 0.12, z1, '#ffffff', 4, 'nsewt');
       const ix0 = x0 + WALK, iz0 = z0 + WALK, ix1 = x1 - WALK, iz1 = z1 - WALK;
-      if (sp === 'park') mb.grass.flat(ix0, iz0, ix1, iz1, 0.125, '#ffffff', 6);
+      if (sp === 'park' || hood === 'hills') mb.grass.flat(ix0, iz0, ix1, iz1, 0.125, hood === 'hills' ? '#c8e0b0' : '#ffffff', 6);
       else if (down) mb.concrete.flat(ix0, iz0, ix1, iz1, 0.125, '#d0d0cc', 6);
+      else if (hood === 'docks') mb.concrete.flat(ix0, iz0, ix1, iz1, 0.125, '#a8a8a0', 6);
       else mb.dirt.flat(ix0, iz0, ix1, iz1, 0.125, '#ffffff', 6);
       // sidewalk loop for pedestrians
       const i2 = 1.8;
@@ -163,8 +164,11 @@ export function buildCity() {
       if (sp === 'park') { buildPark(ix0, iz0, ix1, iz1, props); continue; }
       let lots;
       if (sp) lots = buildSpecial(sp, bx, bz, ix0, iz0, ix1, iz1, mb, signs);
-      else lots = down ? splitLots(ix0, iz0, ix1, iz1, 2) : splitLots(ix0, iz0, ix1, iz1, 3);
+      else lots = down || hood === 'docks' || hood === 'hills' ? splitLots(ix0, iz0, ix1, iz1, 2) : splitLots(ix0, iz0, ix1, iz1, 3);
+      if (sp === 'golf') { buildGolf(lots, props); continue; }
       for (const L of lots) {
+        if (hood === 'docks') { dockLot(L, mb, props, !sp); continue; }
+        if (hood === 'hills') { hillsLot(L, mb, props, !sp); continue; }
         if (down) {
           if (Math.random() < 0.12 && !sp) continue;           // a small plaza
           const h = rand(16, 58), glass = Math.random() < 0.4;
@@ -179,15 +183,21 @@ export function buildCity() {
       }
     }
   }
-  // the city keeps going past the ring road (fog hides the end)
-  for (let s = -WORLD - 40; s < WORLD + 40; s += 24) {
-    for (const side of [-1, 1]) {
-      const h = rand(10, 40), mat = Math.random() < 0.5 ? mb.tower : mb.brick;
-      // north/south bands
-      building(mat, mb.roof, { x0: s, z0: side < 0 ? -WORLD - 26 : WORLD + 2, x1: s + 22, z1: side < 0 ? -WORLD - 2 : WORLD + 26 }, h, '#c8c8c8', 4, true);
-      building(mat, mb.roof, { x0: side < 0 ? -WORLD - 26 : WORLD + 2, z0: s, x1: side < 0 ? -WORLD - 2 : WORLD + 26, z1: s + 22 }, rand(10, 40), '#c8c8c8', 4, true);
-    }
+  // the city keeps going past the ring road (fog hides the end): more city north and south,
+  // the bay to the west of the Docks, green hills east of the Hills
+  for (let s = -WORLDX - 10; s < WORLDX + 40; s += 24) for (const side of [-1, 1]) {
+    const h = hoodAt(s + 11, 0);
+    const z0 = side < 0 ? -WORLDZ - 26 : WORLDZ + 2, z1 = side < 0 ? -WORLDZ - 2 : WORLDZ + 26;
+    if (h === 'hills') { props.box(s, 0, z0, s + 22, rand(3, 9), z1, '#4a6a3a'); continue; }
+    if (h === 'docks') { building(mb.stucco, mb.roof, { x0: s, z0, x1: s + 22, z1 }, rand(7, 13), '#a8a8a0', 4, true); continue; }
+    building(Math.random() < 0.5 ? mb.tower : mb.brick, mb.roof, { x0: s, z0, x1: s + 22, z1 }, rand(10, 40), '#c8c8c8', 4, true);
   }
+  for (let s = -WORLDZ - 40; s < WORLDZ + 40; s += 24) props.box(WORLDX + 2, 0, s, WORLDX + 40, rand(4, 14), s + 24, '#4a6a3a');   // the hills
+  // the bay: water past the west ring road, with a seawall and bollards
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(400, 2 * WORLDZ + 400), new THREE.MeshLambertMaterial({ color: 0x1e3a5a }));
+  water.rotation.x = -Math.PI / 2; water.position.set(-WORLDX - 4 - 200, -0.6, 0); R.scene.add(water);
+  props.box(-WORLDX - 4, -0.6, -WORLDZ - 60, -WORLDX - 2.5, 0.5, WORLDZ + 60, '#7a7a74');
+  for (let z = -WORLDZ; z < WORLDZ; z += 10) props.box(-WORLDX - 3.5, 0.5, z, -WORLDX - 3, 1.1, z + 0.5, '#3a3a3e');
   // lamp heads (glow at night)
   const lampMat = new THREE.MeshBasicMaterial({ color: 0x8a8a80 }); MAT.lamps.push(lampMat);
   const lb = new MB();
@@ -230,6 +240,54 @@ function buildPark(x0, z0, x1, z1, props) {
   addCol(cx - 3, cz - 3, cx + 3, cz + 3, 0.7);
 }
 
+// THE DOCKS: warehouses and container stacks
+function dockLot(L, mb, props, filler) {
+  const w = L.x1 - L.x0, d = L.z1 - L.z0;
+  if (filler && Math.random() < 0.4) {
+    // a container yard: stacks of shipping containers in rows
+    const cols = ['#b83a2a', '#2a6ab8', '#3a8a3a', '#d8a030', '#7a7a80', '#8a3a7a'];
+    for (let x = L.x0 + 1; x + 2.5 < L.x1; x += 3.4) for (let z = L.z0 + 1; z + 6.2 < L.z1; z += 7.4) {
+      const n = irand(1, 3);
+      for (let k = 0; k < n; k++) props.box(x, k * 2.6, z, x + 2.5, k * 2.6 + 2.5, z + 6.1, pick(cols));
+      addCol(x, z, x + 2.5, z + 6.1, n * 2.6);
+    }
+    return;
+  }
+  const h = rand(7, 13), tint = pick(['#b8b8b0', '#a8a49a', '#c0b8a8', '#9aa0a8']);
+  building(mb.stucco, mb.roof, L, h, tint, 4);
+  // roll-up doors on the long sides
+  for (let x = L.x0 + 2; x + 3 < L.x1; x += 6) { props.box(x, 0.12, L.z0 - 0.04, x + 3, 3.4, L.z0, '#5a5e62'); props.box(x, 0.12, L.z1, x + 3, 3.4, L.z1 + 0.04, '#5a5e62'); }
+  void w; void d;
+}
+// THE HILLS: a mansion on a lawn, hedges and trees
+function hillsLot(L, mb, props, filler) {
+  const cx = (L.x0 + L.x1) / 2, cz = (L.z0 + L.z1) / 2;
+  const w = (L.x1 - L.x0) * 0.62, d = (L.z1 - L.z0) * 0.55;
+  if (filler) {
+    const H = { x0: cx - w / 2, z0: cz - d / 2, x1: cx + w / 2, z1: cz + d / 2 };
+    const brick = Math.random() < 0.4;
+    building(mb[brick ? 'brick' : 'stucco'], mb.roof, H, rand(6, 9), brick ? pick(['#f0e0d0', '#e0c8b8']) : pick(['#ffffff', '#f4ecd8', '#e8eef4']), 4);
+    // a pool or a fountain out front
+    if (Math.random() < 0.5) props.box(L.x0 + 1.5, 0.13, L.z0 + 1.5, L.x0 + 6.5, 0.16, L.z0 + 4.5, '#4ab8e8');
+  }
+  // hedge border and a few trees
+  props.box(L.x0, 0.12, L.z0, L.x1, 0.9, L.z0 + 0.6, '#2e5a24'); addCol(L.x0, L.z0, L.x1, L.z0 + 0.6, 0.9);
+  for (let i = 0; i < 2; i++) {
+    const x = rand(L.x0 + 1, L.x1 - 1), z = rand(L.z1 - 3, L.z1 - 1);
+    props.box(x - 0.2, 0.12, z - 0.2, x + 0.2, 2.2, z + 0.2, '#4a3422'); props.box(x - 1.3, 2, z - 1.3, x + 1.3, 3.6, z + 1.3, '#2e4a24');
+    addCol(x - 0.3, z - 0.3, x + 0.3, z + 0.3, 4);
+  }
+}
+// the golf club's lots are fairways: grass, a flag, sand traps
+function buildGolf(lots, props) {
+  for (const L of lots) {
+    props.box(L.x0, 0.13, L.z0, L.x1, 0.15, L.z1, '#4a9a3a');
+    const x = rand(L.x0 + 4, L.x1 - 4), z = rand(L.z0 + 4, L.z1 - 4);
+    props.box(x - 0.05, 0.15, z - 0.05, x + 0.05, 3, z + 0.05, '#e8e8e8'); props.box(x + 0.05, 2.3, z - 0.02, x + 1.1, 2.9, z + 0.02, '#e81e1e');
+    props.box(L.x0 + 2, 0.15, L.z1 - 5, L.x0 + 7, 0.17, L.z1 - 2, '#e8d8a0');
+  }
+}
+
 // a special place: its building sits on one side of the block with the door on the sidewalk.
 // side: n/s/e/w = which road the front faces. Returns the remaining lots for filler buildings.
 function buildSpecial(name, bx, bz, ix0, iz0, ix1, iz1, mb, signs) {
@@ -252,6 +310,14 @@ function buildSpecial(name, bx, bz, ix0, iz0, ix1, iz1, mb, signs) {
     diner: { w: 16, d: 10, h: 6, mat: 'stucco', tint: '#e8e0d0', sign: ['DINER', '#1a8a9a', '#ffffff'] },
     taco: { w: 12, d: 10, h: 6, mat: 'stucco', tint: '#f0d890', sign: ['TACOS', '#2a8a3a', '#ffe040'] },
     hospital: { w: 30, d: 18, h: 16, mat: 'tower', tint: '#f0f0f4', sign: ['HOSPITAL', '#ffffff', '#d81e1e'] },
+    loft: { w: 16, d: 12, h: 12, mat: 'brick', tint: '#b89888', sign: null },
+    autobody: { w: 22, d: 14, h: 8, mat: 'stucco', tint: '#c0c0b8', sign: ['DOCKSIDE AUTO BODY', '#2a2a30', '#ff8a1a'] },
+    depot: { w: 30, d: 20, h: 10, mat: 'stucco', tint: '#9aa0a8', sign: ['ARMORED TRANSPORT', '#1a3a2a', '#e8c030'] },
+    pawn: { w: 14, d: 10, h: 7, mat: 'brick', tint: '#d8c0a0', sign: ['PAWN', '#1a1a1a', '#e8c030'] },
+    nightclub: { w: 26, d: 16, h: 12, mat: 'glass', tint: '#3a2a4a', sign: ['NIGHTCLUB', '#0a0a14', '#ff3ad8'] },
+    bank: { w: 28, d: 18, h: 14, mat: 'stucco', tint: '#f4f0e4', sign: ['FIRST BANK OF ' + NAMES.city, '#1a2a4a', '#e8c030'] },
+    mansion: { w: 26, d: 18, h: 11, mat: 'stucco', tint: '#fff8ec', sign: null },
+    golf: { w: 22, d: 14, h: 8, mat: 'brick', tint: '#f0e8d8', sign: ['GOLF CLUB', '#1a4a2a', '#ffffff'] },
   }[name] || { w: 12, d: 10, h: 6, mat: bz < 3 ? 'stucco' : 'brick', tint: '#e0d8d0', sign: ['CORNER STORE', '#c81e1e', '#ffffff'] };
   const cxm = (ix0 + ix1) / 2, czm = (iz0 + iz1) / 2;
   let L, door, out, a;
@@ -294,24 +360,26 @@ function buildSpecial(name, bx, bz, ix0, iz0, ix1, iz1, mb, signs) {
 }
 // parking: along the curb, mid-block, both sides of every road
 function buildParking() {
-  for (let i = 0; i <= NBLK; i++) for (let j = 0; j < NBLK; j++) {
-    const c = roadC(i), m = blkCenter(j);
-    for (const s of [-1, 1]) for (const o of [-12, 12]) {
-      // parked facing the way traffic drives on that side (right-hand traffic: right of heading a is (-cos a, sin a))
-      if (Math.random() < 0.5) CITY.parking.push({ x: c + s * 5.6, z: m + o, a: s > 0 ? Math.PI : 0 });              // N-S road
-      if (Math.random() < 0.5) CITY.parking.push({ x: m + o, z: c + s * 5.6, a: s > 0 ? Math.PI / 2 : -Math.PI / 2 }); // E-W road
-    }
+  // parked facing the way traffic drives on that side (right-hand traffic: right of heading a is (-cos a, sin a))
+  for (let i = 0; i <= NBX; i++) for (let j = 0; j < NBZ; j++) {   // N-S roads
+    const c = roadX(i), m = blkCenterZ(j);
+    for (const s of [-1, 1]) for (const o of [-12, 12]) if (Math.random() < 0.5) CITY.parking.push({ x: c + s * 5.6, z: m + o, a: s > 0 ? Math.PI : 0 });
+  }
+  for (let j = 0; j <= NBZ; j++) for (let i = 0; i < NBX; i++) {   // E-W roads
+    const c = roadZ(j), m = blkCenterX(i);
+    for (const s of [-1, 1]) for (const o of [-12, 12]) if (Math.random() < 0.5) CITY.parking.push({ x: m + o, z: c + s * 5.6, a: s > 0 ? Math.PI / 2 : -Math.PI / 2 });
   }
 }
 // buyers stand on sidewalk corners in both neighborhoods
 function buildBuyers() {
-  const corners = [[0, 3], [2, 4], [4, 4], [5, 5], [1, 0], [4, 1], [0, 2], [5, 3]];
+  // core corners (Flats + Downtown), lots in the Docks, one in the Hills
+  const corners = [[2, 3], [4, 4], [6, 4], [7, 5], [3, 0], [6, 1], [2, 2], [7, 3], [0, 0], [1, 1], [0, 4], [1, 5], [9, 3]];
   for (const [bx, bz] of corners) {
-    const x0 = blkMin(bx), z0 = blkMin(bz);
-    CITY.buyers.push({ x: x0 + 2.2, z: z0 + 2.2, down: bz < NBLK / 2 });
+    const x0 = blkMinX(bx), z0 = blkMinZ(bz), hood = hoodOf(bx, bz);
+    CITY.buyers.push({ x: x0 + 2.2, z: z0 + 2.2, hood, down: hood === 'down' });
   }
   // debtors for Collections: two in the Flats, one downtown
-  const d = [[3, 5, 'n'], [5, 4, 'w'], [1, 2, 's']];
-  for (const [bx, bz] of d) { const x0 = blkMin(bx), z0 = blkMin(bz); CITY.debtors.push({ x: x0 + BLK / 2 + rand(-8, 8), z: bz < 3 ? z0 + BLK - 2 : z0 + 2 }); }
+  const d = [[5, 5, 'n'], [7, 4, 'w'], [3, 2, 's']];
+  for (const [bx, bz] of d) { const x0 = blkMinX(bx), z0 = blkMinZ(bz); CITY.debtors.push({ x: x0 + BLK / 2 + rand(-8, 8), z: bz < 3 ? z0 + BLK - 2 : z0 + 2 }); }
 }
-void irand; void PITCH;
+void irand; void PITCH; void HALFZ;

@@ -89,9 +89,45 @@ export const ROOMS = {
     walk: [[-6, -2.4], [6, -2.4], [-6, 3], [6, 3], [0, 3.6], [-2.5, -2.6], [2.5, -2.6]],
     guardSpots: [[-7.8, -5.6]],
   },
+  pawn: {
+    ox: 1340, oz: 0, w: 14, d: 10, name: 'PAWN SHOP', wall: '#e0d0b0', shirt: '#3a3a40', back: 'shelf', backCols: ['#e8c030', '#c8c8d0', '#7a4a2a', '#2a2a2e', '#c81e1e'],
+    clerk: [0, -3.8], counter: [-4, -3.2, 4, -2.4], register: [0, -2.4],
+    shelves: [[-6.6, -2.4, -5.8, 3.6], [5.8, -2.4, 6.6, 3.6], [-2, 0.4, 2, 1.2]],
+    fixtures: [],
+    loot: [[-5.2, 0.6, 'GRAB A GUITAR'], [5.2, 0.6, 'GRAB A GOLD WATCH'], [0, 1.8, 'GRAB THE JEWELRY CASE']],
+    walk: [[-3.5, -1.2], [3.5, -1.2], [-3.5, 2.8], [3.5, 2.8], [0, 3.4]],
+    guardSpots: [[5, -2]],
+  },
+  autobody: {
+    ox: 1420, oz: 0, w: 16, d: 12, name: 'AUTO BODY', wall: '#d8d8d0', shirt: '#ff8a1a', back: 'window',
+    clerk: [0, -4.8], counter: [-3, -4.2, 3, -3.4], register: [1.5, -3.4],
+    shelves: [[4, 1, 4.8, 4.4]],
+    fixtures: [[-7.9, -1.5, -7.1, 4.6, 'chairs'], [6.9, -3, 7.9, -1.8, 'vending'], [-4.6, -1, -2.6, 0.6, 'table']],
+    loot: [[6.2, -2.4, 'BREAK INTO THE VENDING MACHINE'], [3.3, 2.6, 'GRAB STUFF OFF THE SHELF'], [-3.6, 1.2, 'GRAB THE CASH BOX']],
+    walk: [[-5.5, 2], [-1, 1.5], [1.5, -1.8], [-1.5, -2], [5.5, 3], [0, 4.2]],
+    guardSpots: [[-5.8, -4.6]],
+  },
+  golf: {
+    ox: 1500, oz: 0, w: 18, d: 12, name: 'GOLF CLUB', wall: '#e8e0c8', shirt: '#1a4a2a', back: 'shelf', backCols: ['#7a4a2a', '#e8c030', '#2a5a2a', '#c8c8c8'],
+    clerk: [-3, -4.8], counter: [-7, -4.2, 1, -3.4], register: [-3, -3.4],
+    shelves: [],
+    fixtures: [[3, -1, 5, 0.6, 'table'], [6.4, -1, 8.4, 0.6, 'table'], [3, 2.4, 5, 4, 'table'], [6.4, 2.4, 8.4, 4, 'table'], [-8.9, 0.5, -8.1, 4.8, 'chairs']],
+    loot: [[4, 1.4, 'GRAB A WALLET OFF A TABLE'], [7.4, 1.4, 'GRAB A ROLEX OFF A TABLE'], [2.2, -3.6, 'GRAB THE TIP JAR']],
+    walk: [[-5, -1.8], [0, -1.8], [-3, 2], [1.5, 4.4], [6, 5], [-6, 4.4]],
+    guardSpots: [[7.6, -4.6]],
+  },
+  nightclub: {
+    ox: 1600, oz: 0, w: 22, d: 16, name: 'NIGHTCLUB', wall: '#3a2a4a', shirt: '#1a1a1a', back: 'shelf', backCols: ['#ff3ad8', '#3ad8ff', '#e8c030', '#e8e8e8'], dark: true,
+    clerk: [0, -6.8], counter: [-6, -6.2, 6, -5.4], register: [0, -5.4],
+    shelves: [],
+    fixtures: [[-4, -2, 4, 4, 'floor'], [-10.4, -3, -9, -1.4, 'table'], [-10.4, 1, -9, 2.6, 'table'], [9, -3, 10.4, -1.4, 'table'], [9, 1, 10.4, 2.6, 'table'], [-10.9, 4, -10.1, 7.4, 'chairs'], [10.1, 4, 10.9, 7.4, 'chairs']],
+    loot: [[-8.4, -0.8, 'GRAB A WALLET OFF A TABLE'], [8.4, -0.8, 'GRAB A WALLET OFF A TABLE'], [5.2, -4.8, 'GRAB THE TIP JAR']],
+    walk: [[-2.5, -1], [2.5, -1], [-2.5, 3], [2.5, 3], [0, 1], [-7, 5], [7, 5], [-7, -4], [7, -4]],
+    guardSpots: [[-8.6, 6.4], [8.6, 6.4]],
+  },
 };
 // what each robbable kind pays out of the register
-export const ROB_PAY = { store: [200, 480], pharmacy: [600, 1100], laundromat: [300, 650], carwash: [500, 950], pizza: [400, 800], taco: [250, 550], diner: [450, 900] };
+export const ROB_PAY = { store: [200, 480], pharmacy: [600, 1100], laundromat: [300, 650], carwash: [500, 950], pizza: [400, 800], taco: [250, 550], diner: [450, 900], pawn: [1200, 2500], autobody: [1500, 3000], golf: [2500, 5000], nightclub: [4000, 8000] };
 const WALL_H = 4;
 export function buildRooms() {
   const floor = new THREE.MeshLambertMaterial({ map: tileTex(), vertexColors: true });
@@ -174,6 +210,8 @@ function fixture(pb, ox, oz, x0, z0, x1, z1, type) {
   } else if (type === 'chairs') {
     pb.box(X0, 0, Z0, X1, 0.5, Z1, '#2a5a9a'); pb.box(alongX ? X0 : X0, 0.5, alongX ? Z0 : Z0, alongX ? X1 : X0 + 0.15, 1.1, alongX ? Z0 + 0.15 : Z1, '#2a5a9a');
     addCol(X0, Z0, X1, Z1, 0.6);
+  } else if (type === 'floor') {   // a lit dance floor: checkered tiles, no collider
+    for (let x = x0; x < x1 - 0.01; x += 1) for (let z = z0; z < z1 - 0.01; z += 1) pb.box(ox + x, 0.005, oz + z, ox + x + 0.98, 0.03, oz + z + 0.98, pick(['#ff3ad8', '#3ad8ff', '#e8c030', '#7a3aff']));
   } else if (type === 'vending') {
     pb.box(X0, 0, Z0, X1, 2, Z1, '#c82a2a'); pb.box(X0 - 0.03, 0.8, Z0 + 0.15, X0, 1.85, Z1 - 0.15, '#9ad8ff');
     addCol(X0, Z0, X1, Z1, 2);
@@ -189,7 +227,7 @@ export function enterRoom(kind, place, opt = {}) {
     G.inside = { kind, rm, place, opt, t: 0, rob: null, alarm: false, robbed: false, panic: false, looted: {}, ran: 0, copsIn: false, heatT: 0, emptied: false };
     pl.x = rm.ox; pl.z = rm.oz + rm.d / 2 - 2.6; pl.a = Math.PI; pl.y = 0;
     G.camYaw = Math.PI; G.camPitch = 0.2;
-    setInside(true, opt.dim);
+    setInside(true, opt.dim || rm.dark);
     spawnPeople(rm, opt);
     G.frozen = false; G.hud.fade = 0;
     G.hud.area = rm.name; G.hud.areaT = 2;
@@ -252,6 +290,7 @@ export function roomActions() {
   if (calm && near(rx, rz, 2.6) && (rm.noRob || fists || mine)) {
     if (rm.noRob) out.push({ label: 'PAY FOR A VISIT ' + fmt$(HOSPITAL_PRICE) + ' (HEALS YOU ALL THE WAY)', pri: 5, fn: () => G.onHospital && G.onHospital() });
     else if (FOOD[I.kind]) out.push({ label: 'ORDER FOOD', pri: 5, fn: () => G.onFood && G.onFood(I.kind) });
+    else if (I.kind === 'pawn' && mine) out.push({ label: 'SELL GUNS', pri: 5, fn: () => G.onFence && G.onFence() });
     else if (I.kind === 'store') out.push({ label: 'BUY SNACKS', pri: 5, fn: () => G.onSnacks && G.onSnacks() });
   }
   if (c && !mine && !rm.noRob && !I.robbed && !I.rob && near(rx, rz, 2.6) && !(calm && fists && (FOOD[I.kind] || I.kind === 'store'))) {

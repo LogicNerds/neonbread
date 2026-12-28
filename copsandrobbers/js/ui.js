@@ -5,7 +5,7 @@ import { CITY, blockAt, rayHit } from './city.js';
 import { G, $, clamp, fmt$, angWrap } from './state.js';
 import { In, takeMenu } from './input.js';
 import { Snd } from './audio.js';
-import { NAMES, NBLK, BLK, ROAD, roadC, blkMin, HALF, WEAPONS } from './config.js';
+import { NAMES, NBX, NBZ, BLK, ROAD, roadX, roadZ, blkMinX, blkMinZ, HALFX, HALFZ, WEAPONS, CORE0, CORE1 } from './config.js';
 import { heatLevel, HEAT } from './world.js';
 import { ammo } from './play.js';
 import { rankName, credBand } from './economy.js';
@@ -184,21 +184,24 @@ export function resizeHud() {
   hud.cv.width = Math.round(hud.w * dpr); hud.cv.height = Math.round(hud.h * dpr);
 }
 // the whole city as a small picture for the minimap: 1px = 1 world unit
-const MAPW = 2 * (HALF + 30);
+const MAPX = 2 * (HALFX + 30), MAPZ = 2 * (HALFZ + 30);
 function buildMap() {
-  const c = document.createElement('canvas'); c.width = c.height = MAPW;
+  const c = document.createElement('canvas'); c.width = MAPX; c.height = MAPZ;
   const g = c.getContext('2d');
-  g.fillStyle = '#1a1c22'; g.fillRect(0, 0, MAPW, MAPW);
-  const o = HALF + 30;
+  g.fillStyle = '#1a1c22'; g.fillRect(0, 0, MAPX, MAPZ);
+  const ox = HALFX + 30, oz = HALFZ + 30;
+  g.fillStyle = '#1e3a5a'; g.fillRect(0, 0, roadX(0) + ox - ROAD / 2 - 2, MAPZ);   // the bay
   g.fillStyle = '#4a4c54';
-  for (let i = 0; i <= NBLK; i++) { const r = roadC(i) + o; g.fillRect(r - ROAD / 2, 30 - 7, ROAD, MAPW - 46); g.fillRect(30 - 7, r - ROAD / 2, MAPW - 46, ROAD); }
-  for (let bx = 0; bx < NBLK; bx++) for (let bz = 0; bz < NBLK; bz++) {
-    const x = blkMin(bx) + o, z = blkMin(bz) + o;
-    g.fillStyle = CITY.blockKind[bx][bz] === 'park' ? '#2a4a26' : bz < 3 ? '#2a2e3a' : '#33292a'; g.fillRect(x, z, BLK, BLK);
+  for (let i = 0; i <= NBX; i++) { const r = roadX(i) + ox; g.fillRect(r - ROAD / 2, 23, ROAD, MAPZ - 46); }
+  for (let j = 0; j <= NBZ; j++) { const r = roadZ(j) + oz; g.fillRect(23, r - ROAD / 2, MAPX - 46, ROAD); }
+  const COL = { park: '#2a4a26', golf: '#2a4a26', down: '#2a2e3a', flats: '#33292a', docks: '#2e3030', hills: '#2a3a26' };
+  for (let bx = 0; bx < NBX; bx++) for (let bz = 0; bz < NBZ; bz++) {
+    const x = blkMinX(bx) + ox, z = blkMinZ(bz) + oz, k = CITY.blockKind[bx][bz];
+    g.fillStyle = COL[k] || COL[bx < CORE0 ? 'docks' : bx > CORE1 ? 'hills' : bz < 3 ? 'down' : 'flats']; g.fillRect(x, z, BLK, BLK);
   }
   g.fillStyle = '#5a5e6a';
-  for (const c2 of CITY.cols) { if (Math.abs(c2.x0) > HALF + 10 || Math.abs(c2.z0) > HALF + 10) continue; g.fillRect(c2.x0 + o, c2.z0 + o, c2.x1 - c2.x0, c2.z1 - c2.z0); }
-  hud.map = c; hud.mapO = o;
+  for (const c2 of CITY.cols) { if (Math.abs(c2.x0) > HALFX + 10 || Math.abs(c2.z0) > HALFZ + 10) continue; g.fillRect(c2.x0 + ox, c2.z0 + oz, c2.x1 - c2.x0, c2.z1 - c2.z0); }
+  hud.map = c; hud.mapOX = ox; hud.mapOZ = oz;
 }
 const keyName = () => G.dev === 'touch' ? 'ACTION' : G.dev === 'pad' ? 'CROSS' : 'E';
 const v3 = new THREE.Vector3();
@@ -337,7 +340,7 @@ function drawMinimap(g, cx, cy, r) {
   const cy0 = Math.cos(G.camYaw), sy0 = Math.sin(G.camYaw);
   g.translate(cx, cy); g.transform(-cy0 * zoom, -sy0 * zoom, sy0 * zoom, -cy0 * zoom, 0, 0);
   g.imageSmoothingEnabled = false;
-  g.drawImage(hud.map, -px - hud.mapO, -pz - hud.mapO);
+  g.drawImage(hud.map, -px - hud.mapOX, -pz - hud.mapOZ);
   g.restore();
   // things on the map
   const toMap = (x, z) => { const dx = x - px, dz = z - pz; return [(-cy0 * dx + sy0 * dz) * zoom, (-sy0 * dx - cy0 * dz) * zoom]; };
@@ -380,14 +383,16 @@ function drawDoorTags(g, S) {
 
 // ---------------------------------------------------------------- the phone map: the whole city, north up
 export function drawBigMap(cv) {
-  const g = cv.getContext('2d'), W = cv.width, k = W / hud.map.width, o = hud.mapO;
-  const P = (x, z) => [(x + o) * k, (z + o) * k];
+  const g = cv.getContext('2d'), W = cv.width, H = cv.height, k = W / hud.map.width;
+  const P = (x, z) => [(x + hud.mapOX) * k, (z + hud.mapOZ) * k];
   g.imageSmoothingEnabled = false;
-  g.fillStyle = '#0a0b10'; g.fillRect(0, 0, W, W);
-  g.drawImage(hud.map, 0, 0, W, W);
+  g.fillStyle = '#0a0b10'; g.fillRect(0, 0, W, H);
+  g.drawImage(hud.map, 0, 0, W, hud.map.height * k);
   // neighborhood names
-  g.font = '18px "Press Start 2P", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,255,255,.35)';
-  g.fillText('DOWNTOWN', W / 2, 18); g.fillText(NAMES.flats || 'THE FLATS', W / 2, W - 18);
+  g.font = '16px "Press Start 2P", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,255,255,.4)';
+  const mid = (a, b) => (P(roadX(a), 0)[0] + P(roadX(b), 0)[0]) / 2;
+  g.fillText(NAMES.downtown, mid(CORE0, CORE1 + 1), 14); g.fillText(NAMES.flats, mid(CORE0, CORE1 + 1), hud.map.height * k - 14);
+  g.fillText(NAMES.docks, mid(0, CORE0), 14); g.fillText(NAMES.hills, mid(CORE1 + 1, NBX), 14);
   // corner buyers (when you have product)
   if (G.save.product.weed + G.save.product.pills > 0) for (const b of CITY.buyers) { const [x, y] = P(b.x, b.z); g.fillStyle = '#a8e0a0'; g.fillRect(x - 5, y - 5, 10, 10); }
   for (const m of mapPlaces()) { const [x, y] = P(m.P.x, m.P.z); drawIcon(g, x, y, m.big ? 48 : 40, m); }

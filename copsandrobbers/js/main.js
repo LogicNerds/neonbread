@@ -3,7 +3,7 @@
 import { THREE, R, initRenderer, resize, buildTextures, initFX, updateFX, clearDecals, setTimeOfDay, animMarker, disposeGroup } from './gfx.js';
 import { buildCity, CITY } from './city.js';
 import { G, $, fmt$, isCoarse, dist2, lsGet, lsSet, pick, irand, rand, dist, angTo } from './state.js';
-import { NAMES, GORE_KEY, GAME_ID, WEAPONS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, BIZ_CAP_HOURS, CRED, xpFor, FOOD, SNACKS, SNACK_MAX, HOSPITAL_PRICE } from './config.js';
+import { NAMES, GORE_KEY, GAME_ID, WEAPONS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, BIZ_CAP_HOURS, CRED, xpFor, HOODS, FOOD, SNACKS, SNACK_MAX, HOSPITAL_PRICE } from './config.js';
 import { Snd } from './audio.js';
 import { In, initInput, pollInput, releaseLock, requestLock, resetTouchSticks, takeMenu } from './input.js';
 import { updateWorld, manageSpawns, clearWorld, clearHeat, heatLevel, addCar, addPerson, toast, GANG_LOOK } from './world.js';
@@ -313,7 +313,7 @@ function supplier() {
   if (s.cred < 25) { list('SUPPLIER', [], homeMenu, null, '"I DON\'T SELL TO RATS." BUILD YOUR STREET CRED BACK UP.'); return; }
   for (const k of ['weed', 'pills']) for (const n of [1, 5, 20]) {
     const p = buyPrice(k) * n;
-    items.push({ label: 'BUY ' + n + ' ' + PRODUCT[k].name + '  ' + fmt$(p), sub: 'YOU HAVE ' + s.product[k] + '. CORNERS PAY ' + fmt$(sellPrice(k, false)) + ' (FLATS) / ' + fmt$(sellPrice(k, true)) + ' (DOWNTOWN)', action: () => buy(p, () => { s.product[k] += n; }, supplier) });
+    items.push({ label: 'BUY ' + n + ' ' + PRODUCT[k].name + '  ' + fmt$(p), sub: 'YOU HAVE ' + s.product[k] + '. CORNERS PAY ' + HOODS.map(h => HOOD_SHORT[h] + ' ' + fmt$(sellPrice(k, h))).join(' / '), action: () => buy(p, () => { s.product[k] += n; }, supplier) });
   }
   list('SUPPLIER', items, homeMenu, null, credBand().name === 'SOLID' ? 'SOLID CRED: 10% OFF.' : credBand().name === 'SKETCHY' ? 'SKETCHY CRED: THEY CHARGE YOU 20% MORE.' : 'BUYERS HANG OUT ON CORNERS IN DAYLIGHT. PRICES MOVE: CHECK THE MARKET.');
 }
@@ -468,7 +468,7 @@ function property(back) {
   }
   for (const id in BUSINESSES) {
     const B = BUSINESSES[id], b = s.biz[id], lock = s.level < B.lvl;
-    if (!b) items.push({ label: 'BUY ' + B.name + '  ' + fmt$(B.price), sub: lock ? 'UNLOCKS AT LEVEL ' + B.lvl : 'EARNS ' + fmt$(B.rate) + '/HR WHILE YOU\'RE AWAY (UP TO ' + BIZ_CAP_HOURS + ' HRS)', dis: lock, action: () => buyBiz(id, () => property(back)) });
+    if (!b) items.push({ label: 'BUY ' + B.name + '  ' + fmt$(B.price), sub: (lock ? 'UNLOCKS AT LEVEL ' + B.lvl : 'EARNS ' + fmt$(B.rate) + '/HR WHILE YOU\'RE AWAY (UP TO ' + BIZ_CAP_HOURS + ' HRS)') + (B.perk ? '. PERK: ' + B.perk : ''), dis: lock, action: () => buyBiz(id, () => property(back)) });
     else {
       const raided = b.raidUntil > Date.now();
       items.push({ label: B.name + ': ' + fmt$(bizEarned(id)) + ' WAITING', sub: raided ? 'CLOSED AFTER A RAID. BACK IN ' + Math.ceil((b.raidUntil - Date.now()) / 60000) + ' MIN' : 'COLLECT IT IN PERSON. EARNS ' + fmt$(bizRate(id)) + '/HR', dis: true });
@@ -477,7 +477,7 @@ function property(back) {
   }
   const news = m.news.slice(0, 3).map(n => (n.up ? '▲ ' : '▼ ') + n.msg).join('<br>');
   list('PROPERTY + MARKET', items, back,
-    'HOMES: DOWNTOWN <b>' + trend('down') + '</b> &nbsp; FLATS <b>' + trend('flats') + '</b> (LAST 30 MIN)<br>CORNERS PAY: WEED <b>' + fmt$(sellPrice('weed', false)) + '/' + fmt$(sellPrice('weed', true)) + '</b> &nbsp; PILLS <b>' + fmt$(sellPrice('pills', false)) + '/' + fmt$(sellPrice('pills', true)) + '</b> (FLATS/DOWNTOWN)',
+    'HOMES (LAST 30 MIN): ' + HOODS.map(h => HOOD_SHORT[h] + ' <b>' + trend(h) + '</b>').join(' &nbsp; ') + '<br>CORNERS PAY WEED ' + HOODS.map(h => HOOD_SHORT[h] + ' <b>' + fmt$(sellPrice('weed', h)) + '</b>').join(' ') + '<br>PILLS ' + HOODS.map(h => HOOD_SHORT[h] + ' <b>' + fmt$(sellPrice('pills', h)) + '</b>').join(' '),
     news ? 'NEWS:<br>' + news : 'HOME PRICES MOVE WITH THE MARKET. BUY LOW, SELL HIGH.');
 }
 function collectFirst(id) { const a = bizEarned(id); const b = G.save.biz[id]; b.bank = a; b.last = Date.now(); }
@@ -549,6 +549,7 @@ function phone() {
   'THE LAPTOP, STASH, SUPPLIER AND SHOPS ARE AT HOME.', 0, true);
 }
 
+const HOOD_SHORT = { down: 'DOWNTOWN', flats: 'FLATS', docks: 'DOCKS', hills: 'HILLS' };
 // ---------------------------------------------------------------- food, snacks, the hospital
 const hpTxt = () => 'HEALTH <b>' + Math.ceil(G.player.hp) + '/100</b> &nbsp; CASH <b>' + fmt$(G.save.cash) + '</b>';
 function stopForMenu() { G.mode = 'paused'; releaseLock(); hideTouch(); resetTouchSticks(); Snd.setEngine(false); }

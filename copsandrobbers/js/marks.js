@@ -9,7 +9,7 @@ import { HOMES, BUSINESSES, NAMES, HOSPITAL_PRICE } from './config.js';
 import { homePrice } from './economy.js';
 
 export const MC = { rob: '#ff3a3a', sale: '#3a7aff', mine: '#ffd23a', sell: '#3adf5a', off: '#6a6a70', care: '#ffffff' };
-const BIZ_LETTER = { laundromat: 'L', carwash: 'W', pizza: 'F', diner: 'F', taco: 'F' };
+const BIZ_LETTER = { laundromat: 'L', carwash: 'W', pizza: 'F', diner: 'F', taco: 'F', pawn: 'P', autobody: 'A', golf: 'T', nightclub: 'N' };
 const EATS = { pizza: 1, diner: 1, taco: 1 };
 const short$ = n => n >= 1e6 ? '$' + (n / 1e6).toFixed(n % 1e6 ? 1 : 0) + 'M' : n >= 1000 ? '$' + Math.round(n / 1000) + 'K' : fmt$(n);
 
@@ -26,7 +26,7 @@ export function mapPlaces() {
   for (const id in BUSINESSES) {
     const P = CITY.places[id]; if (!P) continue;
     const B = BUSINESSES[id], mine = !!s.biz[id], shut = P.cool > G.t;
-    out.push(mine ? { id, P, fill: MC.mine, letter: BIZ_LETTER[id], label: 'YOUR ' + B.name, sub: 'COLLECT HERE' + (EATS[id] ? ' OR EAT' : '') }
+    out.push(mine ? { id, P, fill: MC.mine, letter: BIZ_LETTER[id], label: 'YOUR ' + B.name, sub: 'COLLECT HERE' + (EATS[id] ? ' OR EAT' : '') + (id === 'pawn' ? ' / SELL GUNS' : id === 'autobody' ? ' / RESPRAY' : '') }
       : { id, P, fill: MC.sale, edge: shut ? MC.off : MC.rob, letter: BIZ_LETTER[id], label: B.name, sub: (EATS[id] && !shut ? 'EAT, ' : '') + 'FOR SALE ' + short$(B.price) + (shut ? '' : ' OR ROB IT') });
   }
   for (const id in HOMES) {

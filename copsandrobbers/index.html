@@ -237,15 +237,15 @@ h1.red{text-shadow:0 0 22px var(--red),5px 5px 0 #000}
 #tPause{top:max(10px,env(safe-area-inset-top));right:max(10px,env(safe-area-inset-right));width:48px;height:48px;background:rgba(0,0,0,.25)}
 #tPhone{top:max(10px,env(safe-area-inset-top));left:calc(max(10px,env(safe-area-inset-left)) + 140px);width:48px;height:48px;font-size:7px;background:rgba(0,0,0,.25);border-color:rgba(125,255,138,.7)}
 #mapScr{background:rgba(4,6,14,.92);box-shadow:0 0 0 3000px rgba(4,6,14,.92)}
-.mapWrap{display:flex;gap:44px;align-items:center}
-#bigMap{width:880px;height:880px;border:6px solid #2a3050;image-rendering:pixelated;background:#0a0b10}
-.mapSide{width:860px;display:flex;flex-direction:column;align-items:flex-start;text-align:left}
+.mapWrap{display:flex;gap:36px;align-items:center}
+#bigMap{width:1060px;height:673px;border:6px solid #2a3050;image-rendering:pixelated;background:#0a0b10}
+.mapSide{width:760px;display:flex;flex-direction:column;align-items:flex-start;text-align:left}
 .mapSide h1{font-size:54px;margin-bottom:26px}
-.legend{display:grid;grid-template-columns:1fr 1fr;gap:22px 26px;font-size:24px;margin-bottom:28px}
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:18px 22px;font-size:20px;margin-bottom:24px}
 .legend div{display:flex;align-items:center;gap:16px}
 .legend i{display:inline-block;width:34px;height:34px;border:3px solid #000;flex:none}
 .legend i.sm{width:18px;height:18px;margin:0 8px}
-.keys{font-size:22px;line-height:1.8;color:#c8cce0;margin-bottom:30px}
+.keys{font-size:19px;line-height:1.8;color:#c8cce0;margin-bottom:30px}
 #mapMenu .btn{min-width:560px}
 .paw{width:26px;height:26px;fill:currentColor;display:block;pointer-events:none}
 #rotate{position:fixed;inset:0;z-index:999;display:none;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle,#101a3a 0%,#04040c 75%);text-align:center}
@@ -1843,7 +1843,7 @@ body.playing #view{cursor:crosshair}
     <div class="panel"><h1 id="listTitle"></h1><div class="stats" id="listInfo"></div><div class="menu" id="listMenu"></div><div class="note" id="listNote"></div></div>
   </div>
   <div class="screen" id="mapScr">
-    <div class="mapWrap"><canvas id="bigMap" width="900" height="900"></canvas>
+    <div class="mapWrap"><canvas id="bigMap" width="1100" height="698"></canvas>
       <div class="mapSide"><h1>MAP</h1>
         <div class="legend">
           <div><i style="background:#ff3a3a"></i>ROB IT</div>
@@ -1856,7 +1856,7 @@ body.playing #view{cursor:crosshair}
           <div><i class="sm" style="background:#a8e0a0"></i>CORNER BUYER</div>
           <div><i class="sm" style="background:#ffd23a"></i>JOB MARKER</div>
         </div>
-        <div class="keys">S STORE (SNACKS) &nbsp; R PHARMACY &nbsp; H HOME<br>F FOOD (PIZZA, DINER, TACOS) &nbsp; + HOSPITAL<br>L LAUNDROMAT &nbsp; W CAR WASH<br>C CHOP SHOP (CARS) &nbsp; G FENCE (GUNS)</div>
+        <div class="keys">S STORE (SNACKS) &nbsp; R PHARMACY &nbsp; H HOME &nbsp; + HOSPITAL<br>F FOOD (PIZZA, DINER, TACOS) &nbsp; L LAUNDROMAT<br>W CAR WASH &nbsp; P PAWN SHOP &nbsp; A AUTO BODY<br>T GOLF CLUB &nbsp; N NIGHTCLUB<br>C CHOP SHOP (CARS) &nbsp; G FENCE (GUNS)</div>
         <div class="menu" id="mapMenu"></div>
       </div>
     </div>

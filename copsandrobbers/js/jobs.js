@@ -3,7 +3,7 @@
 import { R, makeMarker, setTimeOfDay } from './gfx.js';
 import { CITY } from './city.js';
 import { G, dist, dist2, irand, rand, pick, fmt$ } from './state.js';
-import { NAMES, NBLK, JOBS, CARS } from './config.js';
+import { NAMES, NBX, NBZ, JOBS, CARS } from './config.js';
 import { In } from './input.js';
 import { Snd } from './audio.js';
 import { addPerson, addCar, removePerson, removeCar, setHeat, heatLevel, spawnRival, toast, laneSpot, randomLook, GANG_LOOK, dropCash, lis } from './world.js';
@@ -24,9 +24,9 @@ const near = (x, z, r) => { const [px, pz] = lis(); return dist2(px, pz, x, z) <
 const obj = (M, t) => { M.objective = t; G.hud.objective = t; };
 function roadSpotNear(x, z, minD, maxD) {
   for (let k = 0; k < 60; k++) {
-    const i = irand(0, NBLK), j = irand(0, NBLK), d = irand(0, 3);
+    const i = irand(0, NBX), j = irand(0, NBZ), d = irand(0, 3);
     const DIR = [[1, 0], [0, 1], [-1, 0], [0, -1]][d];
-    if (i + DIR[0] < 0 || i + DIR[0] > NBLK || j + DIR[1] < 0 || j + DIR[1] > NBLK) continue;
+    if (i + DIR[0] < 0 || i + DIR[0] > NBX || j + DIR[1] < 0 || j + DIR[1] > NBZ) continue;
     const s = rand(12, 52), p = laneSpot(i, j, d, s);
     const dd = dist(p[0], p[1], x, z);
     if (dd >= minD && dd <= maxD) return [p[0], p[1], Math.atan2(DIR[0], DIR[1])];
