@@ -246,7 +246,7 @@ function enterHome(id) {
   G.at = id || G.save.home;
   G.homeNote = heatLevel() >= 1 ? 'YOU MADE IT HOME. HEAT\'S OFF.' : '';
   Snd.sfx('door');
-  G.player.hp = 100; G.save.armor = Math.round(G.player.armor);
+  G.save.armor = Math.round(G.player.armor);   // home doesn't heal: food, snacks and the hospital do
   writeSave(); homeMenu();
 }
 function homeMenu() {

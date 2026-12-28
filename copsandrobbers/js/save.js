@@ -61,6 +61,7 @@ export function writeSave(pos) {
   s.updated = Date.now();
   s.stats = G.stats;
   s.armor = G.player ? Math.round(G.player.armor) : s.armor;
+  s.hp = G.player && !G.player.dead ? Math.max(1, Math.ceil(G.player.hp)) : s.hp;   // health carries over, so reloading doesn't heal you either
   s.pos = pos || null;
   lsSet(SAVE_KEY, JSON.stringify(s));
 }

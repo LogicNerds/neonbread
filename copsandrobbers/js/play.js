@@ -20,6 +20,7 @@ export function makePlayer(x, z, a) {
     shootT: 0, punch: 0, sinceShot: 9, hurtT: 0, ph: 0, spd: 0, aimT: 0, kind: 'player', target: null, hold: null,
   };
   pl.armor = G.save.armor || 0;
+  if (G.save.hp > 0) pl.hp = Math.min(T.playerHp, G.save.hp);
   buildPlayerModel();
   pl.weapon = bestWeapon();
   return pl;
