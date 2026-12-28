@@ -175,6 +175,9 @@ export function robTargets() {
   }
   const ph = CITY.places.pharmacy;
   if (ph && !(G.mission && G.mission.id === 'pharmacy')) out.push({ place: ph, kind: 'pharmacy', guards: 1, closed: ph.cool > G.t ? 'CLOSED. COME BACK LATER' : G.night ? 'CLOSED FOR THE NIGHT' : null });
+  // the bank: you can always stick up the tellers. The vault is only for THE BANK JOB.
+  const bk = CITY.places.bank;
+  if (bk && !(G.mission && G.mission.id === 'bank')) out.push({ place: bk, kind: 'bank', guards: 2, closed: bk.cool > G.t ? 'CLOSED. COME BACK LATER' : null });
   for (const id in BUSINESSES) {
     const P = CITY.places[id]; if (!P || G.save.biz[id]) continue;
     out.push({ place: P, kind: id, biz: id, guards: BUSINESSES[id].guards || 0, closed: P.cool > G.t ? 'CLOSED. COME BACK LATER' : null });

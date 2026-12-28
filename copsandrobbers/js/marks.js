@@ -36,6 +36,10 @@ export function mapPlaces() {
     else if (owned) out.push({ id: 'home-' + id, P, fill: MC.mine, letter: 'H', label: 'YOUR ' + H.name, sub: 'MOVE IN HERE' });
     else if (id !== 'crashpad') out.push({ id: 'home-' + id, P, fill: MC.sale, letter: 'H', label: H.name, sub: 'FOR SALE ' + short$(homePrice(id)) });
   }
+  const bk = CITY.places.bank;
+  if (bk) { const job = G.mission && G.mission.id === 'bank', shut = !job && bk.cool > G.t; out.push({ id: 'bank', P: bk, fill: shut ? MC.off : MC.rob, letter: 'B', label: 'FIRST BANK', sub: job ? 'YOUR JOB' : shut ? 'CLOSED FOR NOW' : 'ROB THE TELLERS (2 GUARDS)' }); }
+  const dp = CITY.places.depot;
+  if (dp && G.mission && G.mission.id === 'armored') out.push({ id: 'depot', P: dp, fill: MC.off, letter: 'D', label: 'ARMORED TRANSPORT', sub: 'WHERE THE TRUCKS START' });
   const ho = CITY.places.hospital; if (ho) out.push({ id: 'hospital', P: ho, fill: MC.care, letter: '+', label: 'HOSPITAL', sub: 'HEALS YOU ALL THE WAY: ' + fmt$(HOSPITAL_PRICE) + ' (NO HEAT)' });
   const ch = CITY.places.chop; if (ch) out.push({ id: 'chop', P: ch, fill: MC.sell, letter: 'C', label: 'CHOP SHOP', sub: 'SELL STOLEN CARS (' + NAMES.chop + ')' });
   const f = CITY.places.fence; if (f) out.push({ id: 'fence', P: f, fill: MC.sell, letter: 'G', label: 'THE FENCE', sub: 'SELL GUNS (ALLEY BEHIND THE BAR)', low: true });

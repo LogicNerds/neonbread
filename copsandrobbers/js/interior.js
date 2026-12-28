@@ -125,9 +125,19 @@ export const ROOMS = {
     walk: [[-2.5, -1], [2.5, -1], [-2.5, 3], [2.5, 3], [0, 1], [-7, 5], [7, 5], [-7, -4], [7, -4]],
     guardSpots: [[-8.6, 6.4], [8.6, 6.4]],
   },
+  bank: {
+    ox: 1700, oz: 0, w: 24, d: 16, name: 'FIRST BANK', wall: '#f0ece0', shirt: '#1a2a4a', back: 'none',
+    clerk: [-3, -6.6], counter: [-8, -6, 8, -5.2], register: [-3, -5.2],
+    shelves: [],
+    fixtures: [[-11.9, -2, -11.1, 5.6, 'chairs'], [11.1, 2, 11.9, 6.6, 'chairs'], [-3, 1, 3, 1.8, 'chairs']],
+    loot: [[-6, 2.4, 'GRAB A WALLET'], [6, 3.2, 'GRAB A WALLET']],
+    vault: [10.2, -6.8],    // the vault door, behind the teller line at the right
+    walk: [[-6, -3.6], [0, -3.6], [6, -3.6], [-8, 2], [8, 0], [0, 4.6], [-4, 6.2], [4, 6.2]],
+    guardSpots: [[-10, -3.8], [9.6, 4.8]],
+  },
 };
 // what each robbable kind pays out of the register
-export const ROB_PAY = { store: [200, 480], pharmacy: [600, 1100], laundromat: [300, 650], carwash: [500, 950], pizza: [400, 800], taco: [250, 550], diner: [450, 900], pawn: [1200, 2500], autobody: [1500, 3000], golf: [2500, 5000], nightclub: [4000, 8000] };
+export const ROB_PAY = { store: [200, 480], pharmacy: [600, 1100], laundromat: [300, 650], carwash: [500, 950], pizza: [400, 800], taco: [250, 550], diner: [450, 900], bank: [3000, 6000], pawn: [1200, 2500], autobody: [1500, 3000], golf: [2500, 5000], nightclub: [4000, 8000] };
 const WALL_H = 4;
 export function buildRooms() {
   const floor = new THREE.MeshLambertMaterial({ map: tileTex(), vertexColors: true });
@@ -182,6 +192,8 @@ export function buildRooms() {
         pb.box(ox + x1 - 0.1, y, oz + z, ox + x1 + 0.06, y + 0.3, oz + z + 0.32, col);
       }
     }
+    // the bank vault: a big steel door in the back corner
+    if (rm.vault) { const vx = ox + rm.vault[0], vz = oz - hd; pb.box(vx - 1.4, 0, vz, vx + 1.4, 2.8, vz + 0.3, '#8a8e96'); pb.box(vx - 0.5, 0.9, vz + 0.3, vx + 0.5, 1.9, vz + 0.42, '#c8ccd4'); pb.box(vx - 0.1, 1.3, vz + 0.42, vx + 0.1, 1.5, vz + 0.5, '#3a3a40'); addCol(vx - 1.4, vz, vx + 1.4, vz + 0.3, 2.8); }
     // a FOR SALE board by the door (businesses)
     if (BUSINESSES[k]) { const sx = ox + hw - 1.6, sz = oz + hd - 1.4; pb.box(sx - 0.06, 0, sz - 0.06, sx + 0.06, 1.3, sz + 0.06, '#3a3a40'); pb.box(sx - 0.6, 1.3, sz - 0.05, sx + 0.6, 2, sz + 0.05, '#2a6aff'); pb.box(sx - 0.45, 1.5, sz + 0.05, sx + 0.45, 1.8, sz + 0.08, '#ffffff'); addCol(sx - 0.2, sz - 0.2, sx + 0.2, sz + 0.2, 1.3); }
     // washers, tables, chairs, vending machines

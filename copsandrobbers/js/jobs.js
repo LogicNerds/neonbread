@@ -6,7 +6,7 @@ import { G, dist, dist2, irand, rand, pick, fmt$ } from './state.js';
 import { NAMES, NBX, NBZ, JOBS, CARS } from './config.js';
 import { In } from './input.js';
 import { Snd } from './audio.js';
-import { addPerson, addCar, removePerson, removeCar, setHeat, heatLevel, spawnRival, toast, laneSpot, randomLook, GANG_LOOK, dropCash, lis } from './world.js';
+import { driveTraffic, addPerson, addCar, removePerson, removeCar, setHeat, heatLevel, spawnRival, toast, laneSpot, randomLook, GANG_LOOK, dropCash, lis } from './world.js';
 import { chopSpot, exitCar } from './play.js';
 import { enterRoom, ROOMS } from './interior.js';
 
@@ -247,7 +247,119 @@ const deal = {
   cleanup() { G.noCops = false; },
 };
 
-export const JOB_DEFS = { stickup, cartheft, collections, pharmacy, deal };
+// ---------------------------------------------------------------- ARMORED TRUCK
+// The truck leaves the depot in the Docks and drives the city. Wreck it enough to stop it (ram it, shoot it),
+// deal with the guards, then crack the back. Don't blow it up: the cash burns.
+const SECURITY_LOOK = () => ({ gender: 'm', skin: pick(['#f1c9a5', '#c68a5e', '#7a4a2a', '#e0ac82']), hair: 'short', hairCol: '#1a1410', shirt: '#5a6a5a', pants: '#2a302a', hat: 'cap', capCol: '#3a443a' });
+const armored = {
+  id: 'armored', giver: 'fixer',
+  brief: () => [['fixer', pick(['Armored truck just left the depot in ' + NAMES.docks + '. Stop it, crack it, don\'t torch it.', 'Payroll truck. Guards with guns. Ram it till it quits, then it\'s ours.'])]],
+  start(M) {
+    const dp = CITY.places.depot, sp = roadSpotNear(dp.x, dp.z, 10, 60) || roadSpotNear(G.player.x, G.player.z, 80, 200);
+    M.truck = own(M, addCar('armored', sp[0], sp[1], sp[2], { ai: 'traffic', color: '#5a6a5a', mission: true, noDespawn: true, driverLook: SECURITY_LOOK() }));
+    M.truck.armored = true; driveTraffic(M.truck);
+    M.mark = addMark(M.truck.x, M.truck.z);
+    M.pay = irand(20000, 40000); M.stage = 0;
+    obj(M, 'FIND THE ARMORED TRUCK AND STOP IT (RAM IT OR SHOOT IT)');
+  },
+  actions(M) {
+    const t = M.truck; if (!t || M.stage !== 2 || G.player.car) return [];
+    const [fx, fz] = [Math.sin(t.a), Math.cos(t.a)], bx = t.x - fx * (t.C.len / 2 + 0.8), bz = t.z - fz * (t.C.len / 2 + 0.8);
+    if (!near(bx, bz, 2.2)) return [];
+    return [{ label: 'CRACK THE BACK DOORS', pri: 5, fn: () => {
+      G.player.hold = { label: 'CRACKING THE DOORS', t: 0, dur: 6, x: bx, z: bz, r: 2.6, onFoot: true, done: () => {
+        M.stage = 3; dropMark(M.mark); Snd.sfx('cash'); toast('THE BAGS ARE YOURS', '#7dff8a');
+        setHeat(4); forceRival(t.x, t.z); obj(M, 'GET AWAY WITH THE CASH. LOSE 4 STARS.');
+      }, fail: () => toast('YOU STEPPED AWAY', '#ff6a6a') };
+    } }];
+  },
+  update(M) {
+    const t = M.truck;
+    if (t.dead || t.burning > 0) { MX.fail(M, 'THE TRUCK WENT UP. SO DID THE CASH.'); return; }
+    if (M.stage === 0) {
+      moveMark(M.mark, t.x, t.z);
+      const stopped = t.hp <= t.hpMax * 0.6 || t.driver !== 'npc';
+      if (stopped) {
+        M.stage = 1; t.ai = 'none'; t.v = 0; if (t.driver === 'npc') t.driver = null;
+        Snd.sfx('alarm'); setHeat(Math.max(G.heat, 2));
+        // the guards pile out
+        M.guards = [];
+        const n = 2 + (G.save.level >= 20 ? 1 : 0), [rx, rz] = [Math.cos(t.a), -Math.sin(t.a)];
+        for (let i = 0; i < n; i++) {
+          const side = i % 2 ? 1 : -1, x = t.x + rx * side * (t.C.wid / 2 + 1), z = t.z + rz * side * (t.C.wid / 2 + 1) - Math.cos(t.a) * i;
+          const g = own(M, addPerson('gang', x, z, SECURITY_LOOK(), { mission: true, noDespawn: true, weapon: i === 2 ? 'smg' : 'pistol', cash: irand(60, 160) }));
+          g.enemy = true; g.aggro = true; g.home = [x, z]; M.guards.push(g);
+        }
+        obj(M, 'TAKE OUT THE GUARDS (0/' + n + ')');
+        MX.say([['gang', 'Robbery! Robbery! Get down!']]);
+      }
+    }
+    if (M.stage === 1) {
+      moveMark(M.mark, t.x, t.z);
+      const left = M.guards.filter(g => !g.dead).length;
+      obj(M, 'TAKE OUT THE GUARDS (' + (M.guards.length - left) + '/' + M.guards.length + ')');
+      if (left === 0) { M.stage = 2; obj(M, 'CRACK THE BACK OF THE TRUCK (HOLD ACTION AT THE BACK DOORS)'); }
+    }
+    if (M.stage === 3) getAway(M, M.pay);
+  },
+};
+
+// ---------------------------------------------------------------- THE BANK JOB
+// Stick up the lobby, drill the vault (the drill only runs while you stand by it), grab the cash, lose 5 stars.
+const DRILL_TIME = 40;
+const bank = {
+  id: 'bank', giver: 'fixer',
+  brief: () => [['fixer', pick(['The big one. First Bank in ' + NAMES.hills + '. Lobby first, then the vault. Stay with the drill.', 'You got the drill. Bank\'s got the money. Don\'t walk away from that vault.'])]],
+  start(M) {
+    M.bk = CITY.places.bank; M.mark = addMark(M.bk.x, M.bk.z); M.stage = 0;
+    M.pay = irand(100000, 250000);
+    obj(M, 'GO TO THE BANK IN ' + NAMES.hills + ' AND STICK UP THE LOBBY');
+  },
+  actions(M) {
+    const rm = ROOMS.bank;
+    if (!G.inside && M.stage === 0 && !G.player.car && near(M.bk.x, M.bk.z, 3)) return [{ label: 'GO INSIDE', pri: 5, fn: () => enterBank(M) }];
+    if (!G.inside || G.inside.kind !== 'bank') return [];
+    const vx = rm.ox + rm.vault[0], vz = rm.oz - rm.d / 2 + 1.4;
+    if (M.stage === 1 && near(vx, vz, 2.4)) return [{ label: 'SET UP THE DRILL', pri: 6, fn: () => { M.stage = 2; M.drill = 0; Snd.sfx('click'); obj(M, 'STAY BY THE DRILL. HOLD OFF THE COPS.'); } }];
+    if (M.stage === 3 && near(vx, vz, 2.4)) return [{ label: 'GRAB THE CASH', pri: 6, fn: () => {
+      G.player.hold = { label: 'FILLING THE BAGS', t: 0, dur: 5, x: vx, z: vz, r: 2.6, onFoot: true, done: () => {
+        M.stage = 4; dropMark(M.inMark); Snd.sfx('cash'); toast('THE VAULT IS EMPTY', '#7dff8a');
+        setHeat(5); obj(M, 'GET OUT AND LOSE 5 STARS');
+      }, fail: () => toast('YOU STEPPED AWAY', '#ff6a6a') };
+    } }];
+    return [];
+  },
+  update(M, dt) {
+    const rm = ROOMS.bank, vx = rm.ox + rm.vault[0], vz = rm.oz - rm.d / 2 + 1.4;
+    if (M.stage === 2) {
+      const close = G.inside && G.inside.kind === 'bank' && near(vx, vz, 4);
+      if (close) M.drill += dt;
+      G.hud.progress = { label: close ? 'DRILLING THE VAULT' : 'DRILL STOPPED: GET BACK TO IT', k: M.drill / DRILL_TIME };
+      setHeat(Math.max(G.heat, 3 + 2 * M.drill / DRILL_TIME));
+      if (M.drill >= DRILL_TIME) { M.stage = 3; G.hud.progress = null; Snd.sfx('alarm'); toast('THE VAULT IS OPEN', '#7dff8a'); obj(M, 'GRAB THE CASH FROM THE VAULT'); }
+    }
+    if (M.stage === 4) getAway(M, M.pay);
+  },
+  cleanup() { G.hud.progress = null; },
+};
+function enterBank(M) {
+  const rm = ROOMS.bank;
+  M.inMark = addMark(rm.ox + rm.register[0], rm.oz + rm.register[1] + 1.4);
+  obj(M, 'STICK UP THE TELLER. KEEP YOUR GUN ON THEM.');
+  enterRoom('bank', M.bk, {
+    guards: 2 + (G.save.level >= 30 ? 1 : 0),
+    onRobbed: () => {
+      M.stage = 1; dropMark(M.inMark); M.inMark = addMark(rm.ox + rm.vault[0], rm.oz - rm.d / 2 + 1.4);
+      setHeat(Math.max(G.heat, 3)); obj(M, 'GET TO THE VAULT (BACK RIGHT, BEHIND THE TELLERS) AND SET UP THE DRILL');
+    },
+    onExit: () => {
+      dropMark(M.inMark); M.inMark = null;
+      if (M.stage >= 1 && M.stage < 4) MX.fail(M, 'YOU LEFT THE VAULT BEHIND');
+    },
+  });
+}
+
+export const JOB_DEFS = { stickup, cartheft, collections, pharmacy, deal, armored, bank };
 export const jobInfo = id => JOBS.find(j => j.id === id);
 export function cleanupJob(M) {
   if (!M) return;

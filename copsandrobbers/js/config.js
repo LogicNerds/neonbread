@@ -110,6 +110,7 @@ export const CARS = {
   muscle: { name: 'MUSCLE', len: 4.6, wid: 1.9, bodyH: 0.55, cabH: 0.45, cabL: 0.4, cabOff: -0.12, spd: 29, acc: 13, hp: 100, price: 4000, sell: 900 },
   van: { name: 'VAN', len: 4.8, wid: 2.0, bodyH: 0.9, cabH: 0.85, cabL: 0.72, cabOff: -0.05, spd: 18, acc: 7, hp: 150, price: 2000, sell: 400 },
   cruiser: { name: 'POLICE CRUISER', len: 4.6, wid: 1.9, bodyH: 0.6, cabH: 0.52, cabL: 0.46, cabOff: -0.05, spd: 27, acc: 12, hp: 140, sell: 0, cop: true },
+  armored: { name: 'ARMORED TRUCK', len: 5.8, wid: 2.3, bodyH: 1.15, cabH: 1.0, cabL: 0.28, cabOff: 0.34, spd: 16, acc: 6, hp: 420, sell: 0 },
   unmarked: { name: 'UNMARKED', len: 4.6, wid: 1.9, bodyH: 0.6, cabH: 0.5, cabL: 0.46, cabOff: -0.05, spd: 28, acc: 13, hp: 200, sell: 0, cop: true },
 };
 export const TRAFFIC_TYPES = ['hatch', 'hatch', 'sedan', 'sedan', 'sedan', 'pickup', 'van', 'muscle'];
@@ -170,7 +171,11 @@ export const JOBS = [
   { id: 'collections', name: 'COLLECTIONS', lvl: 4, cred: 25, xp: 80, desc: 'Three people owe ' + NAMES.boss + '. Collect.' },
   { id: 'pharmacy', name: 'PHARMACY BREAK-IN', lvl: 7, cred: 25, xp: 120, desc: 'Night job. Pick the lock, grab the stock, watch the guard.' },
   { id: 'deal', name: 'THE BUY', lvl: 10, cred: 50, xp: 200, desc: 'Watch ' + NAMES.fixer + '\'s back at a big buy. It might be a setup.' },
+  { id: 'armored', name: 'ARMORED TRUCK', lvl: 15, cred: 50, xp: 400, desc: 'Stop an armored truck, deal with the guards, crack the back. Lose 4 stars.' },
+  { id: 'bank', name: 'THE BANK JOB', lvl: 25, cred: 50, xp: 1000, desc: 'Hit the bank in ' + NAMES.hills + '. Stick up the lobby, drill the vault, lose 5 stars.' },
 ];
+export const DRILL_PRICE = 25000;             // bought once from the fixer, kept for every bank job
+export const BANK_COOLDOWN = 60 * 60 * 1000;  // the bank job: once per real hour
 // online jobs (laptop at home). cd = real minutes between runs
 export const ONLINE = [
   { id: 'phish', name: 'PHISHING EMAILS', lvl: 1, pay: [80, 200], xp: 10, cd: 2, fail: 0.1 },

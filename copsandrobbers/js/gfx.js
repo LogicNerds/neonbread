@@ -260,6 +260,7 @@ export function makeCar(type, color) {
     const col = new THREE.Color(color), dark = col.clone().multiplyScalar(0.55);
     const glass = type === 'unmarked' ? '#101418' : '#1c2a36';
     const cop = type === 'cruiser';
+    const armored = type === 'armored';
     b.box(-w, y0, -l, w, y1, l, cop ? '#e8e8e8' : col);                                  // body
     if (cop) { b.box(-w - 0.002, y0 + 0.05, -l * 0.42, w + 0.002, y1 - 0.12, l * 0.35, '#141418'); }   // black door band
     b.box(-w + 0.02, y0 - 0.02, -l - 0.04, w - 0.02, y0 + 0.2, l + 0.04, '#2a2a2a');     // bumpers
@@ -270,6 +271,13 @@ export function makeCar(type, color) {
     b.box(-w + 0.1, y1 + C.cabH - 0.06, cz0 - 0.02, w - 0.1, y1 + C.cabH + 0.02, cz1 + 0.02, cop ? '#e8e8e8' : dark);   // roof
     b.box(-w + 0.11, y1, cz1 - 0.08, -w + 0.2, y1 + C.cabH - 0.06, cz1, cop ? '#e8e8e8' : dark); b.box(w - 0.2, y1, cz1 - 0.08, w - 0.11, y1 + C.cabH - 0.06, cz1, cop ? '#e8e8e8' : dark);   // pillars
     if (C.bed) { b.box(-w + 0.05, y1, -l + 0.1, w - 0.05, y1 + 0.12, cz0 - 0.15, '#1a1a1a'); }
+    // armored truck: a tall steel box behind the cab, back doors, a gold stripe
+    if (armored) {
+      const by = y1 + 1.35;
+      b.box(-w + 0.04, y1, -l + 0.08, w - 0.04, by, cz0 - 0.08, '#5a6a5a');
+      b.box(-w + 0.02, y1 + 0.5, -l + 0.1, w - 0.02, y1 + 0.62, cz0 - 0.1, '#e8c030');
+      b.box(-w + 0.25, y1 + 0.1, -l - 0.05, -0.04, by - 0.12, -l + 0.02, '#3a443a'); b.box(0.04, y1 + 0.1, -l - 0.05, w - 0.25, by - 0.12, -l + 0.02, '#3a443a');
+    }
     // wheels
     const wr = 0.34, wz = l * 0.68;
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) b.box(sx * (w + 0.02) - (sx > 0 ? 0.26 : 0), 0, sz * wz - wr, sx * (w + 0.02) + (sx < 0 ? 0.26 : 0), wr * 2, sz * wz + wr, '#121212');

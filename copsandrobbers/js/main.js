@@ -3,7 +3,7 @@
 import { THREE, R, initRenderer, resize, buildTextures, initFX, updateFX, clearDecals, setTimeOfDay, animMarker, disposeGroup } from './gfx.js';
 import { buildCity, CITY } from './city.js';
 import { G, $, fmt$, isCoarse, dist2, lsGet, lsSet, pick, irand, rand, dist, angTo } from './state.js';
-import { NAMES, GORE_KEY, GAME_ID, WEAPONS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, BIZ_CAP_HOURS, CRED, xpFor, HOODS, FOOD, SNACKS, SNACK_MAX, HOSPITAL_PRICE } from './config.js';
+import { NAMES, GORE_KEY, GAME_ID, WEAPONS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, BIZ_CAP_HOURS, CRED, xpFor, HOODS, DRILL_PRICE, BANK_COOLDOWN, FOOD, SNACKS, SNACK_MAX, HOSPITAL_PRICE } from './config.js';
 import { Snd } from './audio.js';
 import { In, initInput, pollInput, releaseLock, requestLock, resetTouchSticks, takeMenu } from './input.js';
 import { updateWorld, manageSpawns, clearWorld, clearHeat, heatLevel, addCar, addPerson, toast, GANG_LOOK } from './world.js';
@@ -358,12 +358,18 @@ function garage() {
 }
 
 // ---------------------------------------------------------------- street jobs
-function jobsMenu(back) {
-  const s = G.save, items = JOBS.map(j => {
-    const lock = s.level < j.lvl ? 'UNLOCKS AT LEVEL ' + j.lvl : s.cred < j.cred ? 'CREW JOB: NEEDS ' + j.cred + ' STREET CRED' : '';
-    return { label: j.name, sub: lock || j.desc + ' (DONE ' + (s.jobs[j.id] || 0) + 'x)', dis: !!lock || !!G.mission, action: () => startJob(j.id) };
-  });
-  list('STREET JOBS', items, back, null, G.mission ? 'YOU\'RE ALREADY ON A JOB: ' + jobInfo(G.mission.def.id).name : 'JOBS PAY MORE AS YOU LEVEL UP.');
+function jobsMenu(back, foc = 0) {
+  const s = G.save, items = [];
+  for (const j of JOBS) {
+    let lock = s.level < j.lvl ? 'UNLOCKS AT LEVEL ' + j.lvl : s.cred < j.cred ? 'CREW JOB: NEEDS ' + j.cred + ' STREET CRED' : '';
+    if (j.id === 'bank' && !lock) {
+      // the bank needs the drill (bought once from the fixer) and cools down for a real hour
+      if (!s.drill) { items.push({ label: 'BUY THE DRILL FROM ' + NAMES.fixer + '  ' + fmt$(DRILL_PRICE), sub: 'YOU NEED IT FOR THE BANK JOB. YOU KEEP IT.', cls: 'alt', action: () => buy(DRILL_PRICE, () => { s.drill = true; }, () => jobsMenu(back, items.length)) }); lock = 'YOU NEED THE DRILL'; }
+      else if (Date.now() - (s.bankT || 0) < BANK_COOLDOWN) lock = 'THE BANK IS ON ALERT. BACK IN ' + Math.ceil((BANK_COOLDOWN - (Date.now() - s.bankT)) / 60000) + ' MIN';
+    }
+    items.push({ label: j.name, sub: lock || j.desc + ' (DONE ' + (s.jobs[j.id] || 0) + 'x)', dis: !!lock || !!G.mission, action: () => startJob(j.id) });
+  }
+  list('STREET JOBS', items, back, null, G.mission ? 'YOU\'RE ALREADY ON A JOB: ' + jobInfo(G.mission.def.id).name : 'JOBS PAY MORE AS YOU LEVEL UP.', foc);
 }
 function startJob(id) {
   const def = JOB_DEFS[id]; if (!def || G.mission) return;
@@ -389,6 +395,7 @@ function completeJob(M, res) {
   const xp = Math.round(info.xp * (1 + 0.05 * (s.level - 1)));
   addXP(xp); addCred(CRED.job);
   s.jobs[M.id] = (s.jobs[M.id] || 0) + 1;
+  if (M.id === 'bank') s.bankT = Date.now();
   Snd.sfx('clear');
   const finish = () => {
     cleanupJob(M); G.mission = null; clearHeat();

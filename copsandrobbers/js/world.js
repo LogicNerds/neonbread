@@ -119,6 +119,8 @@ function routeFrom(c) {
   if (!validNode(i, j)) { c.node = [clamp(i, 0, NBX), clamp(j, 0, NBZ)]; }
   c.wp = laneEntry(c); c.turning = false;
 }
+// put a car on the road graph with an NPC at the wheel (mission vehicles like the armored truck)
+export function driveTraffic(c) { routeFrom(c); c.driver = 'npc'; c.m.head.visible = true; c.ai = 'traffic'; }
 function advanceRoute(c, toward) {
   if (!c.turning) {
     const d2 = chooseTurn(c, toward);
