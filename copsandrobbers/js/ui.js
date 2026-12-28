@@ -151,6 +151,7 @@ function advance() {
 }
 function closeDialog() {
   DLG.on = false; $('dialog').classList.remove('on'); G.frozen = false;
+  G.actBlockUntil = performance.now() + 350;   // the press that closed the dialog must not also act in the game (e.g. GET OUT of your car)
   const d = DLG.done; DLG.done = null; if (d) d();
 }
 function pickChoice(i) {

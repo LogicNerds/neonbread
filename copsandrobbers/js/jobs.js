@@ -7,7 +7,7 @@ import { NAMES, NBLK, JOBS, CARS } from './config.js';
 import { In } from './input.js';
 import { Snd } from './audio.js';
 import { addPerson, addCar, removePerson, removeCar, setHeat, heatLevel, spawnRival, toast, laneSpot, randomLook, GANG_LOOK, dropCash, lis } from './world.js';
-import { chopSpot } from './play.js';
+import { chopSpot, exitCar } from './play.js';
 import { enterRoom, ROOMS } from './interior.js';
 
 // set by main.js: say(lines, done), complete(M, result), fail(M, reason)
@@ -90,15 +90,15 @@ const cartheft = {
   },
   onExitCar(M, c) { if (c === M.car && !c.dead) { dropMark(M.mark); M.mark = addMark(c.x, c.z); obj(M, 'GET BACK IN THE CAR'); } },
   actions(M) {
-    const c = M.car, s = chopSpot();
+    const c = M.car, s = chopSpot(); if (!c) return [];
     if (G.player.car === c && dist2(c.x, c.z, s.x, s.z) < 49) {
       if (heatLevel() >= 1) return [{ label: NAMES.chop + ': "NOT WHILE IT\'S HOT. LOSE THE COPS."', pri: 5, fn: () => Snd.sfx('deny') }];
-      return [{ label: 'DELIVER THE CAR', pri: 5, fn: () => { const k = c.hp / c.hpMax; MX.complete(M, { cash: payOf(M.base * Math.min(1, k + 0.15)) }); } }];
+      return [{ label: 'DELIVER THE CAR', pri: 5, fn: () => { const k = c.hp / c.hpMax; exitCar(true); removeCar(c); M.car = null; MX.complete(M, { cash: payOf(M.base * Math.min(1, k + 0.15)) }); } }];   // [CHOP] takes the car into his garage
     }
     return [];
   },
   update(M) {
-    const c = M.car;
+    const c = M.car; if (!c) return;
     if (c.dead || c.burning > 0 || c.hp < c.hpMax * 0.4) { MX.fail(M, 'YOU WRECKED THE CAR'); return; }
     if (G.player.car !== c && M.stolen) moveMark(M.mark, c.x, c.z);
     G.hud.carHp = c.hp / c.hpMax;

@@ -327,7 +327,7 @@ export function updatePlayer(dt) {
   const acts = interactions();
   acts.sort((a, b) => (b.pri || 0) - (a.pri || 0));
   G.hud.prompt = pl.hold || G.actionLock || !acts.length || acts[0].pri === -1 ? '' : acts[0].label;   // "GET OUT" works but isn't shown
-  if (In.actionE && !pl.hold && !G.actionLock && acts.length) acts[0].fn();
+  if (In.actionE && !pl.hold && !G.actionLock && acts.length && performance.now() > (G.actBlockUntil || 0)) acts[0].fn();
   // hold-to-finish jobs (robbing, looting): stay in range
   if (pl.hold) {
     const h = pl.hold;
