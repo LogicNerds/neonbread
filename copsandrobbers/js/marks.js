@@ -50,6 +50,6 @@ export function drawIcon(g, x, y, sz, m) {
   g.fillStyle = 'rgba(0,0,0,.7)'; g.fillRect(x - sz / 2 - 2, y - sz / 2 - 2, sz + 4, sz + 4);
   if (m.edge) { g.fillStyle = m.edge; g.fillRect(x - sz / 2 - 2, y - sz / 2 - 2, sz + 4, sz + 4); }
   g.fillStyle = m.fill; g.fillRect(x - sz / 2, y - sz / 2, sz, sz);
-  g.font = Math.round(sz * 0.62) + 'px "Press Start 2P", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = '800 ' + Math.round(sz * 0.8) + 'px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   g.fillStyle = m.fill === MC.mine || m.fill === MC.sell ? '#000000' : m.fill === MC.care ? '#d81e1e' : '#ffffff'; g.fillText(m.letter, x + sz * 0.04, y + sz * 0.06);
 }

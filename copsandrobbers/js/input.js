@@ -8,16 +8,16 @@ export const In = {
   lookX: 0, lookY: 0,           // look delta this frame (radians)
   shoot: false, shootE: false,
   action: false, actionE: false,
-  weaponE: false, pauseE: false, phoneE: false,
+  weaponE: false, pauseE: false, phoneE: false, mapE: false,
   gas: 0, brake: 0, steer: 0, hand: false,
   menu: { up: 0, down: 0, left: 0, right: 0, ok: 0, back: 0 },
   keys: {}, mouseDown: false, locked: false,
-  touch: { mx: 0, my: 0, lookX: 0, lookY: 0, shoot: false, action: false, gas: false, brake: false, actionE: false, weaponE: false, pauseE: false, shootE: false, phoneE: false },
+  touch: { mx: 0, my: 0, lookX: 0, lookY: 0, shoot: false, action: false, gas: false, brake: false, actionE: false, weaponE: false, pauseE: false, shootE: false, phoneE: false, mapE: false },
   pad: { prev: [], on: false },
   wantLock: false,
 };
 const K = In.keys;
-const edge = { action: false, weapon: false, pause: false, shoot: false, phone: false };
+const edge = { action: false, weapon: false, pause: false, shoot: false, phone: false, map: false };
 const menuEdge = (k) => { In.menu[k] = 1; };
 
 export function setDev(d) { if (G.dev !== d) { G.dev = d; document.body.dataset.dev = d; } }
@@ -57,6 +57,8 @@ export function initInput() {
     if (G.dev === 'touch' && e.pointerType === 'touch') return;
     setDev('key'); Snd.unlock();
     if (G.mode !== 'play') return;
+    const mh = G.hud && G.hud.mapHit;   // clicking the minimap (mouse not locked yet) opens the full map
+    if (!In.locked && mh && Math.hypot(e.clientX - mh.x, e.clientY - mh.y) < mh.r) { edge.map = true; return; }
     if (!In.locked) { requestLock(); return; }
     if (e.button === 0) { In.mouseDown = true; edge.shoot = true; }
   });
@@ -123,6 +125,7 @@ function initTouch() {
   btn('tBrake', () => { T.brake = true; }, () => { T.brake = false; });
   btn('tPause', () => { T.pauseE = true; });
   btn('tPhone', () => { T.phoneE = true; });
+  btn('tMap', () => { T.mapE = true; });
 }
 export function resetTouchSticks() { In.touch.mx = In.touch.my = 0; In.touch.gas = In.touch.shoot = In.touch.action = In.touch.brake = false; }
 
@@ -173,7 +176,8 @@ export function pollInput(dt, inCar) {
   In.weaponE = edge.weapon || T.weaponE || (P ? P.pressed(3) : false);
   In.pauseE = edge.pause || T.pauseE || (P ? P.pressed(9) : false);
   In.phoneE = edge.phone || T.phoneE || (P ? (P.pressed(8) || P.pressed(17)) : false);   // Tab / phone button / Share or touchpad
-  edge.action = edge.weapon = edge.pause = edge.shoot = edge.phone = false; T.actionE = T.weaponE = T.pauseE = T.shootE = T.phoneE = false;
+  In.mapE = edge.map || T.mapE;
+  edge.action = edge.weapon = edge.pause = edge.shoot = edge.phone = edge.map = false; T.actionE = T.weaponE = T.pauseE = T.shootE = T.phoneE = T.mapE = false;
   // car
   In.steer = clamp(mx, -1, 1);
   In.gas = Math.max(K.KeyW || K.ArrowUp ? 1 : 0, T.gas ? 1 : 0, P ? P.r2 : 0);

@@ -17,13 +17,26 @@ const UI = { stack: [], menus: {} };
 export function show(id) { document.querySelectorAll('#stage .screen').forEach(s => s.classList.toggle('on', s.id === id)); UI.cur = id; }
 export function hideScreens() { document.querySelectorAll('#stage .screen').forEach(s => s.classList.remove('on')); UI.cur = null; }
 export const curScreen = () => UI.cur;
+// screens with more than one menu (the market): which menu is active and how they connect (l/r/u/d)
+const LINKS = {}, ACT = {};
+export function setLinks(scr, links, first) { LINKS[scr] = links; if (!ACT[scr] || !links[ACT[scr]]) ACT[scr] = first; markActive(scr); }
+function markActive(scr) { const L = LINKS[scr]; if (!L) return; for (const id in L) { const m = UI.menus[id]; if (m) { m.inactive = id !== ACT[scr]; paint(id); } } }
 // items: { label, sub, action, left, right, cls, dis, value }
+// menus that lay out as a grid of cards: 2 columns on a phone, 3 on a computer (never more than the items need)
+const GRID = { listMenu: 3, safeMenu: 2, pauseMenu: 2, sideMenu: 2, mkHomes: 1, mkBiz: 1 };
+const WIDE = /^(BACK|CLOSE|DONE|RESUME|FORGET IT)$/;
 export function menu(id, items, opt = {}) {
   const el = $(id); el.innerHTML = '';
-  const m = UI.menus[id] = { el, items, foc: 0, back: opt.back || null, born: performance.now() };
+  const m = UI.menus[id] = { el, items, foc: 0, back: opt.back || null, born: performance.now(), cols: 1 };
+  const max = GRID[id] || 0, rows = items.filter(it => !it.left).length;
+  if (max > 1 && rows >= 4 && !items.some(it => it.left)) {
+    const cols = Math.min(G.dev === 'touch' ? 2 : max, max, Math.ceil(rows / 2));
+    m.cols = cols; el.classList.add('grid'); el.style.setProperty('--cols', cols);
+  } else { el.classList.remove('grid'); el.style.removeProperty('--cols'); }
   items.forEach((it, i) => {
     const b = document.createElement('button');
-    b.className = 'btn' + (it.cls ? ' ' + it.cls : '') + (it.dis ? ' dis' : '') + (it.left ? ' row' : '');
+    const lab0 = typeof it.label === 'function' ? '' : it.label;
+    b.className = 'btn' + (it.cls ? ' ' + it.cls : '') + (it.dis ? ' dis' : '') + (it.left ? ' row' : '') + (m.cols > 1 && (it.wide || WIDE.test(lab0)) ? ' wide' : '');
     b.dataset.i = i;
     paintItem(b, it);
     b.addEventListener('click', e => {
@@ -33,7 +46,7 @@ export function menu(id, items, opt = {}) {
       if (it.dis) { Snd.sfx('deny'); return; }
       m.foc = i; Snd.sfx('select'); it.action && it.action(); if (it.left && !it.action) { it.right(); refresh(id); }
     });
-    b.addEventListener('mouseenter', () => { if (G.dev === 'key') { m.foc = i; paint(id); } });
+    b.addEventListener('mouseenter', () => { if (G.dev === 'key') { m.foc = i; if (LINKS[UI.cur] && LINKS[UI.cur][id]) { ACT[UI.cur] = id; markActive(UI.cur); } paint(id); } });
     el.appendChild(b);
   });
   m.foc = Math.min(opt.foc || 0, items.length - 1);
@@ -45,23 +58,53 @@ function paintItem(b, it) {
   const lab = typeof it.label === 'function' ? it.label() : it.label;
   const sub = it.sub ? (typeof it.sub === 'function' ? it.sub() : it.sub) : '';
   if (it.left) b.innerHTML = '<span class="arr" data-arrow="l">&lt;</span><span class="lab">' + lab + '</span><span class="arr" data-arrow="r">&gt;</span>' + (sub ? '<small>' + sub + '</small>' : '');
-  else b.innerHTML = '<span class="lab">' + lab + '</span>' + (sub ? '<small>' + sub + '</small>' : '');
+  else {
+    // "NAME  $1,234" -> the price gets its own chip on the card
+    const pm = /^(.*?)\s{2,}([+-]?\$[\d,]+(?:\/HR)?)$/.exec(String(lab));
+    const top = pm ? '<span class="top"><span class="lab">' + pm[1] + '</span><span class="price' + (pm[2][0] === '-' ? ' neg' : '') + '">' + pm[2] + '</span></span>' : '<span class="lab">' + lab + '</span>';
+    b.innerHTML = top + (sub ? '<small>' + sub + '</small>' : '');
+  }
 }
 export function refresh(id) { const m = UI.menus[id]; if (!m) return; [...m.el.children].forEach((b, i) => { const it = m.items[i]; paintItem(b, it); b.classList.toggle('dis', !!it.dis); }); paint(id); }
-function paint(id) { const m = UI.menus[id]; if (!m) return; [...m.el.children].forEach((b, i) => b.classList.toggle('sel', i === m.foc && G.dev !== 'touch')); const b = m.el.children[m.foc]; if (b && b.scrollIntoView && G.dev !== 'touch') b.scrollIntoView({ block: 'nearest' }); }
+function paint(id) { const m = UI.menus[id]; if (!m) return; [...m.el.children].forEach((b, i) => b.classList.toggle('sel', i === m.foc && !m.inactive && G.dev !== 'touch')); const b = m.el.children[m.foc]; if (b && b.scrollIntoView && G.dev !== 'touch' && !m.inactive) b.scrollIntoView({ block: 'nearest' }); }
 // keyboard / controller navigation of the visible screen's first menu (or the dialog)
 export function navMenus() {
   const e = takeMenu();
   if (DLG.on) { dialogNav(e); return; }
   if (!UI.cur) return;
   const scr = $(UI.cur); if (!scr) return;
-  const mEl = scr.querySelector('.menu'); if (!mEl) return;
+  const L = LINKS[UI.cur];
+  const mEl = L && ACT[UI.cur] ? $(ACT[UI.cur]) : scr.querySelector('.menu'); if (!mEl) return;
   const m = UI.menus[mEl.id]; if (!m || !m.items.length) return;
-  const n = m.items.length;
-  const step = d => { let i = m.foc; for (let k = 0; k < n; k++) { i = (i + d + n) % n; if (!m.items[i].dis) break; } if (i !== m.foc) { m.foc = i; Snd.sfx('click'); paint(mEl.id); } };
-  if (e.up) step(-1); if (e.down) step(1);
+  // hop to a neighbouring menu (market columns)
+  const hop = dir => {
+    const to = L && L[mEl.id] && L[mEl.id][dir], tm = to && UI.menus[to]; if (!tm || !tm.items.length) return false;
+    let f = Math.min(dir === 'u' ? tm.items.length - 1 : dir === 'd' ? 0 : m.foc, tm.items.length - 1);
+    const en = tm.items.map((x, i) => x.dis ? -1 : i).filter(i => i >= 0);
+    if (en.length && tm.items[f].dis) f = en.reduce((a, i) => Math.abs(i - f) < Math.abs(a - f) ? i : a, en[0]);
+    tm.foc = f;
+    ACT[UI.cur] = to; markActive(UI.cur); Snd.sfx('click'); return true;
+  };
+  if (L) {
+    if (e.left && hop('l')) return; if (e.right && hop('r')) return;
+    if (e.down && !m.items.some((x, i) => i > m.foc && !x.dis) && hop('d')) return;
+    if (e.up && !m.items.some((x, i) => i < m.foc && !x.dis) && hop('u')) return;
+  }
+  const n = m.items.length, cols = m.cols || 1;
+  const go = i => { if (i !== m.foc) { m.foc = i; Snd.sfx('click'); paint(mEl.id); } };
+  const step = d => { let i = m.foc; for (let k = 0; k < n; k++) { i = (i + d + n) % n; if (!m.items[i].dis) break; } go(i); };
+  // grids: up/down move a row, left/right move a card
+  const vstep = d => {
+    if (cols < 2) { step(d); return; }
+    let i = m.foc + d * cols;
+    if (i >= n) i = m.foc === n - 1 ? 0 : n - 1; else if (i < 0) i = m.foc < cols ? n - 1 : 0;
+    while (m.items[i] && m.items[i].dis) { i += d; if (i < 0 || i >= n) { i = m.foc; break; } }
+    go(i);
+  };
+  if (e.up) vstep(-1); if (e.down) vstep(1);
   const it = m.items[m.foc];
   if (it && it.left && (e.left || e.right)) { (e.left ? it.left : it.right)(); Snd.sfx('select'); refresh(mEl.id); }
+  else if (cols > 1 && (e.left || e.right)) step(e.left ? -1 : 1);
   if (e.ok && it && performance.now() - m.born > 250) { if (it.dis) Snd.sfx('deny'); else { Snd.sfx('select'); if (it.action) it.action(); else if (it.right) { it.right(); refresh(mEl.id); } } }
   if (e.back && m.back) { Snd.sfx('back'); m.back(); }
 }
@@ -206,11 +249,15 @@ function buildMap() {
 const keyName = () => G.dev === 'touch' ? 'ACTION' : G.dev === 'pad' ? 'CROSS' : 'E';
 const v3 = new THREE.Vector3();
 function project(x, y, z) { v3.set(x, y, z).project(R.camera); return { x: (v3.x + 1) / 2 * hud.w, y: (1 - v3.y) / 2 * hud.h, ok: v3.z < 1 }; }
-function txt(g, s, x, y, size, col, align = 'left', shadow = true) {
-  g.font = size + 'px "Press Start 2P", monospace'; g.textAlign = align; g.textBaseline = 'top';
-  if (shadow) { g.fillStyle = 'rgba(0,0,0,.85)'; g.fillText(s, x + size * 0.18, y + size * 0.18); }
+// HUD text: a clean condensed font. Sizes are the old pixel-font sizes; the 1.3 keeps the same cap height.
+export const HUD_FONT = '"Barlow Condensed", "Arial Narrow", sans-serif';
+function setFont(g, size, w = 700) { g.font = w + ' ' + (size * 1.3) + 'px ' + HUD_FONT; }
+function txt(g, s, x, y, size, col, align = 'left', shadow = true, w = 700, base = 'top') {
+  setFont(g, size, w); g.textAlign = align; g.textBaseline = base;
+  if (shadow) { g.lineJoin = 'round'; g.lineWidth = Math.max(2, size * 0.32); g.strokeStyle = 'rgba(0,0,0,.78)'; g.strokeText(s, x, y); }
   g.fillStyle = col; g.fillText(s, x, y);
 }
+function rrect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 function wrapLines(g, s, maxW) { const words = s.split(' '), out = []; let l = ''; for (const w of words) { const t = l ? l + ' ' + w : w; if (g.measureText(t).width > maxW && l) { out.push(l); l = w; } else l = t; } if (l) out.push(l); return out; }
 export function drawHud(dt) {
   const g = hud.g, W = hud.w, H = hud.h;
@@ -225,46 +272,64 @@ export function drawHud(dt) {
   if (G.mode === 'safe') { drawFade(g, W, H, dt); return; }
   // ---- what each place is, floating over its door (crisp: drawn on the HUD, not in the 3D scene)
   if (!G.inside) drawDoorTags(g, S);
-  // ---- minimap (top left)
+  // ---- minimap (top left): tap it for the full map
   const mr = 78 * S, mx = 14 * S + mr, my = 14 * S + mr;
   drawMinimap(g, mx, my, mr);
-  // ---- top right: cash, stars, health, weapon
+  G.hud.mapHit = { x: mx, y: my, r: mr };
+  // ---- right column: cash / stash, heat badges, health, armor, level, cred, car
   const rx = W - (touch ? 72 : 20 * S);   // leave room for the pause paw on phones
-  let y = 14 * S;
-  txt(g, fmt$(G.save.cash), rx, y, 22 * S, '#7dff8a', 'right'); y += 32 * S;
+  const bw = 150 * S, bh = 10 * S, sv = G.save;
+  let y = 12 * S;
+  const base = y + 22 * S, stashS = '/ ' + fmt$(sv.stash);
+  setFont(g, 13 * S, 600); const sw = g.measureText(stashS).width;
+  txt(g, stashS, rx, base, 13 * S, '#8fbf98', 'right', true, 600, 'alphabetic');
+  txt(g, fmt$(sv.cash), rx - sw - 6 * S, base, 21 * S, '#7dff8a', 'right', true, 800, 'alphabetic');
+  y += 32 * S;
   const lvl = heatLevel(), flashOn = HEAT.starFlash > 0 && Math.floor(G.t * 8) % 2;
   for (let i = 0; i < 5; i++) {
-    const sx = rx - (4 - i) * 26 * S - 22 * S;
-    star(g, sx + 11 * S, y + 11 * S, 11 * S, i < lvl ? (flashOn ? '#ffffff' : (HEAT.seen ? '#ffd23a' : '#c8a030')) : 'rgba(255,255,255,.16)', i < lvl && !HEAT.seen && Math.floor(G.t * 3) % 2);
+    const cx = rx - (4 - i) * 26 * S - 11 * S, on = i < lvl;
+    const col = !on ? null : flashOn ? '#ffffff' : HEAT.seen ? ((Math.floor(G.t * 4) + i) % 2 ? '#ff3a48' : '#3a7aff') : '#ffd23a';
+    badge(g, cx, y + 12 * S, 11 * S, col, on && !HEAT.seen ? 0.55 + 0.45 * Math.abs(Math.sin(G.t * 3)) : 1);
   }
-  y += 30 * S;
-  // health + armor
-  const bw = 150 * S, bh = 10 * S;
+  y += 32 * S;
   bar(g, rx - bw, y, bw, bh, pl.hp / 100, pl.hp < 30 ? '#ff3a3a' : '#e84a4a'); y += bh + 5 * S;
   if (pl.armor > 0) { bar(g, rx - bw, y, bw, bh * 0.7, pl.armor / 100, '#4a9aff'); y += bh * 0.7 + 5 * S; }
-  // level + XP, then Street Cred (always on screen)
-  const sv = G.save;
-  txt(g, 'LV ' + sv.level + ' ' + rankName(), rx, y + 2 * S, 10 * S, '#c8cce0', 'right'); y += 15 * S;
+  txt(g, 'LV ' + sv.level + ' ' + rankName(), rx, y + 2 * S, 10 * S, '#c8cce0', 'right'); y += 17 * S;
   bar(g, rx - bw, y, bw, 4 * S, sv.xp / xpFor(sv.level), '#c8a8ff'); y += 4 * S + 8 * S;
   const cb = credBand();
-  txt(g, 'STREET CRED: ' + cb.name, rx, y, 10 * S, cb.col, 'right'); y += 15 * S;
+  txt(g, 'STREET CRED: ' + cb.name, rx, y, 10 * S, cb.col, 'right'); y += 16 * S;
   credBar(g, rx - bw, y, bw, bh, sv.cred / 100, cb.col); y += bh + 7 * S;
-  const wk = pl.weapon, a = ammo(wk);
-  txt(g, (G.save.silencer && (wk === 'pistol' || wk === 'smg') ? 'SILENCED ' : '') + WEAPONS[wk].name + (wk === 'fists' ? '' : '  ' + a), rx, y + 4 * S, 14 * S, '#e8e8e8', 'right'); y += 26 * S;
-  if ((G.save.arsenal || []).length) { txt(g, 'HOT GUNS ' + G.save.arsenal.length + '/10', rx, y, 10 * S, '#ffd23a', 'right'); y += 18 * S; }
-  if (G.save.product.weed + G.save.product.pills > 0) { txt(g, 'WEED ' + G.save.product.weed + '  PILLS ' + G.save.product.pills, rx, y, 10 * S, '#a8e0a0', 'right'); y += 18 * S; }
-  if (G.hud.carHp != null) { txt(g, 'CAR CONDITION', rx, y + 2 * S, 10 * S, '#ffd23a', 'right'); y += 16 * S; bar(g, rx - bw, y, bw, bh, G.hud.carHp, G.hud.carHp < 0.55 ? '#ff6a1a' : '#ffd23a'); y += bh + 6 * S; }
-  // ---- objective (top centre)
+  if (G.hud.carHp != null) { txt(g, 'CAR CONDITION', rx, y + 2 * S, 10 * S, '#ffd23a', 'right'); y += 17 * S; bar(g, rx - bw, y, bw, bh, G.hud.carHp, G.hud.carHp < 0.55 ? '#ff6a1a' : '#ffd23a'); y += bh + 6 * S; }
+  // ---- top bar: gun, hot guns, product on hand (between the minimap/phone button and the right column)
+  const L = touch ? 170 * S + 12 + 48 + 10 : mx + mr + 16 * S, Rr = rx - bw - 16 * S, bx = (L + Rr) / 2;
+  const wk = pl.weapon, a = ammo(wk), top = [];
+  top.push([(sv.silencer && (wk === 'pistol' || wk === 'smg') ? 'SILENCED ' : '') + WEAPONS[wk].name + (wk === 'fists' ? '' : '  ' + a), '#ffffff']);
+  if ((sv.arsenal || []).length) top.push(['HOT GUNS ' + sv.arsenal.length + '/10', '#ffd23a']);
+  if (sv.product.weed > 0) top.push(['WEED ' + sv.product.weed, '#a8e0a0']);
+  if (sv.product.pills > 0) top.push(['PILLS ' + sv.product.pills, '#d0b8ff']);
+  let fs = 12 * S; const gap = 22 * S, pad = 14 * S;
+  const meas = () => { setFont(g, fs); return top.reduce((t, it) => t + g.measureText(it[0]).width, 0) + gap * (top.length - 1) + pad * 2; };
+  let tw = meas(); if (tw > Rr - L) { fs *= (Rr - L) / tw; tw = meas(); }
+  const th = 26 * S, ty0 = 14 * S;
+  g.fillStyle = 'rgba(8,10,20,.62)'; rrect(g, bx - tw / 2, ty0, tw, th, th / 2); g.fill();
+  let tx = bx - tw / 2 + pad;
+  top.forEach((it, i) => {
+    if (i) { g.fillStyle = 'rgba(255,255,255,.3)'; g.beginPath(); g.arc(tx - gap / 2, ty0 + th / 2, 1.6 * S, 0, Math.PI * 2); g.fill(); }
+    txt(g, it[0], tx, ty0 + th / 2, fs, it[1], 'left', false, 700, 'middle'); setFont(g, fs); tx += g.measureText(it[0]).width + gap;
+  });
+  // ---- objective: centered just under the top bar
+  let objBottom = ty0 + th;
   if (G.hud.objective) {
-    g.font = 14 * S + 'px "Press Start 2P"'; const lines = wrapLines(g, G.hud.objective, W * 0.42);
-    const ow = Math.max(...lines.map(l => g.measureText(l).width)) + 30 * S;
-    g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(W / 2 - ow / 2, 12 * S, ow, (lines.length * 22 + 14) * S);
-    lines.forEach((l, i) => txt(g, l, W / 2, (20 + i * 22) * S, 14 * S, '#ffd23a', 'center'));
+    setFont(g, 13 * S); const lines = wrapLines(g, G.hud.objective, Math.min(W * 0.42, Rr - L));
+    const ow = Math.max(...lines.map(l => g.measureText(l).width)) + 30 * S, oy = ty0 + th + 8 * S, oh = (lines.length * 21 + 12) * S;
+    g.fillStyle = 'rgba(0,0,0,.55)'; rrect(g, bx - ow / 2, oy, ow, oh, 8 * S); g.fill();
+    lines.forEach((l, i) => txt(g, l, bx, oy + (6 + i * 21) * S, 13 * S, '#ffd23a', 'center'));
+    objBottom = oy + oh;
   }
   // area banner
-  if (G.hud.areaT > 0) { G.hud.areaT -= dt; const al = Math.min(1, G.hud.areaT); g.globalAlpha = al; txt(g, G.hud.area, W / 2, H * 0.2, 26 * S, '#ffffff', 'center'); g.globalAlpha = 1; }
+  if (G.hud.areaT > 0) { G.hud.areaT -= dt; const al = Math.min(1, G.hud.areaT); g.globalAlpha = al; txt(g, G.hud.area, W / 2, Math.max(H * 0.2, objBottom + 12 * S), 26 * S, '#ffffff', 'center'); g.globalAlpha = 1; }
   // ---- toasts
-  let ty = H * 0.27;
+  let ty = Math.max(H * 0.27, objBottom + 14 * S);
   for (let i = G.hud.toast.length - 1; i >= 0; i--) { const t = G.hud.toast[i]; t.t -= dt; if (t.t <= 0) { G.hud.toast.splice(i, 1); continue; } }
   for (const t of G.hud.toast) { g.globalAlpha = Math.min(1, t.t * 2); txt(g, t.msg, W / 2, ty, 15 * S, t.col, 'center'); ty += 24 * S; }
   g.globalAlpha = 1;
@@ -287,15 +352,15 @@ export function drawHud(dt) {
   // ---- prompt (bottom centre)
   if (G.hud.prompt && !G.frozen && G.mode === 'play') {
     const s = (touch ? '' : '[' + keyName() + '] ') + G.hud.prompt;
-    g.font = 14 * S + 'px "Press Start 2P"'; const w = g.measureText(s).width + 30 * S;
+    setFont(g, 14 * S); const w = g.measureText(s).width + 30 * S;
     if (touch) {   // phones: under the minimap, out of the way of the thumbs and the car
       const px = 14 * S, py = 2 * mr + 30 * S;
-      g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(px - 6 * S, py - 10 * S, w, 34 * S);
-      txt(g, s, px + 9 * S, py, 14 * S, '#ffd23a', 'left');
+      g.fillStyle = 'rgba(0,0,0,.6)'; rrect(g, px - 6 * S, py - 10 * S, w, 36 * S, 10 * S); g.fill();
+      txt(g, s, px + 9 * S, py + 8 * S, 14 * S, '#ffd23a', 'left', true, 700, 'middle');
     } else {
       const py = H - 70 * S;
-      g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(W / 2 - w / 2, py - 10 * S, w, 34 * S);
-      txt(g, s, W / 2, py, 14 * S, '#ffffff', 'center');
+      g.fillStyle = 'rgba(0,0,0,.6)'; rrect(g, W / 2 - w / 2, py - 10 * S, w, 36 * S, 10 * S); g.fill();
+      txt(g, s, W / 2, py + 8 * S, 14 * S, '#ffffff', 'center', true, 700, 'middle');
     }
   }
   drawFade(g, W, H, dt);
@@ -310,12 +375,25 @@ function credBar(g, x, y, w, h, k, col) {
   bar(g, x, y, w, h, k, col);
   g.fillStyle = 'rgba(0,0,0,.7)'; for (const t of [0.25, 0.5, 0.8]) g.fillRect(x + w * t - 1, y, 2, h);
 }
-function bar(g, x, y, w, h, k, col) { g.fillStyle = 'rgba(0,0,0,.65)'; g.fillRect(x - 2, y - 2, w + 4, h + 4); g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(x, y, w, h); g.fillStyle = col; g.fillRect(x, y, w * clamp(k, 0, 1), h); }
-function star(g, cx, cy, r, col, blink) {
-  g.fillStyle = 'rgba(0,0,0,.7)'; starPath(g, cx + 2, cy + 2, r); g.fill();
-  g.fillStyle = blink ? 'rgba(255,255,255,.35)' : col; starPath(g, cx, cy, r); g.fill();
+function bar(g, x, y, w, h, k, col) { const r = h / 2; g.fillStyle = 'rgba(0,0,0,.6)'; rrect(g, x - 2, y - 2, w + 4, h + 4, r + 2); g.fill(); g.fillStyle = 'rgba(255,255,255,.12)'; rrect(g, x, y, w, h, r); g.fill(); const f = w * clamp(k, 0, 1); if (f > 0.5) { g.fillStyle = col; rrect(g, x, y, Math.max(f, h), h, r); g.fill(); } }
+// heat: a police badge (shield with a seal). col null = an empty slot
+function badge(g, cx, cy, r, col, alpha) {
+  g.save(); g.globalAlpha = alpha;
+  g.fillStyle = 'rgba(0,0,0,.65)'; shieldPath(g, cx + 1.5, cy + 1.5, r); g.fill();
+  g.fillStyle = col || 'rgba(255,255,255,.14)'; shieldPath(g, cx, cy, r); g.fill();
+  if (col) { g.strokeStyle = 'rgba(0,0,0,.35)'; g.lineWidth = Math.max(1, r * 0.16); g.beginPath(); g.arc(cx, cy - r * 0.05, r * 0.36, 0, Math.PI * 2); g.stroke(); }
+  g.restore();
 }
-function starPath(g, cx, cy, r) { g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; g.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); } g.closePath(); }
+function shieldPath(g, cx, cy, r) {
+  g.beginPath(); g.moveTo(cx, cy - r);
+  g.quadraticCurveTo(cx + r * 0.45, cy - r * 0.62, cx + r * 0.92, cy - r * 0.76);
+  g.lineTo(cx + r * 0.92, cy - r * 0.05);
+  g.quadraticCurveTo(cx + r * 0.85, cy + r * 0.62, cx, cy + r);
+  g.quadraticCurveTo(cx - r * 0.85, cy + r * 0.62, cx - r * 0.92, cy - r * 0.05);
+  g.lineTo(cx - r * 0.92, cy - r * 0.76);
+  g.quadraticCurveTo(cx - r * 0.45, cy - r * 0.62, cx, cy - r);
+  g.closePath();
+}
 function brackets(g, x, y, s) { g.beginPath(); for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { g.moveTo(x + sx * s, y + sy * s * 0.5); g.lineTo(x + sx * s, y + sy * s * 1.4); g.lineTo(x + sx * s * 0.5, y + sy * s * 1.4); } g.stroke(); }
 function drawMeter(g, W, H, S) {
   const m = G.hud.meter, mw = 420 * S, mh = 26 * S, x = W / 2 - mw / 2, y = H * 0.6;
@@ -390,7 +468,7 @@ export function drawBigMap(cv) {
   g.fillStyle = '#0a0b10'; g.fillRect(0, 0, W, H);
   g.drawImage(hud.map, 0, 0, W, hud.map.height * k);
   // neighborhood names
-  g.font = '16px "Press Start 2P", monospace'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,255,255,.4)';
+  g.font = '700 24px ' + HUD_FONT; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = 'rgba(255,255,255,.45)';
   const mid = (a, b) => (P(roadX(a), 0)[0] + P(roadX(b), 0)[0]) / 2;
   g.fillText(NAMES.downtown, mid(CORE0, CORE1 + 1), 14); g.fillText(NAMES.flats, mid(CORE0, CORE1 + 1), hud.map.height * k - 14);
   g.fillText(NAMES.docks, mid(0, CORE0), 14); g.fillText(NAMES.hills, mid(CORE1 + 1, NBX), 14);

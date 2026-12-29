@@ -13,7 +13,7 @@ import { JOB_DEFS, MX, cleanupJob, clearMarks, jobInfo } from './jobs.js';
 import { buildRooms, updateRoom, roomAI, roomHit, resetRoom } from './interior.js';
 import { newSave, loadSave, writeSave, hasSave, signedIn } from './save.js';
 import { addXP, addCred, credBand, rankName, pay, canPay, wealth, stashCap, stashCapFor, tickMarkets, tickRaids, homePrice, homeSellPrice, sellPrice, buyPrice, bizEarned, bizRate, collectBiz, bizUpCost } from './economy.js';
-import { show, hideScreens, menu, refresh, navMenus, say, dialogOn, tickDialog, initDialog, initHud, resizeHud, drawHud, drawBigMap } from './ui.js';
+import { show, hideScreens, menu, refresh, navMenus, curScreen, setLinks, say, dialogOn, tickDialog, initDialog, initHud, resizeHud, drawHud, drawBigMap } from './ui.js';
 
 G.stats = {};
 G.gore = lsGet(GORE_KEY) === 'low' ? 'low' : 'max';
@@ -69,6 +69,7 @@ function loop(now) {
   if (playing) {
     if (In.pauseE && !dialogOn()) pause();
     else if (In.phoneE && !dialogOn() && !G.frozen) phone();
+    else if (In.mapE && !dialogOn() && !G.frozen) { stopForMenu(); Snd.setSiren(0, 0); mapScreen(resume); }
     else if (G.pendingCrossed && !dialogOn() && !G.frozen) crossedOver();
     else if (!G.frozen && !dialogOn()) {
       G.t += dt;
@@ -92,7 +93,8 @@ function loop(now) {
 function touchUi() {
   const on = G.dev === 'touch' && G.mode === 'play' && !dialogOn() && G.player && !G.player.dead;
   $('touch').classList.toggle('on', !!on);
-  if (on) { const hs = Math.max(0.82, Math.min(innerWidth / 1280, innerHeight / 720) * 1.15); $('tPhone').style.left = Math.round(170 * hs + 12) + 'px'; }
+  if (on) { const hs = Math.max(0.82, Math.min(innerWidth / 1280, innerHeight / 720) * 1.15); $('tPhone').style.left = Math.round(170 * hs + 12) + 'px';
+    const mh = G.hud.mapHit, tm = $('tMap'); if (mh) { tm.style.left = (mh.x - mh.r) + 'px'; tm.style.top = (mh.y - mh.r) + 'px'; tm.style.width = tm.style.height = (2 * mh.r) + 'px'; } }
   if (on) { const car = !!G.player.car; $('touch').classList.toggle('car', car); $('tAction').querySelector('span').textContent = car ? 'EXIT' : 'ACTION'; }
   document.body.classList.toggle('playing', G.mode === 'play');
 }
@@ -235,7 +237,7 @@ function list(title, items, back, info, note, foc, noBack) {
   $('listInfo').innerHTML = info != null ? info : 'CASH <b>' + fmt$(G.save.cash) + '</b> &nbsp; STASH <b>' + fmt$(G.save.stash) + '</b>';
   $('listNote').innerHTML = note || '';
 }
-function listNote(m) { $('listNote').textContent = m; }
+function listNote(m) { $(curScreen() === 'market' ? 'mkNote' : 'listNote').textContent = m; }
 // pay from cash on hand, then the stash
 function buy(price, fn, again) {
   if (!pay(price)) { Snd.sfx('deny'); listNote('NOT ENOUGH MONEY (CASH + STASH)'); return false; }
@@ -436,7 +438,7 @@ function completeJob(M, res) {
   Snd.sfx('clear');
   const finish = () => {
     cleanupJob(M); G.mission = null; clearHeat();
-    if (G.player.car) exitCar(true);
+    if (G.player.car) G.player.car.v = 0;   // you stay in the driver's seat
     writeSave(G.inside ? null : { x: G.player.x, z: G.player.z, a: G.player.a });
     G.mode = 'over'; releaseLock(); hideTouch();
     show('result');
@@ -467,7 +469,7 @@ function endJob() {
 }
 function resetAfterOver() {
   resetRoom();
-  if (G.player.car) exitCar(true);
+  if (G.player.car) { if (G.player.dead) exitCar(true); else G.player.car.v = 0; }
   if (G.player.dead) {
     clearWorld(); clearDecals();
     G.player.dead = false; G.player.hp = 100; G.player.m.body.rotation.x = 0; G.player.m.body.position.y = 0; G.player.m.root.visible = true;
@@ -502,27 +504,39 @@ function runOnline(o) {
 // ---------------------------------------------------------------- property + market
 function property(back) {
   tickMarkets();
-  const s = G.save, m = s.market, items = [];
-  const trend = h => { const hi = m.hist[h], a = hi[Math.max(0, hi.length - 7)], b = hi[hi.length - 1], p = Math.round((b / a - 1) * 100); return (p >= 0 ? '▲ +' : '▼ ') + p + '%'; };
+  const s = G.save, m = s.market;
+  const trendP = h => { const hi = m.hist[h], a = hi[Math.max(0, hi.length - 7)], b = hi[hi.length - 1]; return Math.round((b / a - 1) * 100); };
+  const again = () => property(back);
+  // homes column: one card each (buy, or sell what you own)
+  const homes = [];
   for (const id in HOMES) {
     const H = HOMES[id]; if (H.free) continue;
-    const owned = s.homes[id] != null, price = homePrice(id), lock = s.level < H.lvl;
-    if (!owned) items.push({ label: 'BUY ' + H.name + '  ' + fmt$(price), sub: lock ? 'UNLOCKS AT LEVEL ' + H.lvl : 'ADDS ' + (stashCapFor(id) === Infinity ? 'NO LIMIT' : fmt$(stashCapFor(id))) + ' TO YOUR STASH LIMIT' + ', GARAGE ' + H.garage, dis: lock, action: () => buyHome(id, () => property(back)) });
-    else items.push({ label: 'SELL ' + H.name + '  +' + fmt$(homeSellPrice(id)), sub: 'YOU PAID ' + fmt$(s.homes[id]) , cls: 'red', action: () => sellHome(id, () => property(back)) });
+    const owned = s.homes[id] != null, price = homePrice(id), lock = s.level < H.lvl, cap = stashCapFor(id);
+    if (!owned) homes.push({ label: 'BUY ' + H.name + '  ' + fmt$(price), sub: lock ? 'UNLOCKS AT LEVEL ' + H.lvl : '+' + (cap === Infinity ? 'NO LIMIT' : fmt$(cap)) + ' STASH LIMIT · GARAGE ' + H.garage, dis: lock, action: () => buyHome(id, again) });
+    else homes.push({ label: 'SELL ' + H.name + '  +' + fmt$(homeSellPrice(id)), sub: 'YOURS · YOU PAID ' + fmt$(s.homes[id]), cls: 'red', action: () => sellHome(id, again) });
   }
+  // businesses column: buy, or upgrade (with what's waiting) on the same card
+  const biz = [];
   for (const id in BUSINESSES) {
     const B = BUSINESSES[id], b = s.biz[id], lock = s.level < B.lvl;
-    if (!b) items.push({ label: 'BUY ' + B.name + '  ' + fmt$(B.price), sub: (lock ? 'UNLOCKS AT LEVEL ' + B.lvl : 'EARNS ' + fmt$(B.rate) + '/HR WHILE YOU\'RE AWAY (UP TO ' + BIZ_CAP_HOURS + ' HRS)') + (B.perk ? '. PERK: ' + B.perk : ''), dis: lock, action: () => buyBiz(id, () => property(back)) });
-    else {
-      const raided = b.raidUntil > Date.now();
-      items.push({ label: B.name + ': ' + fmt$(bizEarned(id)) + ' WAITING', sub: raided ? 'CLOSED AFTER A RAID. BACK IN ' + Math.ceil((b.raidUntil - Date.now()) / 60000) + ' MIN' : 'COLLECT IT IN PERSON. EARNS ' + fmt$(bizRate(id)) + '/HR', dis: true });
-      if (b.up < 2) items.push({ label: 'UPGRADE ' + B.name + '  ' + fmt$(bizUpCost(id)), sub: '+50% EARNINGS', cls: 'alt', action: () => buy(bizUpCost(id), () => { collectFirst(id); b.up++; }, () => property(back)) });
-    }
+    if (!b) { biz.push({ label: 'BUY ' + B.name + '  ' + fmt$(B.price), sub: (lock ? 'UNLOCKS AT LEVEL ' + B.lvl : 'EARNS ' + fmt$(B.rate) + '/HR WHILE YOU\'RE AWAY (UP TO ' + BIZ_CAP_HOURS + ' HRS)') + (B.perk ? ' · PERK: ' + B.perk : ''), dis: lock, action: () => buyBiz(id, again) }); continue; }
+    const raided = b.raidUntil > Date.now();
+    const st = (raided ? 'CLOSED AFTER A RAID, BACK IN ' + Math.ceil((b.raidUntil - Date.now()) / 60000) + ' MIN' : 'EARNS ' + fmt$(bizRate(id)) + '/HR') + ' · ' + fmt$(bizEarned(id)) + ' WAITING (COLLECT IN PERSON)';
+    if (b.up < 2) biz.push({ label: 'UPGRADE ' + B.name + '  ' + fmt$(bizUpCost(id)), sub: 'YOURS · ' + st + ' · +50% EARNINGS', cls: 'alt', action: () => buy(bizUpCost(id), () => { collectFirst(id); b.up++; }, again) });
+    else biz.push({ label: B.name, sub: 'YOURS · FULLY UPGRADED · ' + st, dis: true });
   }
-  const news = m.news.slice(0, 3).map(n => (n.up ? '▲ ' : '▼ ') + n.msg).join('<br>');
-  list('PROPERTY + MARKET', items, back,
-    'HOMES (LAST 30 MIN): ' + HOODS.map(h => HOOD_SHORT[h] + ' <b>' + trend(h) + '</b>').join(' &nbsp; ') + '<br>CORNERS PAY WEED ' + HOODS.map(h => HOOD_SHORT[h] + ' <b>' + fmt$(sellPrice('weed', h)) + '</b>').join(' ') + '<br>PILLS ' + HOODS.map(h => HOOD_SHORT[h] + ' <b>' + fmt$(sellPrice('pills', h)) + '</b>').join(' '),
-    news ? 'NEWS:<br>' + news : 'HOME PRICES MOVE WITH THE MARKET. BUY LOW, SELL HIGH.');
+  show('market');
+  $('mkInfo').innerHTML = 'CASH <b>' + fmt$(s.cash) + '</b> &nbsp; STASH <b>' + fmt$(s.stash) + '</b> &nbsp; LV <b>' + s.level + '</b>';
+  // the ticker: home prices, corner prices per hood, then the news. Written twice so it loops without a seam.
+  const up = v => v >= 0 ? '<b class="up">▲ +' + v + '%</b>' : '<b class="dn">▼ ' + v + '%</b>';
+  const parts = HOODS.map(h => '<span>' + HOOD_SHORT[h] + ' <i class="k">HOMES</i> ' + up(trendP(h)) + ' <i class="k">WEED</i> ' + fmt$(sellPrice('weed', h)) + ' <i class="k">PILLS</i> ' + fmt$(sellPrice('pills', h)) + '</span>')
+    .concat(m.news.slice(0, 4).map(n => '<span><b class="' + (n.up ? 'up' : 'dn') + '">' + (n.up ? '▲' : '▼') + '</b> ' + n.msg + '</span>'));
+  const html = parts.join('') + parts.join(''), tk = $('mkTick');
+  if (tk.dataset.h !== html) { tk.dataset.h = html; tk.innerHTML = html; tk.style.setProperty('--dur', Math.max(25, Math.round(tk.textContent.length * 0.11)) + 's'); }
+  menu('mkHomes', homes, { back }); menu('mkBiz', biz, { back });
+  menu('mkMenu', [{ label: 'BACK', cls: 'alt', action: back }], { back });
+  setLinks('market', { mkHomes: { r: 'mkBiz', d: 'mkMenu' }, mkBiz: { l: 'mkHomes', d: 'mkMenu' }, mkMenu: { u: 'mkHomes' } }, 'mkHomes');
+  $('mkNote').textContent = 'HOME PRICES MOVE WITH THE MARKET. BUY LOW, SELL HIGH. CORNER PRICES ARE WHAT BUYERS PAY IN EACH HOOD.';
 }
 function collectFirst(id) { const a = bizEarned(id); const b = G.save.biz[id]; b.bank = a; b.last = Date.now(); }
 function buyHome(id, again) {
@@ -757,5 +771,5 @@ function over(kind) {
 
 // ---------------------------------------------------------------- go
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
-window.__CR = { G, R, CITY };
+window.__CR = { G, R, CITY, MX };
 void THREE; void canPay; void angTo; void listBack;
