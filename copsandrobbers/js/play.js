@@ -6,10 +6,11 @@ import { G, clamp, dist, dist2, angWrap, angTo, rand, irand, pick, fmt$ } from '
 import { In } from './input.js';
 import { Snd } from './audio.js';
 import { WEAPONS, WEAPON_ORDER, CARS, PRODUCT, T, NAMES, SPOTS, hoodAt } from './config.js';
+import { ownedHomes, gar, capOf, hasRoom, newRec, stored } from './garage.js';
 import { roomActions, enterRoom } from './interior.js';
 import { sellPrice, homePrice, bizEarned, canPay, pay, level } from './economy.js';
 import { HOMES, BUSINESSES } from './config.js';
-import { setHeat, fire, hurtPlayer, hitPerson, crime, heatLevel, scare, toast, ejectDriver, moveCar, addPerson, randomLook, vol, damageCar, onHeatClear, HEAT } from './world.js';
+import { setHeat, fire, hurtPlayer, hitPerson, crime, heatLevel, scare, toast, ejectDriver, moveCar, addPerson, randomLook, vol, damageCar, onHeatClear, HEAT, lure } from './world.js';
 
 const fwd = a => [Math.sin(a), Math.cos(a)];
 const right = a => [-Math.cos(a), Math.sin(a)];
@@ -33,9 +34,9 @@ export function buildPlayerModel() {
   R.scene.add(pl.m.root);
   pl.m.root.position.set(pl.x, pl.y, pl.z);
 }
-export function ownedWeapons() { return WEAPON_ORDER.filter(k => k === 'fists' || (G.save.weapons[k] && G.save.weapons[k].own)); }
+export function ownedWeapons() { return WEAPON_ORDER.filter(k => k === 'fists' || (k === 'bottle' ? (G.save.bottles || 0) > 0 : G.save.weapons[k] && G.save.weapons[k].own)); }
 function bestWeapon() { const o = ownedWeapons(); for (const k of ['pistol', 'smg', 'shotgun']) if (o.includes(k) && G.save.weapons[k].ammo > 0) return k; return 'fists'; }
-export function ammo(k) { return k === 'fists' ? Infinity : (G.save.weapons[k] ? G.save.weapons[k].ammo : 0); }
+export function ammo(k) { return k === 'fists' ? Infinity : k === 'bottle' ? (G.save.bottles || 0) : (G.save.weapons[k] ? G.save.weapons[k].ammo : 0); }
 
 // ---------------------------------------------------------------- camera
 const tmpV = new THREE.Vector3();
@@ -108,9 +109,11 @@ function interactions() {
   if (pl.car) {
     out.push({ label: 'GET OUT', fn: exitCar, pri: -1 });
     const c = pl.car;
-    // garage at the safe house
-    const gs = garageSpot();
-    if (dist2(c.x, c.z, gs.x, gs.z) < 30 && !c.cop && !G.mission) out.push({ label: 'STORE CAR IN YOUR GARAGE', fn: storeCar });
+    // the curb in front of any home you own is its garage
+    for (const id of ownedHomes()) {
+      const gs = garageSpot(id);
+      if (dist2(c.x, c.z, gs.x, gs.z) < 30 && !c.cop && !c.mission && !G.mission) out.push({ label: 'STORE IT IN THE ' + HOMES[id].name + ' GARAGE (' + gar(id).length + '/' + capOf(id) + ')', fn: () => storeCar(id) });
+    }
     const ch = chopSpot();
     if (dist2(c.x, c.z, ch.x, ch.z) < 36 && !c.owned && !c.cop && !(G.mission && G.mission.usesChop)) out.push({ label: 'SELL IT TO ' + NAMES.chop + ' (' + fmt$(chopPrice(c)) + ')', fn: sellToChop });
     // your auto body shop: drive up for a free respray that drops 2 stars
@@ -186,8 +189,8 @@ export function robTargets() {
 }
 export const homePlace = id => CITY.places[id === 'crashpad' ? 'safehouse' : id];
 // the curb in front of your home: 4 units into the road, 9 along the front
-export function garageSpot() {
-  const P = homePlace(G.save.home), nx = Math.sin(P.a), nz = Math.cos(P.a), tx = Math.cos(P.a), tz = -Math.sin(P.a);
+export function garageSpot(id = G.save.home) {
+  const P = homePlace(id), nx = Math.sin(P.a), nz = Math.cos(P.a), tx = Math.cos(P.a), tz = -Math.sin(P.a);
   return { x: P.x + nx * 4.5 + tx * 9, z: P.z + nz * 4.5 + tz * 9, a: Math.atan2(tx, tz) };
 }
 export function chopSpot() { const c = CITY.places.chop; return { x: c.x, z: c.z - 4 }; }
@@ -220,7 +223,7 @@ export function exitCar(force) {
   if (G.mission && G.mission.onExitCar) G.mission.onExitCar(c);
 }
 function mug(p) {
-  const pl = G.player, armed = pl.weapon !== 'fists';
+  const pl = G.player, armed = !['fists', 'bottle'].includes(pl.weapon);
   if (!armed && Math.random() < 0.4) { scare(p, pl.x, pl.z); toast('THEY RAN', '#ffd23a'); crime('mug', p.x, p.z); return; }
   p.state = 'handsup'; p.t2 = 1.3; p.a = angTo(p.x, p.z, pl.x, pl.z);
   crime('mug', p.x, p.z);
@@ -284,12 +287,13 @@ function offer(p) {
 function enterSafe(id) {
   if (G.onEnterSafe) G.onEnterSafe(id || G.save.home);
 }
-function storeCar() {
-  const c = G.player.car, s = G.save;
+function storeCar(id) {
+  const c = G.player.car;
   if (heatLevel() >= 1) { toast('LOSE THE HEAT FIRST', '#ff6a6a'); return; }
-  const cap = HOMES[s.home].garage;
-  if (s.garage.length >= cap) { toast('GARAGE FULL (' + cap + ' CAR' + (cap > 1 ? 'S' : '') + '). A BIGGER HOME HAS MORE ROOM', '#ff6a6a'); return; }
-  s.garage.push({ type: c.type, color: c.color, owned: !!c.owned });   // bought cars keep their tag
+  const cap = capOf(id);
+  if (!hasRoom(id)) { toast('THIS GARAGE IS FULL (' + cap + ' CAR' + (cap > 1 ? 'S' : '') + '). TRY ANOTHER HOME', '#ff6a6a'); return; }
+  const rec = c.rec || newRec(c.type, c.color, c.owned);   // bought cars keep their tag
+  stored(rec); delete rec.from; gar(id).push(rec);
   exitCar(true);
   // the car goes inside
   const i = G.cars.indexOf(c); if (i >= 0) { R.scene.remove(c.m.root); G.cars.splice(i, 1); }
@@ -320,7 +324,8 @@ let lastArea = '';
 export function updatePlayer(dt) {
   const pl = G.player;
   if (pl.dead) return;
-  pl.sinceShot += dt; pl.shootT -= dt; pl.punch = Math.max(0, pl.punch - dt * 2.5); pl.hurtT = Math.max(0, pl.hurtT - dt);
+  pl.sinceShot += dt; pl.shootT -= dt; pl.quietT = Math.max(0, (pl.quietT || 0) - dt);
+  if (!pl.car && R.head) R.head.visible = false;   // headlights only while you're driving pl.punch = Math.max(0, pl.punch - dt * 2.5); pl.hurtT = Math.max(0, pl.hurtT - dt);
   if (pl.ejectFromDead && pl.car) { pl.ejectFromDead = false; exitCar(true); }
   pl.ejectFromDead = false;
   // weapon swap
@@ -360,7 +365,7 @@ function onFoot(dt) {
   const mag = Math.min(1, Math.hypot(In.mx, In.my));
   const speed = mag < 0.05 ? 0 : (mag > 0.7 || G.dev !== 'pad' ? T.run : T.walk);   // phone + keyboard always run; a controller walks on a light push
   if (mag > 0.05) { wx /= mag; wz /= mag; }
-  const armed = pl.weapon !== 'fists';
+  const armed = !['fists', 'bottle'].includes(pl.weapon);
   // aim + shoot
   const W = WEAPONS[pl.weapon];
   pl.target = (In.shoot || pl.aimT > 0) ? findTarget(armed ? W.range : 2.6, false) : (G.dev !== 'key' ? findTarget(armed ? W.range : 2.6, false) : null);
@@ -391,9 +396,10 @@ function onFoot(dt) {
 function shoot(inCar) {
   const pl = G.player;
   let wk = pl.weapon;
-  if (inCar && wk === 'fists') { wk = bestWeapon(); if (wk === 'fists') return; pl.weapon = wk; }
+  if (inCar && (wk === 'fists' || wk === 'bottle')) { wk = bestWeapon(); if (wk === 'fists') return; pl.weapon = wk; }
   const W = WEAPONS[wk];
   pl.shootT = W.rate; pl.sinceShot = 0;
+  if (W.thrown) { throwBottle(); return; }
   if (W.melee) {
     pl.punch = 1;
     const t = pl.target && dist(pl.x, pl.z, pl.target.x, pl.target.z) < W.range ? pl.target : nearestInFront(W.range);
@@ -423,6 +429,25 @@ function shoot(inCar) {
     ax = ox + fx * W.range; az = oz + fz * W.range; ay = oy - Math.tan(G.camPitch - 0.22) * W.range * 0.5;
   }
   fire(pl, wk, ox, oy, oz, ax, ay, az, G.dev === 'key' ? 0.7 : 1);
+}
+// a bottle arcs ~12 units ahead (shorter if a wall's in the way) and smashes: nearby guards go look
+function throwBottle() {
+  const pl = G.player, s = G.save; if (!(s.bottles > 0)) return;
+  s.bottles--; pl.punch = 1; Snd.sfx('whiff');
+  const a = pl.target ? angTo(pl.x, pl.z, pl.target.x, pl.target.z) : G.camYaw, [fx, fz] = fwd(a);
+  const ex0 = pl.x + fx * 12, ez0 = pl.z + fz * 12, k = Math.max(0.15, rayHit(pl.x, pl.z, ex0, ez0, 1.2) - 0.04);
+  const ex = pl.x + fx * 12 * k, ez = pl.z + fz * 12 * k;
+  const m = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.3, 0.12), new THREE.MeshLambertMaterial({ color: 0x3a8a3a }));
+  R.scene.add(m);
+  const t0 = performance.now(), sx = pl.x, sz = pl.z, dur = 550;
+  const step = () => {
+    const t = Math.min(1, (performance.now() - t0) / dur);
+    m.position.set(sx + (ex - sx) * t, 1.5 + Math.sin(t * Math.PI) * 2.2 - t * 1.3, sz + (ez - sz) * t); m.rotation.x += 0.4;
+    if (t < 1) requestAnimationFrame(step);
+    else { R.scene.remove(m); m.geometry.dispose(); m.material.dispose(); const n = lure(ex, ez); if (n) toast(n === 1 ? 'A GUARD WENT TO CHECK IT OUT' : n + ' GUARDS WENT TO CHECK IT OUT', '#7dff8a'); }
+  };
+  requestAnimationFrame(step);
+  if (s.bottles <= 0) pl.weapon = bestWeapon();
 }
 function nearestInFront(r) {
   const pl = G.player; let b = null, bd = r;

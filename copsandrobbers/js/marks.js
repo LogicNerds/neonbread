@@ -32,8 +32,7 @@ export function mapPlaces() {
   for (const id in HOMES) {
     const P = CITY.places[id === 'crashpad' ? 'safehouse' : id]; if (!P) continue;
     const H = HOMES[id], home = s.home === id, owned = s.homes[id] != null;
-    if (home) out.push({ id: 'home-' + id, P, fill: MC.mine, letter: 'H', label: 'HOME', sub: H.name, big: true });
-    else if (owned) out.push({ id: 'home-' + id, P, fill: MC.mine, letter: 'H', label: 'YOUR ' + H.name, sub: 'MOVE IN HERE' });
+    if (owned) out.push({ id: 'home-' + id, P, fill: MC.mine, letter: 'H', label: 'YOUR ' + H.name, sub: 'GO INSIDE: STASH, GARAGE, HEAT OFF', big: home });
     else if (id !== 'crashpad') out.push({ id: 'home-' + id, P, fill: MC.sale, letter: 'H', label: H.name, sub: 'FOR SALE ' + short$(homePrice(id)) });
   }
   const bk = CITY.places.bank;

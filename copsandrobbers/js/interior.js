@@ -135,6 +135,17 @@ export const ROOMS = {
     walk: [[-6, -3.6], [0, -3.6], [6, -3.6], [-8, 2], [8, 0], [0, 4.6], [-4, 6.2], [4, 6.2]],
     guardSpots: [[-10, -3.8], [9.6, 4.8]],
   },
+  // the corner store's back office (THE BACK ROOM job): a desk and the safe
+  office: {
+    ox: 1800, oz: 0, w: 9, d: 8, name: 'BACK OFFICE', wall: '#d8c8a8', back: 'none', noRob: true,
+    clerk: [2.6, -2.6], counter: [-4, -3.6, -1.6, -2.6], register: [-2.8, -2.6],
+    shelves: [[-4.4, 0, -3.8, 3]],
+    fixtures: [],
+    loot: [],
+    safe: [2.6, -3.7],
+    walk: [[0, 0], [1.5, 1.5]],
+    guardSpots: [[0, 1]],
+  },
 };
 // what each robbable kind pays out of the register
 export const ROB_PAY = { store: [200, 480], pharmacy: [600, 1100], laundromat: [300, 650], carwash: [500, 950], pizza: [400, 800], taco: [250, 550], diner: [450, 900], bank: [3000, 6000], pawn: [1200, 2500], autobody: [1500, 3000], golf: [2500, 5000], nightclub: [4000, 8000] };
@@ -192,6 +203,10 @@ export function buildRooms() {
         pb.box(ox + x1 - 0.1, y, oz + z, ox + x1 + 0.06, y + 0.3, oz + z + 0.32, col);
       }
     }
+    // the office safe
+    if (rm.safe) { const sx = ox + rm.safe[0], sz = oz + rm.safe[1]; pb.box(sx - 0.6, 0, sz - 0.5, sx + 0.6, 1.2, sz + 0.5, '#4a4e56'); pb.box(sx - 0.15, 0.5, sz + 0.5, sx + 0.15, 0.7, sz + 0.56, '#c8c8d0'); addCol(sx - 0.6, sz - 0.5, sx + 0.6, sz + 0.5, 1.2); }
+    // the store's back office door, behind the counter on the right
+    if (k === 'store') { pb.box(ox + 4.6, 0, oz - hd + 0.01, ox + 6.2, 2.4, oz - hd + 0.08, '#6a4a2a'); pb.box(ox + 5.8, 1.1, oz - hd + 0.08, ox + 5.95, 1.25, oz - hd + 0.14, '#e8c030'); }
     // the bank vault: a big steel door in the back corner
     if (rm.vault) { const vx = ox + rm.vault[0], vz = oz - hd; pb.box(vx - 1.4, 0, vz, vx + 1.4, 2.8, vz + 0.3, '#8a8e96'); pb.box(vx - 0.5, 0.9, vz + 0.3, vx + 0.5, 1.9, vz + 0.42, '#c8ccd4'); pb.box(vx - 0.1, 1.3, vz + 0.42, vx + 0.1, 1.5, vz + 0.5, '#3a3a40'); addCol(vx - 1.4, vz, vx + 1.4, vz + 0.3, 2.8); }
     // a FOR SALE board by the door (businesses)
@@ -265,10 +280,11 @@ function spawnPeople(rm, opt) {
   const L = (x, z) => [rm.ox + x, rm.oz + z];
   if (!opt.closed) {
     const [cx, cz] = L(...rm.clerk);
+    if (opt.panic) G.inside.panic = true;
     const c = addPerson('clerk', cx, cz, Object.assign(randomLook(), { top: null, shirt: rm.shirt || (rm === ROOMS.pharmacy ? '#e8f0f0' : '#c81e1e'), hat: rm === ROOMS.store || rm.hat ? 'cap' : null, capCol: rm.shirt || '#c81e1e' }), { state: 'idle', noDespawn: true, a: 0, cash: irand(10, 40) });
     c.room = true; c.home = [cx, cz]; c.hp = c.hpMax = 45; c.sneaky = Math.random() < 0.35;
     G.inside.clerk = c;
-    const n = irand(2, 4);
+    const n = opt.noCustomers ? 0 : irand(2, 4);
     for (let i = 0; i < n; i++) {
       const [wx, wz] = L(...pick(rm.walk));
       const p = addPerson('customer', wx + rand(-0.5, 0.5), wz + rand(-0.5, 0.5), randomLook(), { state: 'browse', noDespawn: true, cash: irand(15, 90) });
@@ -280,7 +296,8 @@ function spawnPeople(rm, opt) {
   for (let i = 0; i < ng; i++) {
     const [gx, gz] = L(...rm.guardSpots[i % rm.guardSpots.length]);
     const g = addPerson('guard', gx, gz, { gender: Math.random() < 0.3 ? 'f' : 'm', skin: pick(SKINS), hair: 'short', hairCol: pick(HAIR_COLS), shirt: '#5a5e66', pants: '#1a1a1e', hat: 'cap', capCol: '#1a1a1e' }, { state: 'idle', noDespawn: true, weapon: 'pistol', cash: irand(20, 60) });
-    g.room = true; g.hp = g.hpMax = 70; g.ri = 0; g.patrol = !!(opt.closed && rm.guardRoute);
+    g.room = true; g.hp = g.hpMax = 70; g.ri = rm.guardRoute ? (i * 2) % rm.guardRoute.length : 0;   // two guards walk the route from opposite corners
+    g.patrol = !!(opt.closed && rm.guardRoute);
   }
 }
 export function resetRoom() { if (G.inside) leaveRoom(true); }
@@ -297,12 +314,12 @@ export function roomActions() {
   const [rx, rz] = L(rm.register[0], rm.register[1] + 0.9);
   const c = I.clerk;
   const mine = I.opt.bizId && G.save.biz[I.opt.bizId];
-  const fists = G.player.weapon === 'fists', calm = c && !c.dead && c.state !== 'fight' && !I.rob && !I.panic;
+  const fists = ['fists', 'bottle'].includes(G.player.weapon), calm = c && !c.dead && c.state !== 'fight' && !I.rob && !I.panic;
   // the counter: order food (restaurants), buy snacks (stores), see a doctor (hospital). Pull a gun and it's a stick-up.
   if (calm && near(rx, rz, 2.6) && (rm.noRob || fists || mine)) {
     if (rm.noRob) out.push({ label: 'PAY FOR A VISIT ' + fmt$(HOSPITAL_PRICE) + ' (HEALS YOU ALL THE WAY)', pri: 5, fn: () => G.onHospital && G.onHospital() });
     else if (FOOD[I.kind]) out.push({ label: 'ORDER FOOD', pri: 5, fn: () => G.onFood && G.onFood(I.kind) });
-    else if (I.kind === 'pawn' && mine) out.push({ label: 'SELL GUNS', pri: 5, fn: () => G.onFence && G.onFence() });
+    else if (I.kind === 'pawn' && mine) out.push({ label: 'SELL GUNS', pri: 5, fn: () => G.onFence && G.onFence(true) });
     else if (I.kind === 'store') out.push({ label: 'BUY SNACKS', pri: 5, fn: () => G.onSnacks && G.onSnacks() });
   }
   if (c && !mine && !rm.noRob && !I.robbed && !I.rob && near(rx, rz, 2.6) && !(calm && fists && (FOOD[I.kind] || I.kind === 'store'))) {
@@ -339,7 +356,7 @@ function robCustomer(p) {
 }
 function startRob() {
   const I = G.inside, pl = G.player;
-  if (pl.weapon === 'fists') { toast('PULL YOUR GUN FIRST', '#ffd23a'); Snd.sfx('deny'); return; }
+  if (['fists', 'bottle'].includes(pl.weapon)) { toast('PULL YOUR GUN FIRST', '#ffd23a'); Snd.sfx('deny'); return; }
   I.rob = { t: 0, dur: 5, away: 0 };
   I.panic = true;
   const c = I.clerk; c.state = 'handsup';
@@ -372,7 +389,7 @@ export function updateRoom(dt) {
   const I = G.inside; if (!I) return;
   const pl = G.player;
   I.t += dt;
-  const armed = pl.weapon !== 'fists';
+  const armed = !['fists', 'bottle'].includes(pl.weapon);
   // drawing a gun near people panics the room
   if (!I.panic && armed && pl.aimT > 0) I.panic = true;
   // the robbery: keep your gun on the clerk
@@ -482,6 +499,14 @@ export function roomAI(p, dt) {
     // closed stores (night jobs): the guard walks a route and spots you if you're in front of them
     if (!p.hostile) {
       if (I.panic && dist(p.x, p.z, tx, tz) < 18) { p.hostile = true; }
+      // a bottle pulls the guard off his route; he still sees you if you're in front of him
+      if (p.lureT > 0) {
+        p.lureT -= dt;
+        if (dist2(p.x, p.z, p.lureTo[0], p.lureTo[1]) > 1) walk(p.lureTo[0], p.lureTo[1], 1.6); else { p.spd = 0; p.a += dt * 1.2; }
+        const ahead = Math.abs(angWrap(angTo(p.x, p.z, tx, tz) - p.a)) < 0.9;
+        if (d < 3 || (d < 10 && ahead && rayHit(p.x, p.z, tx, tz, 1.3) >= 0.99)) { p.hostile = true; toast('THE GUARD SPOTTED YOU', '#ff6a6a'); Snd.sfx('alarm'); }
+        return;
+      }
       if (p.patrol) {
         const route = rm.guardRoute, [gx, gz] = [rm.ox + route[p.ri][0], rm.oz + route[p.ri][1]];
         if (dist2(p.x, p.z, gx, gz) < 0.5) p.ri = (p.ri + 1) % route.length; else walk(gx, gz, 1.4);
@@ -495,5 +520,5 @@ export function roomAI(p, dt) {
     shoot('pistol', 2.4 + d * 0.05, () => rand(0.8, 1.3));
   }
 }
-function armedNear(p, r) { const pl = G.player; return pl.weapon !== 'fists' && pl.aimT > 0 && dist(p.x, p.z, pl.x, pl.z) < r; }
+function armedNear(p, r) { const pl = G.player; return !['fists', 'bottle'].includes(pl.weapon) && pl.aimT > 0 && dist(p.x, p.z, pl.x, pl.z) < r; }
 void clamp; void In; void dropCash; void NAMES;

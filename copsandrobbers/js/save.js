@@ -4,6 +4,7 @@
 import { SAVE_KEY, BASE_SHIRTS, BASE_PANTS, SKINS, HAIR_COLS } from './config.js';
 import { G, lsGet, lsSet } from './state.js';
 import { initMarket } from './economy.js';
+import { migrateGarage } from './garage.js';
 
 export function newSave(track = 'criminal') {
   const s = {
@@ -14,13 +15,15 @@ export function newSave(track = 'criminal') {
     stash: 0,                          // at home: nobody touches it but you
     armor: 0,
     weapons: { pistol: { own: false, ammo: 0 }, smg: { own: false, ammo: 0 }, shotgun: { own: false, ammo: 0 } },
-    garage: [],                        // [{type,color,owned}]
+    garages: { crashpad: [] },         // home id -> [{id,type,color,owned}] (garage.js)
+    out: [], lost: [],                 // cars taken out / lost with nowhere to go
+    arsenal: [],                       // hot guns picked up off people: [{type}]
     product: { weed: 0, pills: 0 },
     snacks: { chips: 0, energy: 0, jerky: 0 },
     xp: 0, level: 1,
     cred: 50,                          // Street Cred 0..100
     copTrust: 0,                       // your handler's trust (informing)
-    home: 'crashpad', homes: { crashpad: 0 },   // owned homes -> price paid
+    home: 'crashpad', homes: { crashpad: 0 },   // the last home you were at (you start there) / owned homes -> price paid
     biz: {},                           // id -> { up, last, bank, raidUntil, paid }
     online: {},                        // online job id -> next allowed time (ms)
     jobs: {},                          // job id -> times done
@@ -44,11 +47,12 @@ function fromV1(o) {
   const s = newSave('criminal');
   for (const k of ['char', 'clothes', 'cash', 'armor', 'weapons', 'garage', 'product', 'stats']) if (o[k] != null) s[k] = o[k];
   s.level = 1 + Math.min(9, (o.mission || 0) * 2);
-  s.garage = s.garage.slice(0, 1);
+  s.garage = (s.garage || []).slice(0, 1); delete s.garages;
   return s;
 }
 function fill(s) {
   const d = newSave(s.track);
+  migrateGarage(s);
   for (const k in d) if (s[k] == null) s[k] = d[k];
   for (const k in d.weapons) if (!s.weapons[k]) s.weapons[k] = d.weapons[k];
   for (const k in d.product) if (s.product[k] == null) s.product[k] = 0;

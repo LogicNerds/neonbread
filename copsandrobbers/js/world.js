@@ -2,7 +2,7 @@
 // Movement, collisions, AI, shooting, damage, gore, pickups, explosions and Heat.
 import { THREE, R, makePerson, animPerson, setHandsUp, makeCar, burst, tracer, flash, bloodPool, burnCar, disposeGroup } from './gfx.js';
 import { CITY, pushOut, rayHit, colsNear, groundY, blockAt } from './city.js';
-import { NBX, NBZ, HALFX, HALFZ, hoodAt, ROAD, LANE, roadX, roadZ, T, CARS, TRAFFIC_TYPES, CAR_COLORS, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, WEAPONS, CRIME, NAMES } from './config.js';
+import { NBX, NBZ, HALFX, HALFZ, hoodAt, ROAD, LANE, roadX, roadZ, T, CARS, TRAFFIC_TYPES, CAR_COLORS, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, WEAPONS, CRIME, NAMES, ARSENAL_MAX, SILENCED } from './config.js';
 import { G, rand, irand, pick, clamp, dist, dist2, angWrap, angTo } from './state.js';
 import { Snd } from './audio.js';
 
@@ -226,9 +226,16 @@ export function manageSpawns(dt) {
 // ---------------------------------------------------------------- Heat
 export const HEAT = { seenT: 0, evade: 0, bustT: 0, rivalCool: 0, losT: 0, seen: false, lastLevel: 0, starFlash: 0 };
 export const heatLevel = () => Math.floor(G.heat + 1e-6);
-export function crime(type, x, z, extra = 0) {
+// anyone close enough to see or hear a silenced shot / a quiet kill
+export function witnessed(x, z, except, r = 12) {
+  return G.peds.some(p => p !== except && !p.dead && !p.car && p !== G.player && dist2(p.x, p.z, x, z) < r * r) ||
+    G.cars.some(c => c.cop && !c.dead && c.driver && dist2(c.x, c.z, x, z) < r * r * 2.5);
+}
+export const silenced = wk => !!(G.save && G.save.silencer && SILENCED[wk]);
+export function crime(type, x, z, extra = 0, quiet = null) {
   if (G.mission && G.mission.noHeat) return;
   if (G.onCrime) G.onCrime(type);   // XP + Street Cred (main.js)
+  if (quiet && !witnessed(x, z, quiet.except, quiet.r || 12)) return;   // silencer: nobody saw it, no heat
   let amt = (CRIME[type] || 0) + extra;
   const seen = G.peds.some(p => (p.kind === 'cop' || p.kind === 'rival') && !p.dead && dist2(p.x, p.z, x, z) < T.sight * T.sight) ||
     G.cars.some(c => c.cop && !c.dead && c.driver && dist2(c.x, c.z, x, z) < T.sight * T.sight * 0.6);
@@ -323,7 +330,9 @@ export function fire(shooter, wkey, ox, oy, oz, ax, ay, az, spreadMul = 1) {
   const W = WEAPONS[wkey];
   const isPlayer = shooter === G.player;
   flash(ox, oy, oz);
-  Snd.sfx(isPlayer ? W.snd : 'copgun', isPlayer ? 1 : vol(ox, oz) * 0.9);
+  const quiet = isPlayer && silenced(wkey);
+  if (isPlayer) G.player.quietT = quiet ? 0.6 : 0;   // a kill in the next moment counts as quiet
+  Snd.sfx(quiet ? 'whiff' : isPlayer ? W.snd : 'copgun', isPlayer ? (quiet ? 1.4 : 1) : vol(ox, oz) * 0.9);
   let any = null;
   for (let k = 0; k < (W.pellets || 1); k++) {
     let a = Math.atan2(ax - ox, az - oz) + (Math.random() - 0.5) * W.spread * spreadMul;
@@ -364,10 +373,13 @@ export function fire(shooter, wkey, ox, oy, oz, ax, ay, az, spreadMul = 1) {
     else if (bestT < range * 0.999) burst(ex, ey, ez, 'spark', 3);
   }
   if (isPlayer) {
-    if (G.inside) G.inside.panic = true;
-    crime('shots', ox, oz);
-    // gunfire scares everyone nearby
-    for (const p of G.peds) if (p.kind === 'ped' && !p.dead && dist2(p.x, p.z, ox, oz) < 900) scare(p, ox, oz);
+    // a silenced shot is only noticed up close (about 8 units from you)
+    const loud = !quiet || witnessed(ox, oz, any && any.kind ? any : null, 8);
+    if (loud) {
+      if (G.inside) G.inside.panic = true;
+      crime('shots', ox, oz);
+      for (const p of G.peds) if (p.kind === 'ped' && !p.dead && dist2(p.x, p.z, ox, oz) < (quiet ? 64 : 900)) scare(p, ox, oz);
+    }
   }
   return any;
 }
@@ -406,13 +418,17 @@ export function killPerson(p, by, a) {
   if (Math.random() < 0.3) Snd.sfx('scream', vol(p.x, p.z) * 0.8);
   if (by === G.player) {
     G.stats.kills = (G.stats.kills || 0) + 1;
-    if (p.kind === 'cop') crime('killCop', p.x, p.z); else if (p.kind !== 'gang') crime('kill', p.x, p.z);
+    const q = G.player.quietT > 0 ? { except: p, r: 12 } : null;   // silenced kill nobody saw: no stars
+    if (p.kind === 'cop') crime('killCop', p.x, p.z, 0, q); else if (p.kind !== 'gang') crime('kill', p.x, p.z, 0, q);
     if (p.cash > 0 && p.kind !== 'cop') {
       // a clerk falls behind the counter: his cash lands on your side of it
       const I = G.inside, rm = I && I.rm;
       if (rm && p === I.clerk) dropCash(rm.ox + rm.register[0], rm.oz + rm.counter[3] + 0.9, p.cash);
       else dropCash(p.x, p.z, p.cash);
     }
+    // anyone who was carrying drops their gun: a hot gun for your arsenal
+    const gun = p.weapon || (p.kind === 'cop' || p.kind === 'rival' || p.kind === 'guard' ? 'pistol' : p.kind === 'clerk' && p.state === 'fight' ? 'shotgun' : null);
+    if (gun && WEAPONS[gun] && gun !== 'fists') dropGun(p.x + rand(-0.5, 0.5), p.z + rand(-0.5, 0.5), gun);
   }
   for (const q of G.peds) if (q.kind === 'ped' && !q.dead && dist2(q.x, q.z, p.x, p.z) < 400) scare(q, p.x, p.z);
   if (p.onDeath) p.onDeath(p, by);
@@ -448,6 +464,7 @@ export function explode(x, z, by) {
 }
 function carDies(c) {
   c.dead = true; c.v = 0; c.burning = 0; burnCar(c);
+  if (c.rec && G.onCarLost) G.onCarLost(c);   // one of your garage cars: it goes back to a garage
   explode(c.x, c.z, c.burnBy);
   if (c.m.bar) { c.m.bar.red.color.setHex(0x111111); c.m.bar.blue.color.setHex(0x111111); }
   c.m.head.visible = false; c.m.hl.visible = false;
@@ -465,18 +482,34 @@ export function dropCash(x, z, amt, opt = {}) {
   const p = { x, z, amt, m, t: 0, env: !!opt.env, onPick: opt.onPick || null, label: opt.label || null };
   G.pickups.push(p); return p;
 }
+// a dropped gun: walk over it to put it in your arsenal (up to ARSENAL_MAX). Hot guns can't be fired;
+// sell them to the fence (or your pawn shop), or pay the fence to clean one into a gun you own.
+const gunGeo = new THREE.BoxGeometry(0.62, 0.12, 0.16), gunMat = new THREE.MeshLambertMaterial({ color: 0x2a2a30, emissive: 0x3a3a18 });
+export function dropGun(x, z, type) {
+  const m = new THREE.Mesh(gunGeo, gunMat); m.position.set(x, 0.4, z); R.scene.add(m);
+  const p = { x, z, amt: 0, m, t: 0, gun: type,
+    take: () => {
+      const a = G.save.arsenal = G.save.arsenal || [];
+      if (a.length >= ARSENAL_MAX) { if (!p.warned) { toast('YOUR ARSENAL IS FULL (' + ARSENAL_MAX + '). SELL SOME TO THE FENCE', '#ff6a6a'); p.warned = true; } return false; }
+      a.push({ type }); toast('PICKED UP A HOT ' + WEAPONS[type].name + ' (ARSENAL ' + a.length + '/' + ARSENAL_MAX + ')', '#ffd23a'); return true;
+    } };
+  G.pickups.push(p); return p;
+}
 function updatePickups(dt) {
   const pl = G.player; const [lx, lz] = lis();
   for (let i = G.pickups.length - 1; i >= 0; i--) {
     const p = G.pickups[i]; p.t += dt;
     p.m.rotation.y += dt * 3; p.m.position.y = 0.45 + Math.sin(p.t * 4) * 0.12;
     if (!pl.dead && dist2(p.x, p.z, lx, lz) < (pl.car ? 6 : 1.6)) {
+      if (p.take) { if (pl.car || !p.take(p)) continue; }   // guns: on foot only, and only with room in the arsenal
+      else p.warned = false;
       if (p.amt > 0) { G.save.cash += p.amt; toast('+' + '$' + p.amt, '#7dff8a'); }
       if (p.label) toast(p.label, '#ffd23a');
       Snd.sfx('cash');
       R.scene.remove(p.m); G.pickups.splice(i, 1);
       if (p.onPick) p.onPick(p);
-    } else if (p.t > 60 && !p.onPick) { R.scene.remove(p.m); G.pickups.splice(i, 1); }
+    } else if (p.t > (p.gun ? 120 : 60) && !p.onPick) { R.scene.remove(p.m); G.pickups.splice(i, 1); }
+    else if (p.warned && dist2(p.x, p.z, lx, lz) > 9) p.warned = false;
   }
 }
 export function clearPickups() { for (const p of G.pickups) R.scene.remove(p.m); G.pickups.length = 0; }
@@ -545,7 +578,7 @@ function updatePerson(p, dt) {
   m.root.position.set(p.x, p.y, p.z); m.root.rotation.y = p.a;
 }
 function updatePed(p, dt) {
-  if (p.state === 'handsup') { p.t2 = (p.t2 || 0) - dt; if (p.t2 <= 0) scare(p, G.player.x, G.player.z); return; }
+  if (p.state === 'handsup') { p.t2 = (p.t2 || 0) - dt; if (p.t2 <= 0) { p.state = 'walk'; scare(p, G.player.x, G.player.z); } return; }   // hands down, then they run
   if (p.state === 'flee') {
     p.flee -= dt;
     const a = angTo(p.fx, p.fz, p.x, p.z) + Math.sin(p.t * 2) * 0.4;
@@ -631,9 +664,28 @@ function exitCrew(c) {
   });
 }
 // gang members (missions): hold ground and shoot when they can see you
+// throw a bottle: guards on watch within 20 units go check out the noise for about 8 seconds
+export function lure(x, z) {
+  Snd.sfx('glass', Math.max(0.4, vol(x, z))); burst(x, 0.3, z, 'debris', 8, 0.8);
+  let n = 0;
+  for (const p of G.peds) if (!p.dead && !p.aggro && !p.hostile && (p.sentry || (p.room && p.kind === 'guard')) && dist2(p.x, p.z, x, z) < 400) { p.lureTo = [x + rand(-1, 1), z + rand(-1, 1)]; p.lureT = 8; n++; }
+  return n;
+}
+function sentryLook(p, tx, tz, d) {
+  const ahead = Math.abs(angWrap(angTo(p.x, p.z, tx, tz) - p.a)) < 0.9;
+  return d < 3.5 || (d < 12 && ahead && rayHit(p.x, p.z, tx, tz, 1.3) >= 0.99);
+}
 function updateGang(p, dt) {
   const pl = G.player; const [tx, tz] = lis();
   const d = dist(p.x, p.z, tx, tz);
+  if (!p.aggro && p.sentry) {
+    // guards on watch: they see what's in front of them, and a bottle pulls them away from their post
+    if (sentryLook(p, tx, tz, d) && !pl.dead) { p.aggro = true; for (const q of p.group || []) if (!q.dead) q.aggro = true; if (p.onSpot) p.onSpot(p); }
+    else if (p.lureT > 0) { p.lureT -= dt; if (dist2(p.x, p.z, p.lureTo[0], p.lureTo[1]) > 1) walkTo(p, p.lureTo[0], p.lureTo[1], 1.6, dt); else { p.spd = 0; p.a += dt * 1.2; } }
+    else if (p.home && dist2(p.x, p.z, p.home[0], p.home[1]) > 1) walkTo(p, p.home[0], p.home[1], 1.4, dt);
+    else { p.spd = 0; p.a = (p.homeA != null ? p.homeA : p.a) + Math.sin(G.t * 0.5 + p.ph) * 0.9; }
+    return;
+  }
   if (!p.aggro) { if (d < 16 || p.state === 'fight') p.aggro = true; else { if (p.home) p.a += angWrap(angTo(p.x, p.z, tx, tz) - p.a) * dt; return; } }
   const los = d < 38 && rayHit(p.x, p.z, tx, tz, 1.4) >= 0.99;
   if (los && !pl.dead) {
@@ -728,6 +780,11 @@ function updateCar(c, dt) {
     c.m.bar.red.color.setHex(on && ph ? 0xff2020 : 0x400000); c.m.bar.blue.color.setHex(on && !ph ? 0x2040ff : 0x000040);
   }
   m.hl.visible = G.night && !!c.driver && !c.dead;
+  if (c === G.player.car) {
+    const on = G.night && !c.dead, [fx, fz] = fwd(c.a);
+    R.head.visible = on; R.head.intensity = on ? 9 : 0;
+    if (on) { R.head.position.set(c.x + fx * (c.C.len / 2 + 0.2), 1.0, c.z + fz * (c.C.len / 2 + 0.2)); R.head.target.position.set(c.x + fx * 24, 0, c.z + fz * 24); }
+  }
 }
 function aiTraffic(c, dt) {
   if (!c.node) routeFrom(c);

@@ -45,7 +45,8 @@ export function pay(n) {
   return true;
 }
 export function stashCapFor(id) { const n = HOMES[id].next; return n ? 2 * homePrice(n) : Infinity; }
-export function stashCap() { return stashCapFor(G.save.home); }
+// your stash is one pool across every home you own: the limits add up (the mansion has none)
+export function stashCap() { return Object.keys(G.save.homes).reduce((t, id) => t + stashCapFor(id), 0); }
 
 // ---------------------------------------------------------------- markets (housing + drugs), stepped in real time
 // housing: one price index per neighborhood, a step every 5 real minutes, news events now and then

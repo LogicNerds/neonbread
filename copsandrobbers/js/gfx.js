@@ -20,6 +20,9 @@ export function initRenderer(canvas) {
   R.sun = new THREE.DirectionalLight(0xffe8d0, 1.25);
   R.sun.position.set(60, 120, 40);
   scene.add(R.hemi, R.sun);
+  // your car's headlights at night: one real spotlight that lights the road, buildings and people ahead
+  R.head = new THREE.SpotLight(0xfff2d0, 0, 46, 0.62, 0.55, 0.6);
+  R.head.visible = false; scene.add(R.head, R.head.target);
   resize();
 }
 // internal resolution: ~400 lines tall (N64 ran 240), width follows the screen shape
@@ -35,10 +38,12 @@ export function setTimeOfDay(night) {
   G.night = night;
   const fog = night ? 0x0b0f1e : 0x8a8e94;
   R.scene.fog.color.setHex(fog); R.scene.background.setHex(fog);
-  R.scene.fog.near = night ? 25 : 40; R.scene.fog.far = night ? 120 : 170;
-  R.hemi.intensity = night ? 0.45 : 1.15; R.hemi.color.setHex(night ? 0x6070a8 : 0xd8dce4);
-  R.sun.intensity = night ? 0.25 : 1.25; R.sun.color.setHex(night ? 0x8090c0 : 0xffe8d0);
+  // night: dark blue, but readable — brighter sky glow and moonlight, fog pushed out down the block
+  R.scene.fog.near = night ? 35 : 40; R.scene.fog.far = night ? 150 : 170;
+  R.hemi.intensity = night ? 0.8 : 1.15; R.hemi.color.setHex(night ? 0x7a8ac0 : 0xd8dce4);
+  R.sun.intensity = night ? 0.5 : 1.25; R.sun.color.setHex(night ? 0x9aaad8 : 0xffe8d0);
   for (const m of MAT.glow) m.emissiveIntensity = night ? 1 : 0;
+  for (const m of MAT.pools) m.visible = night;
   for (const m of MAT.lamps) m.color.setHex(night ? 0xfff0b0 : 0x8a8a80);
 }
 
@@ -71,7 +76,7 @@ function windowTex(base, frame, glass, lit, emissive) {
   });
 }
 export const TEX = {};
-export const MAT = { glow: [], lamps: [] };
+export const MAT = { glow: [], lamps: [], pools: [] };
 export function buildTextures() {
   // a shared random seed per run isn't needed; buildings look different through tint + texture
   TEX.tower = windowTex('#8a8e96', '#3a3e46', '#2a3848', 0.12);
@@ -305,13 +310,14 @@ export function makeCar(type, color) {
     bar.geo = geoL;
   }
   // headlight glow (night)
-  const hl = new THREE.Mesh(hlGeo(), hlMat()); hl.position.set(0, 0.03, C.len / 2 + 3.6); hl.visible = false; hl.userData.shared = true; root.add(hl);
+  const hl = new THREE.Mesh(hlGeo(), hlMat()); hl.position.set(0, 0.04, C.len / 2 + 6.6); hl.visible = false; hl.userData.shared = true; root.add(hl);
   return { root, mesh, shadow, head, bar, hl };
 }
 let _hg = null, _hlg = null, _hlm = null;
 function headGeo() { if (!_hg) { const b = new MB(); b.box(-0.13, 0, -0.13, 0.13, 0.28, 0.13, '#b07a50'); b.box(-0.14, 0.2, -0.14, 0.14, 0.3, 0.14, '#1a1410'); _hg = b.geo(); } return _hg; }
-function hlGeo() { if (!_hlg) { _hlg = new THREE.PlaneGeometry(3.4, 6.4); _hlg.rotateX(-Math.PI / 2); } return _hlg; }
-function hlMat() { if (!_hlm) { const t = tex(32, 64, (g, w, h) => { const r = g.createLinearGradient(0, h, 0, 0); r.addColorStop(0, 'rgba(255,240,190,.55)'); r.addColorStop(1, 'rgba(255,240,190,0)'); g.fillStyle = r; g.beginPath(); g.moveTo(w * 0.35, h); g.lineTo(w * 0.65, h); g.lineTo(w, 0); g.lineTo(0, 0); g.fill(); }, false); _hlm = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }); } return _hlm; }
+function hlGeo() { if (!_hlg) { _hlg = new THREE.PlaneGeometry(7, 13); _hlg.rotateX(-Math.PI / 2); } return _hlg; }
+// headlight cone: canvas top = at the car (narrow + bright), widening and fading out ahead
+function hlMat() { if (!_hlm) { const t = tex(32, 64, (g, w, h) => { const r = g.createLinearGradient(0, 0, 0, h); r.addColorStop(0, 'rgba(255,240,190,.7)'); r.addColorStop(0.55, 'rgba(255,240,190,.32)'); r.addColorStop(1, 'rgba(255,240,190,0)'); g.fillStyle = r; g.beginPath(); g.moveTo(w * 0.36, 0); g.lineTo(w * 0.64, 0); g.lineTo(w, h); g.lineTo(0, h); g.fill(); }, false); _hlm = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }); } return _hlm; }
 export function burnCar(car) {
   // swap to a charred version
   const geo = car.m.mesh.geometry.clone();

@@ -3,10 +3,11 @@
 import { THREE, R, initRenderer, resize, buildTextures, initFX, updateFX, clearDecals, setTimeOfDay, animMarker, disposeGroup } from './gfx.js';
 import { buildCity, CITY } from './city.js';
 import { G, $, fmt$, isCoarse, dist2, lsGet, lsSet, pick, irand, rand, dist, angTo } from './state.js';
-import { NAMES, GORE_KEY, GAME_ID, WEAPONS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, BIZ_CAP_HOURS, CRED, xpFor, HOODS, DRILL_PRICE, BANK_COOLDOWN, FOOD, SNACKS, SNACK_MAX, HOSPITAL_PRICE } from './config.js';
+import { NAMES, GORE_KEY, GAME_ID, WEAPONS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, BIZ_CAP_HOURS, CRED, xpFor, HOODS, ARSENAL_MAX, HOT_SELL, HOT_CLEAN, PAWN_HOT, SILENCER_PRICE, BOTTLE_PACK, DRILL_PRICE, BANK_COOLDOWN, FOOD, SNACKS, SNACK_MAX, HOSPITAL_PRICE } from './config.js';
 import { Snd } from './audio.js';
 import { In, initInput, pollInput, releaseLock, requestLock, resetTouchSticks, takeMenu } from './input.js';
 import { updateWorld, manageSpawns, clearWorld, clearHeat, heatLevel, addCar, addPerson, toast, GANG_LOOK } from './world.js';
+import { ownedHomes, gar, capOf, hasRoom, newRec, takeOut, returnCar, returnAllOut, evictGarage, allParked, scrapValue } from './garage.js';
 import { makePlayer, buildPlayerModel, updatePlayer, updateCamera, garageSpot, updateBuyers, updateFence, exitCar, homePlace } from './play.js';
 import { JOB_DEFS, MX, cleanupJob, clearMarks, jobInfo } from './jobs.js';
 import { buildRooms, updateRoom, roomAI, roomHit, resetRoom } from './interior.js';
@@ -37,7 +38,7 @@ function boot() {
   G.onWasted = () => over('wasted'); G.onBusted = () => over('busted');
   G.onEnterSafe = enterHome; G.autosave = autosave;
   G.onCrime = onCrime; G.onCredBand = now => { if (now === 'CROSSED OVER') G.pendingCrossed = true; };
-  G.onBuyHome = id => buyHome(id, null); G.onBuyBiz = id => buyBiz(id, null); G.onCollect = collectAt; G.onFood = k => foodMenu(k); G.onSnacks = () => snackShop(); G.onHospital = hospital; G.onFence = () => fenceMenu();
+  G.onBuyHome = id => buyHome(id, null); G.onBuyBiz = id => buyBiz(id, null); G.onCollect = collectAt; G.onCarLost = c => { const r = c.rec; c.rec = null; const at = returnCar(r); toast('YOUR ' + CARS[r.type].name + (at ? ' WILL BE BACK IN THE ' + HOMES[at].name + ' GARAGE' : ' IS BACK, BUT EVERY GARAGE IS FULL. DECIDE AT ANY HOME'), '#ffd23a'); writeSave(); }; G.onFood = k => foodMenu(k); G.onSnacks = () => snackShop(); G.onHospital = hospital; G.onFence = pawn => fenceMenu(0, !!pawn);
   R.camera.position.set(0, 60, 120); R.camera.lookAt(0, 0, 0);
   titleScreen();
   $('loading').style.display = 'none';
@@ -168,6 +169,7 @@ function setupWorld() {
 }
 function continueGame() {
   G.save = loadSave(); G.stats = G.save.stats || {};
+  returnAllOut();   // cars left out on the street last time are back in their garages
   setupWorld();
   const pos = G.save.pos;
   if (pos) { const pl = G.player; pl.x = pos.x; pl.z = pos.z; pl.a = pos.a || 0; G.camYaw = pl.a; startPlay(); toast('WELCOME BACK', '#ffffff'); }
@@ -243,25 +245,36 @@ function buy(price, fn, again) {
 // ---------------------------------------------------------------- home
 function enterHome(id) {
   if (G.mission) { toast('FINISH THE JOB FIRST (OR QUIT IT FROM PAUSE)', '#ffd23a'); return; }
-  G.at = id || G.save.home;
+  G.at = id || G.save.home; G.save.home = G.at;   // you come back out (and start next time) where you went in
   G.homeNote = heatLevel() >= 1 ? 'YOU MADE IT HOME. HEAT\'S OFF.' : '';
   Snd.sfx('door');
   G.save.armor = Math.round(G.player.armor);   // home doesn't heal: food, snacks and the hospital do
   writeSave(); homeMenu();
 }
+// a lost car with no garage space anywhere: scrap it, or scrap a parked one instead and keep this one
+function lostCars(then) {
+  const s = G.save, rec = (s.lost || [])[0];
+  if (!rec) { then(); return; }
+  G.mode = 'safe'; releaseLock(); hideTouch();
+  const C = CARS[rec.type], items = [{ label: 'SCRAP IT TO ' + NAMES.chop + '  +' + fmt$(scrapValue(rec)), cls: 'red', action: () => { s.lost.shift(); s.cash += scrapValue(rec); Snd.sfx('cash'); writeSave(); lostCars(then); } }];
+  for (const p of allParked()) items.push({ label: 'SCRAP YOUR ' + CARS[p.r.type].name + ' AT THE ' + HOMES[p.id].name + ' INSTEAD  +' + fmt$(scrapValue(p.r)), sub: (p.r.owned ? 'BOUGHT' : 'STOLEN') + '. YOUR ' + C.name + ' TAKES ITS SPOT', action: () => {
+    gar(p.id).splice(p.i, 1, rec); s.lost.shift(); s.cash += scrapValue(p.r); Snd.sfx('cash'); writeSave(); lostCars(then);
+  } });
+  list('NO ROOM FOR YOUR ' + C.name, items, null, 'YOUR ' + (rec.owned ? 'BOUGHT' : 'STOLEN') + ' ' + C.name + ' CAME BACK, BUT EVERY GARAGE IS FULL.', NAMES.chop + ' PAYS HALF ' + (rec.owned ? 'WHAT IT COST NEW' : 'ITS STREET VALUE') + '.', 0, true);
+}
 function homeMenu() {
+  if ((G.save.lost || []).length) { lostCars(homeMenu); return; }
   G.mode = 'safe'; releaseLock(); hideTouch(); resetRoom();
   if (G.player.car) exitCar(true);
   clearHeat();
   show('safe');
   const s = G.save;
   if (!G.at || s.homes[G.at] == null) G.at = s.home;
-  const at = G.at, here = at === s.home, H = HOMES[s.home], P = homePlace(at);
+  const at = G.at, P = homePlace(at);
   G.player.x = P.x; G.player.z = P.z; G.player.m.root.visible = true; G.player.m.gun.visible = false; G.player.m.root.position.set(P.x, 0.12, P.z);
-  $('safeTitle').textContent = HOMES[at].name + (here ? '' : ' (YOU DON\'T LIVE HERE)');
+  $('safeTitle').textContent = HOMES[at].name;
   $('safeStats').innerHTML = 'CASH <b>' + fmt$(s.cash) + '</b> &nbsp; STASH <b>' + fmt$(s.stash) + '</b> &nbsp; LV <b>' + s.level + ' ' + rankName() + '</b><br>STREET CRED <b style="color:' + credBand().col + '">' + Math.round(s.cred) + ' ' + credBand().name + '</b> &nbsp; WEED <b>' + s.product.weed + '</b> &nbsp; PILLS <b>' + s.product.pills + '</b>';
   menu('safeMenu', [
-    ...(here ? [] : [{ label: 'MOVE IN HERE', sub: 'YOUR STASH LIMIT, GARAGE AND SPAWN MOVE HERE', action: () => { s.home = at; toast('YOU LIVE AT THE ' + HOMES[at].name + ' NOW', '#7dff8a'); writeSave(); homeMenu(); } }]),
     { label: 'HIT THE STREETS', action: leaveHome },
     { label: 'STREET JOBS', cls: 'red', action: () => jobsMenu(homeMenu) },
     { label: 'LAPTOP: ONLINE JOBS', cls: 'red', action: laptop },
@@ -269,7 +282,7 @@ function homeMenu() {
     { label: 'SUPPLIER: BUY PRODUCT', cls: 'alt', action: supplier },
     { label: 'GUNS + AMMO', cls: 'alt', action: () => gunShop() },
     { label: 'WARDROBE', cls: 'alt', action: () => creator(true) },
-    here ? { label: 'GARAGE (' + s.garage.length + '/' + H.garage + ')', cls: 'alt', action: garage } : { label: 'GARAGE IS AT YOUR ' + H.name, cls: 'alt', dis: true },
+    { label: 'GARAGE (' + gar(at).length + '/' + capOf(at) + ')', cls: 'alt', action: garage },
     { label: 'PROPERTY + MARKET', cls: 'alt', action: () => property(homeMenu) },
     { label: 'CALL ' + NAMES.rival, cls: 'alt', action: () => handler(homeMenu) },
     { label: 'SAVE GAME', cls: 'alt', action: () => { writeSave(); $('safeNote').textContent = 'GAME SAVED' + (signedIn() ? '' : ' (THIS DEVICE ONLY. SIGN IN TO KEEP IT)'); } },
@@ -282,9 +295,10 @@ function leaveHome() {
   pl.x = P.x + Math.sin(P.a) * 1.2; pl.z = P.z + Math.cos(P.a) * 1.2; pl.a = P.a;
   G.camYaw = P.a; G.camPitch = 0.25;
   if (G.pendingCar) {
-    const gs = garageSpot(), pc = G.pendingCar; G.pendingCar = null;
+    const gs = garageSpot(G.at || G.save.home), pc = G.pendingCar; G.pendingCar = null;
     for (const c of G.cars) if (dist2(c.x, c.z, gs.x, gs.z) < 16) c.x += 6;
-    addCar(pc.type, gs.x, gs.z, gs.a, { ai: 'parked', color: pc.color, owned: pc.owned });
+    const car = addCar(pc.type, gs.x, gs.z, gs.a, { ai: 'parked', color: pc.color, owned: pc.owned, noDespawn: true });
+    car.rec = pc;   // if it's lost, it finds its way back to a garage
   }
   Snd.sfx('door');
   startPlay();
@@ -326,14 +340,34 @@ function gunShop(foc = 0) {
       items.push({ label: W.name + ' AMMO +' + W.ammoPack + '  ' + fmt$(W.ammoPrice), sub: 'YOU HAVE ' + w.ammo, action: () => buy(W.ammoPrice, () => { w.ammo += W.ammoPack; }, () => gunShop(i)) });
     }
   }
+  const si = items.length;
+  items.push(s.silencer ? { label: 'SILENCER (YOU HAVE IT)', sub: 'ON YOUR PISTOL AND SMG. SHOTS ARE ONLY NOTICED UP CLOSE', dis: true }
+    : { label: 'SILENCER  ' + fmt$(SILENCER_PRICE), sub: 'FITS THE PISTOL AND SMG. QUIET SHOTS; KILLS NOBODY SEES ADD NO STARS', action: () => buy(SILENCER_PRICE, () => { s.silencer = true; }, () => gunShop(si)) });
+  const bi = items.length;
+  items.push({ label: 'BOTTLES x' + BOTTLE_PACK.n + '  ' + fmt$(BOTTLE_PACK.price), sub: 'YOU HAVE ' + (s.bottles || 0) + '. THROW ONE (SWITCH TO BOTTLES, SHOOT) TO LURE GUARDS AWAY FOR A FEW SECONDS', action: () => buy(BOTTLE_PACK.price, () => { s.bottles = (s.bottles || 0) + BOTTLE_PACK.n; }, () => gunShop(bi)) });
   const ai = items.length;
   items.push({ label: 'BODY ARMOR  ' + fmt$(ARMOR_PRICE), sub: 'ARMOR ' + Math.round(G.player.armor) + '/100', dis: G.player.armor >= 100, action: () => buy(ARMOR_PRICE, () => { G.player.armor = 100; s.armor = 100; }, () => gunShop(ai)) });
-  list('GUNS + AMMO', items, homeMenu, null, 'TO SELL A GUN, TAKE IT TO THE FENCE IN THE ALLEY BEHIND ' + NAMES.bar + ' (THE GREEN G ON THE MAP).', foc);
+  list('GUNS + AMMO', items, homeMenu, null, 'TO SELL A GUN (YOURS OR HOT ONES), TAKE IT TO THE FENCE IN THE ALLEY BEHIND ' + NAMES.bar + ' (THE GREEN G ON THE MAP).', foc);
 }
 // the fence in the alley behind the bar buys guns for half what they cost
-function fenceMenu(foc = 0) {
+// pawn: your own pawn shop buys too, but pays less for hot guns and can't clean them
+function fenceMenu(foc = 0, pawn = false) {
   G.mode = 'paused'; releaseLock(); hideTouch(); resetTouchSticks(); Snd.setEngine(false);
-  const s = G.save, items = [];
+  const s = G.save, items = [], ars = s.arsenal = s.arsenal || [];
+  // hot guns from the arsenal
+  const kinds = {}; ars.forEach(g => { kinds[g.type] = (kinds[g.type] || 0) + 1; });
+  for (const k of ['pistol', 'smg', 'shotgun']) {
+    if (!kinds[k]) continue;
+    const W = WEAPONS[k], hot = Math.round(W.price * (pawn ? PAWN_HOT : HOT_SELL));
+    items.push({ label: 'SELL A HOT ' + W.name + '  +' + fmt$(hot), sub: 'YOU HAVE ' + kinds[k] + ' IN YOUR ARSENAL', cls: 'red', action: () => { ars.splice(ars.findIndex(g => g.type === k), 1); s.cash += hot; Snd.sfx('cash'); writeSave(); fenceMenu(items.length ? foc : 0, pawn); } });
+    if (!pawn) {
+      const clean = Math.round(W.price * HOT_CLEAN), have = s.weapons[k] && s.weapons[k].own;
+      items.push({ label: 'CLEAN A HOT ' + W.name + ' AND KEEP IT  ' + fmt$(clean), sub: have ? 'YOU ALREADY OWN A ' + W.name : 'HE FILES OFF THE SERIAL NUMBER. IT\'S YOURS, WITH ' + W.ammoPack + ' ROUNDS', dis: have, action: () => {
+        if (!pay(clean)) { Snd.sfx('deny'); listNote('NOT ENOUGH MONEY (CASH + STASH)'); return; }
+        ars.splice(ars.findIndex(g => g.type === k), 1); s.weapons[k].own = true; s.weapons[k].ammo += W.ammoPack; Snd.sfx('cash'); writeSave(); fenceMenu(0, pawn);
+      } });
+    }
+  }
   for (const k of ['pistol', 'smg', 'shotgun']) {
     const W = WEAPONS[k], w = s.weapons[k]; if (!w || !w.own) continue;
     const price = Math.round(W.price / 2), i = items.length;
@@ -343,18 +377,21 @@ function fenceMenu(foc = 0) {
       writeSave(); fenceMenu(i);
     } });
   }
-  if (!items.length) items.push({ label: 'YOU\'VE GOT NOTHING HE WANTS', dis: true });
-  list('THE FENCE', items, resume, null, '"HALF WHAT YOU PAID. NO QUESTIONS." BUY GUNS AT HOME.', foc);
+  if (!items.length) items.push({ label: 'YOU\'VE GOT NOTHING ' + (pawn ? 'TO SELL' : 'HE WANTS'), dis: true });
+  list(pawn ? 'YOUR PAWN SHOP' : 'THE FENCE', items, resume, 'ARSENAL <b>' + ars.length + '/' + ARSENAL_MAX + '</b> HOT GUNS &nbsp; CASH <b>' + fmt$(s.cash) + '</b>',
+    pawn ? 'YOUR OWN GUNS: HALF WHAT YOU PAID. HOT GUNS: ' + Math.round(PAWN_HOT * 100) + '%. THE FENCE PAYS MORE FOR HOT ONES AND CAN CLEAN THEM.' : '"HALF WHAT YOU PAID FOR YOURS. A QUARTER FOR HOT ONES. NO QUESTIONS." BUY GUNS AT HOME.', foc);
 }
 function garage() {
-  const s = G.save, cap = HOMES[s.home].garage, items = [];
-  s.garage.forEach((g, i) => items.push({ label: 'TAKE THE ' + CARS[g.type].name, sub: g.owned ? 'BOUGHT' : 'STOLEN', action: () => { G.pendingCar = g; s.garage.splice(i, 1); writeSave(); listNote('IT\'S OUT FRONT'); garage(); } }));
-  if (!s.garage.length) items.push({ label: 'EMPTY. DRIVE A CAR TO THE CURB OUT FRONT TO STORE IT', dis: true });
+  const at = G.at || G.save.home, cap = capOf(at), items = [], g = gar(at);
+  if (G.pendingCar) { const pc = G.pendingCar; items.push({ label: 'PUT THE ' + CARS[pc.type].name + ' BACK', sub: 'IT\'S WAITING OUT FRONT', action: () => { G.pendingCar = null; returnCar(pc); writeSave(); garage(); } }); }
+  g.forEach((r, i) => items.push({ label: 'TAKE THE ' + CARS[r.type].name, sub: (r.owned ? 'BOUGHT' : 'STOLEN') + (G.pendingCar ? '. ONE CAR OUT AT A TIME' : ''), dis: !!G.pendingCar, action: () => { G.pendingCar = takeOut(at, i); writeSave(); listNote('IT\'S OUT FRONT'); garage(); } }));
+  if (!g.length) items.push({ label: 'EMPTY. DRIVE A CAR TO THE CURB OUT FRONT TO STORE IT', dis: true });
   for (const t of BUY_CARS) items.push({ label: 'BUY ' + CARS[t].name + '  ' + fmt$(CARS[t].price), cls: 'alt', action: () => {
-    if (s.garage.length >= cap) { listNote('GARAGE FULL. A BIGGER HOME HAS MORE ROOM.'); Snd.sfx('deny'); return; }
-    buy(CARS[t].price, () => s.garage.push({ type: t, color: pick(CAR_COLORS), owned: true }), garage);
+    if (!hasRoom(at)) { listNote('THIS GARAGE IS FULL. YOUR OTHER HOMES HAVE THEIR OWN.'); Snd.sfx('deny'); return; }
+    buy(CARS[t].price, () => g.push(newRec(t, pick(CAR_COLORS), true)), garage);
   } });
-  list('GARAGE (' + s.garage.length + '/' + cap + ')', items, homeMenu);
+  const others = ownedHomes().filter(id => id !== at).map(id => HOMES[id].name.split(' ').pop() + ' ' + gar(id).length + '/' + capOf(id)).join(', ');
+  list(HOMES[at].name + ' GARAGE (' + g.length + '/' + cap + ')', items, homeMenu, others ? 'YOUR OTHER GARAGES: ' + others : null);
 }
 
 // ---------------------------------------------------------------- street jobs
@@ -405,8 +442,8 @@ function completeJob(M, res) {
     show('result');
     $('resTitle').textContent = 'JOB DONE'; $('resTitle').className = 'endTitle gold';
     $('resMsg').innerHTML = info.name;
-    const paid = res.cash || res.paid;
-    $('resStats').innerHTML = row('PAID', paid ? fmt$(paid) : '-') + (res.product ? Object.entries(res.product).map(([k, v]) => row(PRODUCT[k].name, '+' + v)).join('') : '') + row('XP', '+' + xp) + row('STREET CRED', '+' + CRED.job) + row('CASH ON YOU', fmt$(s.cash)) + (signedIn() ? '' : '<div class="row dim">AUTOSAVED ON THIS DEVICE ONLY</div>');
+    const paid = res.paid != null ? res.paid : res.cash;
+    $('resStats').innerHTML = row('PAID', paid ? fmt$(paid) : '-') + (res.rows || []).map(r => row(r[0], r[1])).join('') + (res.note ? '<div class="row dim">' + res.note + '</div>' : '') + (res.product ? Object.entries(res.product).map(([k, v]) => row(PRODUCT[k].name, '+' + v)).join('') : '') + row('XP', '+' + xp) + row('STREET CRED', '+' + CRED.job) + row('CASH ON YOU', fmt$(s.cash)) + (signedIn() ? '' : '<div class="row dim">AUTOSAVED ON THIS DEVICE ONLY</div>');
     const items = [{ label: 'KEEP PLAYING', action: startPlay }, { label: 'ANOTHER JOB', cls: 'red', action: () => jobsMenu(() => { show('result'); }) }];
     if (!signedIn()) items.push({ label: 'SIGN IN TO KEEP YOUR SAVE', cls: 'alt', action: () => window.NBScores && window.NBScores.account({ game: GAME_ID, reason: 'SIGN IN SO YOUR GAME FOLLOWS YOU TO EVERY DEVICE. GUEST SAVES LIVE ON THIS DEVICE ONLY.', onClose: startPlay }) });
     menu('resMenu', items);
@@ -434,7 +471,7 @@ function resetAfterOver() {
   if (G.player.dead) {
     clearWorld(); clearDecals();
     G.player.dead = false; G.player.hp = 100; G.player.m.body.rotation.x = 0; G.player.m.body.position.y = 0; G.player.m.root.visible = true;
-    const P = homePlace(G.save.home); G.player.x = P.x + Math.sin(P.a) * 1.2; G.player.z = P.z + Math.cos(P.a) * 1.2; G.player.a = P.a; G.camYaw = P.a;
+    const P = homePlace(G.at || G.save.home); G.player.x = P.x + Math.sin(P.a) * 1.2; G.player.z = P.z + Math.cos(P.a) * 1.2; G.player.a = P.a; G.camYaw = P.a;
   }
 }
 
@@ -470,8 +507,8 @@ function property(back) {
   for (const id in HOMES) {
     const H = HOMES[id]; if (H.free) continue;
     const owned = s.homes[id] != null, price = homePrice(id), lock = s.level < H.lvl;
-    if (!owned) items.push({ label: 'BUY ' + H.name + '  ' + fmt$(price), sub: lock ? 'UNLOCKS AT LEVEL ' + H.lvl : 'STASH ' + (stashCapFor(id) === Infinity ? 'NO LIMIT' : fmt$(stashCapFor(id)) + ' (MOVES WITH THE MARKET)') + ', GARAGE ' + H.garage, dis: lock, action: () => buyHome(id, () => property(back)) });
-    else items.push({ label: 'SELL ' + H.name + '  +' + fmt$(homeSellPrice(id)), sub: 'YOU PAID ' + fmt$(s.homes[id]) + (s.home === id ? '. YOU LIVE HERE' : ''), cls: 'red', action: () => sellHome(id, () => property(back)) });
+    if (!owned) items.push({ label: 'BUY ' + H.name + '  ' + fmt$(price), sub: lock ? 'UNLOCKS AT LEVEL ' + H.lvl : 'ADDS ' + (stashCapFor(id) === Infinity ? 'NO LIMIT' : fmt$(stashCapFor(id))) + ' TO YOUR STASH LIMIT' + ', GARAGE ' + H.garage, dis: lock, action: () => buyHome(id, () => property(back)) });
+    else items.push({ label: 'SELL ' + H.name + '  +' + fmt$(homeSellPrice(id)), sub: 'YOU PAID ' + fmt$(s.homes[id]) , cls: 'red', action: () => sellHome(id, () => property(back)) });
   }
   for (const id in BUSINESSES) {
     const B = BUSINESSES[id], b = s.biz[id], lock = s.level < B.lvl;
@@ -492,17 +529,19 @@ function buyHome(id, again) {
   const s = G.save, H = HOMES[id], price = homePrice(id);
   if (s.level < H.lvl) { toast('UNLOCKS AT LEVEL ' + H.lvl, '#ff6a6a'); Snd.sfx('deny'); return; }
   if (!pay(price)) { toast('NOT ENOUGH MONEY (CASH + STASH)', '#ff6a6a'); Snd.sfx('deny'); if (again) listNote('NOT ENOUGH MONEY (CASH + STASH)'); return; }
-  s.homes[id] = price; s.home = id;
-  Snd.sfx('clear'); toast('YOU BOUGHT THE ' + H.name + '. YOU LIVE HERE NOW', '#7dff8a');
+  s.homes[id] = price; gar(id);
+  Snd.sfx('clear'); toast('YOU BOUGHT THE ' + H.name + '. ITS GARAGE HOLDS ' + H.garage, '#7dff8a');
   autosave('HOME BOUGHT'); if (again) again();
 }
 function sellHome(id, again) {
   const s = G.save, price = homeSellPrice(id);
-  // the stash moves with you; anything over the next home's limit goes in your pocket
+  if (Object.keys(s.homes).length <= 1) { toast('YOU NEED SOMEWHERE TO LIVE', '#ff6a6a'); Snd.sfx('deny'); return; }
+  // the stash is shared: if the limits shrink below it, the extra goes in your pocket. The cars move to your other garages.
   delete s.homes[id];
-  if (s.home === id) s.home = Object.keys(s.homes).sort((a, b) => HOMES[b].base - HOMES[a].base)[0] || 'crashpad';
+  if (s.home === id || G.at === id) s.home = G.at = ownedHomes()[0];
   if (s.stash > stashCap()) { s.cash += s.stash - stashCap(); s.stash = stashCap(); }
-  s.garage = s.garage.slice(0, HOMES[s.home].garage);
+  evictGarage(id);
+  if ((s.lost || []).length) toast('SOME CARS HAVE NOWHERE TO GO. DECIDE AT ANY HOME', '#ffd23a');
   s.cash += price; Snd.sfx('cash'); toast('SOLD +' + fmt$(price), '#7dff8a');
   autosave('HOME SOLD'); if (again) again();
 }
@@ -671,6 +710,10 @@ function hideTouch() { $('touch').classList.remove('on'); }
 function over(kind) {
   const pl = G.player; if (pl.dead || G.mode !== 'play') return;
   pl.dead = true;
+  // you wake up (or get released) at the home closest to where it happened; cars you had out go back to their garages
+  const dx = pl.car ? pl.car.x : pl.x, dz = pl.car ? pl.car.z : pl.z;
+  G.at = G.save.home = ownedHomes().map(id => [id, homePlace(id)]).sort((a, b) => dist2(a[1].x, a[1].z, dx, dz) - dist2(b[1].x, b[1].z, dx, dz))[0][0];
+  returnAllOut(); for (const c of G.cars) c.rec = null;
   if (pl.car) exitCar(true);
   Snd.sfx('fail');
   if (kind === 'wasted') { pl.m.body.rotation.x = -Math.PI / 2; pl.m.body.position.y = 0.15; }
@@ -681,6 +724,7 @@ function over(kind) {
     const takeHit = () => {
       s.cash -= lose;
       let lost = row(kind === 'wasted' ? 'HOSPITAL BILL' : 'COPS TOOK', '-' + fmt$(lose));
+      if (kind === 'busted' && (s.arsenal || []).length) { lost += row('HOT GUNS', 'TAKEN AS EVIDENCE (' + s.arsenal.length + ')'); s.arsenal = []; }
       if (kind === 'busted' && s.product.weed + s.product.pills > 0) { lost += row('PRODUCT', 'TAKEN (' + s.product.weed + ' WEED, ' + s.product.pills + ' PILLS)'); s.product.weed = 0; s.product.pills = 0; }
       return lost;
     };

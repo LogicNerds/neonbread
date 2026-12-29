@@ -250,7 +250,8 @@ export function drawHud(dt) {
   txt(g, 'STREET CRED: ' + cb.name, rx, y, 10 * S, cb.col, 'right'); y += 15 * S;
   credBar(g, rx - bw, y, bw, bh, sv.cred / 100, cb.col); y += bh + 7 * S;
   const wk = pl.weapon, a = ammo(wk);
-  txt(g, WEAPONS[wk].name + (wk === 'fists' ? '' : '  ' + a), rx, y + 4 * S, 14 * S, '#e8e8e8', 'right'); y += 26 * S;
+  txt(g, (G.save.silencer && (wk === 'pistol' || wk === 'smg') ? 'SILENCED ' : '') + WEAPONS[wk].name + (wk === 'fists' ? '' : '  ' + a), rx, y + 4 * S, 14 * S, '#e8e8e8', 'right'); y += 26 * S;
+  if ((G.save.arsenal || []).length) { txt(g, 'HOT GUNS ' + G.save.arsenal.length + '/10', rx, y, 10 * S, '#ffd23a', 'right'); y += 18 * S; }
   if (G.save.product.weed + G.save.product.pills > 0) { txt(g, 'WEED ' + G.save.product.weed + '  PILLS ' + G.save.product.pills, rx, y, 10 * S, '#a8e0a0', 'right'); y += 18 * S; }
   if (G.hud.carHp != null) { txt(g, 'CAR CONDITION', rx, y + 2 * S, 10 * S, '#ffd23a', 'right'); y += 16 * S; bar(g, rx - bw, y, bw, bh, G.hud.carHp, G.hud.carHp < 0.55 ? '#ff6a1a' : '#ffd23a'); y += bh + 6 * S; }
   // ---- objective (top centre)
@@ -269,7 +270,7 @@ export function drawHud(dt) {
   g.globalAlpha = 1;
   // ---- reticle + target bracket
   if (!pl.car && !pl.dead) {
-    const armed = pl.weapon !== 'fists';
+    const armed = !['fists', 'bottle'].includes(pl.weapon);
     if (G.dev === 'key' && armed) { g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 2; const cx = W / 2, cy = H / 2; g.beginPath(); g.moveTo(cx - 9, cy); g.lineTo(cx - 3, cy); g.moveTo(cx + 3, cy); g.lineTo(cx + 9, cy); g.moveTo(cx, cy - 9); g.lineTo(cx, cy - 3); g.moveTo(cx, cy + 3); g.lineTo(cx, cy + 9); g.stroke(); }
   }
   if (pl.target && !pl.target.dead) {

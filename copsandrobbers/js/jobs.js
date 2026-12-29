@@ -2,13 +2,14 @@
 // Store Stickup, Car Theft, Collections, Pharmacy Break-in, The Buy. Pay scales with your level.
 import { R, makeMarker, setTimeOfDay } from './gfx.js';
 import { CITY } from './city.js';
-import { G, dist, dist2, irand, rand, pick, fmt$ } from './state.js';
-import { NAMES, NBX, NBZ, JOBS, CARS } from './config.js';
+import { G, dist, dist2, irand, rand, pick, fmt$, angWrap, angTo } from './state.js';
+import { NAMES, NBX, NBZ, JOBS, CARS, hoodAt } from './config.js';
 import { In } from './input.js';
 import { Snd } from './audio.js';
-import { driveTraffic, addPerson, addCar, removePerson, removeCar, setHeat, heatLevel, spawnRival, toast, laneSpot, randomLook, GANG_LOOK, dropCash, lis } from './world.js';
+import { driveTraffic, addPerson, addCar, removePerson, removeCar, setHeat, heatLevel, spawnRival, toast, laneSpot, randomLook, GANG_LOOK, dropCash, lis, crime } from './world.js';
+import { pay } from './economy.js';
 import { chopSpot, exitCar } from './play.js';
-import { enterRoom, ROOMS } from './interior.js';
+import { enterRoom, leaveRoom, ROOMS } from './interior.js';
 
 // set by main.js: say(lines, done), complete(M, result), fail(M, reason)
 export const MX = { say: null, complete: null, fail: null };
@@ -42,69 +43,226 @@ function getAway(M, pay, extra) {
   if (heatLevel() === 0 && G.heat < 0.5 && !G.inside) MX.complete(M, Object.assign({ cash: pay }, extra || {}));
 }
 
-// ---------------------------------------------------------------- STORE STICKUP
+// ---------------------------------------------------------------- THE BACK ROOM (store stickup)
+// [FIXER]'s inside guy says the bookies' week of cash sits in the store's back-office safe until pickup.
+// Stick up the clerk, walk him to the back office, keep your gun on him while he opens the safe
+// (look away and he hits the silent alarm), take the bag, lose the heat. [FIXER] takes 40%.
+const FIXER_CUT = 0.4;
 const stickup = {
   id: 'stickup', giver: 'fixer',
-  brief: () => [['fixer', pick(['Register\'s fat this time of day. Go get it.', 'Corner store. In, out, gone.', 'Easy money. Don\'t get cute in there.'])]],
+  brief: () => [['fixer', pick([
+    'My guy says the bookies drop their week at a corner store. It sits in the back-office safe till pickup. Get it.',
+    'Back-office safe, corner store. Bookie money. The clerk knows the combo. Make him remember it.',
+  ])], ['fixer', 'The register\'s yours if you want it. The safe, I take forty percent. My tip, my guy.']],
   start(M) {
-    const open = CITY.stores.filter(s => !(s.cool > G.t));
+    const open = CITY.stores.filter(st => !(st.cool > G.t));
     M.store = pick(open.length ? open : CITY.stores);
     M.mark = addMark(M.store.x, M.store.z);
-    obj(M, 'ROB THE ' + (M.store.b[1] < 3 ? 'DOWNTOWN' : 'FLATS') + ' CORNER STORE' + (M.store.b[1] < 3 ? ' (IT HAS A GUARD)' : ''));
-    M.pay = payOf(irand(250, 450));
+    M.bag = Math.round((irand(2000, 3000) + 400 * (G.save.level - 1)) / 10) * 10;
+    M.stage = 0;
+    obj(M, 'GO TO THE MARKED CORNER STORE' + (M.store.b[1] < 3 ? ' (IT HAS A GUARD)' : '') + ' AND STICK UP THE CLERK');
   },
   actions(M) {
-    if (!M.robbed && !G.inside && !G.player.car && near(M.store.x, M.store.z, 3)) return [{ label: 'GO INSIDE', pri: 5, fn: () => {
-      const rm = ROOMS.store; M.inMark = addMark(rm.ox + rm.register[0], rm.oz + rm.register[1] + 1.4);
-      obj(M, 'STICK UP THE CLERK. KEEP YOUR GUN ON THEM.');
-      enterRoom('store', M.store, {
-        guards: M.store.b[1] < 3 ? 1 : 0, payout: M.pay,
-        onRobbed: () => { M.robbed = true; M.store.cool = G.t + 300; dropMark(M.inMark); obj(M, 'GET OUT AND LOSE THE HEAT'); },
-        onExit: () => { dropMark(M.inMark); if (M.robbed) dropMark(M.mark); else obj(M, 'ROB THE CORNER STORE'); },
-      });
-    } }];
-    return [];
-  },
-  update(M) { if (M.robbed) getAway(M, 0, { paid: M.pay }); },
-};
-
-// ---------------------------------------------------------------- CAR THEFT
-const cartheft = {
-  id: 'cartheft', giver: 'chop',
-  brief: () => [['chop', pick(['Got a buyer for a car parked downtown. Bring it to me clean.', 'Need one more for an order. You wreck it, you don\'t get paid.', 'Pretty car, ugly owner. Go get it.'])]],
-  start(M) {
-    const L = G.save.level, type = pick(L >= 12 ? ['muscle', 'sedan', 'van'] : L >= 6 ? ['sedan', 'pickup', 'muscle'] : ['hatch', 'sedan', 'pickup']);
-    const spots = CITY.parking.filter(s => !s.car && s.z < -10);
-    const sp = pick(spots.length ? spots : CITY.parking);
-    M.car = own(M, addCar(type, sp.x, sp.z, sp.a, { ai: 'parked', color: pick(['#b01818', '#e8c030', '#1a6ae8', '#e8e8e8', '#101010']), mission: true, noDespawn: true }));
-    M.base = Math.max(600, CARS[type].sell * 3);
-    M.mark = addMark(sp.x, sp.z);
-    obj(M, 'STEAL THE MARKED ' + CARS[type].name + ' DOWNTOWN');
-    M.usesChop = true;
-  },
-  onEnterCar(M, c) {
-    if (c !== M.car) return;
-    if (!M.stolen) { M.stolen = true; Snd.sfx('alarm'); toast('CAR ALARM!', '#ff6a6a'); setHeat(Math.max(G.heat, 1)); }
-    dropMark(M.mark); const s = chopSpot(); M.mark = addMark(s.x, s.z);
-    obj(M, 'DELIVER IT TO ' + NAMES.chop + ' IN ' + NAMES.flats + ' (DON\'T WRECK IT)');
-  },
-  onExitCar(M, c) { if (c === M.car && !c.dead) { dropMark(M.mark); M.mark = addMark(c.x, c.z); obj(M, 'GET BACK IN THE CAR'); } },
-  actions(M) {
-    const c = M.car, s = chopSpot(); if (!c) return [];
-    if (G.player.car === c && dist2(c.x, c.z, s.x, s.z) < 49) {
-      if (heatLevel() >= 1) return [{ label: NAMES.chop + ': "NOT WHILE IT\'S HOT. LOSE THE COPS."', pri: 5, fn: () => Snd.sfx('deny') }];
-      return [{ label: 'DELIVER THE CAR', pri: 5, fn: () => { const k = c.hp / c.hpMax; exitCar(true); removeCar(c); M.car = null; MX.complete(M, { cash: payOf(M.base * Math.min(1, k + 0.15)) }); } }];   // [CHOP] takes the car into his garage
+    const rm = ROOMS.store;
+    if (!G.inside && M.stage < 3 && !G.player.car && near(M.store.x, M.store.z, 3)) return [{ label: 'GO INSIDE', pri: 5, fn: () => enterStoreJob(M) }];
+    if (G.inside && G.inside.kind === 'store' && M.stage === 1) {
+      const dx = rm.ox + 5.4, dz = rm.oz - rm.d / 2 + 0.9;
+      if (near(dx, dz, 1.8)) return [{ label: 'TAKE HIM INTO THE BACK OFFICE', pri: 6, fn: () => enterOffice(M) }];
+    }
+    if (G.inside && G.inside.kind === 'office' && M.stage === 2 && !M.safe) {
+      const o = ROOMS.office, sx = o.ox + o.safe[0], sz = o.oz + o.safe[1] + 1.4;
+      if (near(sx, sz, 2.4)) return [{ label: 'MAKE HIM OPEN THE SAFE', pri: 6, fn: () => { M.safe = { t: 0, away: 0 }; Snd.sfx('click'); } }];
     }
     return [];
   },
-  update(M) {
-    const c = M.car; if (!c) return;
-    if (c.dead || c.burning > 0 || c.hp < c.hpMax * 0.4) { MX.fail(M, 'YOU WRECKED THE CAR'); return; }
-    if (G.player.car !== c && M.stolen) moveMark(M.mark, c.x, c.z);
-    G.hud.carHp = c.hp / c.hpMax;
+  update(M, dt) {
+    if (M.safe && M.stage === 2) {
+      const I = G.inside, c = I && I.clerk, pl = G.player;
+      if (!I || I.kind !== 'office' || !c || c.dead) return;
+      const o = ROOMS.office, toHim = angTo(pl.x, pl.z, c.x, c.z), onHim = !['fists', 'bottle'].includes(pl.weapon) && (pl.target === c || Math.min(Math.abs(angWrap(toHim - pl.a)), Math.abs(angWrap(toHim - G.camYaw))) < 0.7) && near(c.x, c.z, 5);
+      if (onHim) { M.safe.t += dt; M.safe.away = 0; } else M.safe.away += dt;
+      G.hud.progress = { label: onHim ? 'HE\'S WORKING THE DIAL. KEEP YOUR GUN ON HIM' : 'KEEP YOUR GUN ON HIM!', k: M.safe.t / 7 };
+      if (M.safe.away > 1.3 && !M.alarm) { M.alarm = true; Snd.sfx('alarm'); toast('HE HIT THE SILENT ALARM', '#ff6a6a'); setHeat(Math.max(G.heat + 1, 3)); }
+      if (M.safe.t >= 7) {
+        M.stage = 3; G.hud.progress = null; dropMark(M.inMark); M.inMark = null;
+        const mine = Math.round(M.bag * (1 - FIXER_CUT) / 10) * 10; M.pay = mine;
+        Snd.sfx('cash'); toast('THE BAG: ' + fmt$(M.bag) + '. YOUR 60%: ' + fmt$(mine), '#7dff8a');
+        setHeat(Math.max(G.heat, 2.5)); obj(M, 'GET OUT THE BACK DOOR AND LOSE THE HEAT');
+        void o;
+      }
+    }
+    if (M.stage === 3) getAway(M, M.pay, { note: NAMES.fixer + ' TOOK HIS 40% (' + fmt$(M.bag - M.pay) + ')' });
   },
-  cleanup() { G.hud.carHp = null; },
+  cleanup() { G.hud.progress = null; },
 };
+function enterStoreJob(M) {
+  const rm = ROOMS.store; M.inMark = addMark(rm.ox + rm.register[0], rm.oz + rm.register[1] + 1.4);
+  obj(M, 'STICK UP THE CLERK. KEEP YOUR GUN ON HIM.');
+  enterRoom('store', M.store, {
+    guards: M.store.b[1] < 3 ? 1 : 0,
+    onRobbed: () => {
+      M.stage = 1; M.store.cool = G.t + 300; dropMark(M.inMark); M.inMark = addMark(rm.ox + 5.4, rm.oz - rm.d / 2 + 0.9);
+      obj(M, 'WALK HIM TO THE BACK OFFICE (THE DOOR BEHIND THE COUNTER, ON THE RIGHT)');
+    },
+    onExit: () => { dropMark(M.inMark); M.inMark = null; if (M.stage === 1) { M.stage = 0; obj(M, 'GO BACK IN. THE SAFE IS STILL THERE'); } },
+  });
+}
+function enterOffice(M) {
+  const o = ROOMS.office;
+  leaveRoom(true);
+  M.stage = 2; M.safe = null; M.inMark = addMark(o.ox + o.safe[0], o.oz + o.safe[1] + 1.4);
+  obj(M, 'MAKE HIM OPEN THE SAFE. DON\'T TAKE YOUR GUN OFF HIM.');
+  enterRoom('office', M.store, {
+    panic: true, noCustomers: true, guards: 0,
+    onExit: () => { dropMark(M.inMark); M.inMark = null; G.hud.progress = null; if (M.stage === 2) MX.fail(M, 'YOU LEFT THE SAFE BEHIND'); },
+  });
+}
+
+// ---------------------------------------------------------------- THE ORDER (car theft)
+// [CHOP] has a buyer for 3 cars. Each one is a different problem, picked from 10. 15 minutes for the
+// whole order: $1,500 a car (more as you level, docked for damage) and a $3,000 bonus for all three.
+const ORDER_TIME = 15 * 60, CAR_PAY = 1500, ORDER_BONUS = 3000;
+const SECURITY = GANG_LOOK;
+function freeSpot(test) {
+  const ok = CITY.parking.filter(sp => !sp.car && test(sp) && !G.cars.some(c => dist2(c.x, c.z, sp.x, sp.z) < 25) && !near(sp.x, sp.z, 35));
+  return ok.length ? pick(ok) : pick(CITY.parking);
+}
+const inHood = (...h) => sp => h.includes(hoodAt(sp.x, sp.z));
+function orderCar(M, E, sp, type, extra) {
+  E.car = own(M, addCar(type || E.type, sp.x, sp.z, sp.a, Object.assign({ ai: 'parked', color: pick(['#b01818', '#e8c030', '#1a6ae8', '#e8e8e8', '#101010', '#2a8a3a']), mission: true, noDespawn: true }, extra || {})));
+  return E.car;
+}
+function sentries(M, E, n, x, z, look, aggroOnSpot) {
+  E.crew = [];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + rand(-0.3, 0.3), gx = x + Math.sin(a) * 3.2, gz = z + Math.cos(a) * 3.2;
+    const g = own(M, addPerson('gang', gx, gz, look ? look() : GANG_LOOK(), { mission: true, noDespawn: true, weapon: i === 2 ? 'smg' : 'pistol', cash: irand(40, 140) }));
+    g.enemy = true; g.sentry = true; g.home = [gx, gz]; g.homeA = a; E.crew.push(g);
+    if (aggroOnSpot) g.onSpot = aggroOnSpot;
+  }
+  for (const g of E.crew) g.group = E.crew;
+}
+function lockMeter(label) { G.actionLock = true; G.hud.meter = { kind: 'carlock', wait: 0.3, pos: 0, dir: 1, speed: 0.9, zone: newZone(0.17), hits: 0, need: 3, label, col: '#ffd23a' }; }
+const SCEN = {
+  tracker: { name: 'TRACKER', hint: 'IT HAS A TRACKER: THE COPS FOLLOW YOU ALL THE WAY', setup(M, E) { orderCar(M, E, freeSpot(inHood('down', 'flats'))); },
+    onEnter(M, E) { toast('TRACKER! THE COPS CAN SEE IT. ' + NAMES.chop + ' WILL KILL IT', '#ff6a6a'); setHeat(Math.max(G.heat, 2)); },
+    update(M, E) { if (G.player.car === E.car) G.heat = Math.max(G.heat, 2); }, hotOk: true },
+  guarded: { name: 'GUARDED', hint: 'THE OWNER AND HIS BOYS ARE STANDING AROUND IT', setup(M, E) { const sp = freeSpot(inHood('flats', 'docks')); orderCar(M, E, sp); sentries(M, E, 3, sp.x, sp.z); } },
+  driveway: { name: 'HILLS DRIVEWAY', hint: 'LOCKED, IN THE HILLS. PICK THE LOCK. PATROLS EVERYWHERE', setup(M, E) { orderCar(M, E, freeSpot(inHood('hills')), 'muscle'); E.locked = true; } },
+  yard: { name: 'DOCKS YARD', hint: 'CHAINED UP IN A DOCKS YARD. CUT THE CHAIN. A YARD GUARD WALKS IT', setup(M, E) { const sp = freeSpot(inHood('docks')); orderCar(M, E, sp, 'pickup'); E.chained = true; sentries(M, E, 1, sp.x, sp.z, SECURITY); } },
+  moving: { name: 'MOVING TARGET', hint: 'THE OWNER IS DRIVING IT AROUND. STOP HIM AND PULL HIM OUT', setup(M, E) {
+    const sp = roadSpotNear(G.player.x, G.player.z, 60, 160) || [CITY.parking[0].x, CITY.parking[0].z, 0];
+    E.car = own(M, addCar(E.type, sp[0], sp[1], sp[2], { ai: 'traffic', mission: true, noDespawn: true, color: '#e8c030', driverLook: randomLook() })); driveTraffic(E.car);
+  } },
+  valet: { name: 'THE VALET', hint: 'PARKED AT THE VALET. BRIBE HIM ($500) OR ROUGH HIM UP FOR THE KEYS', setup(M, E) {
+    const P = CITY.places[pick(['nightclub', 'golf'])], a = P.a || 0, x = P.x + Math.sin(a) * 6 + Math.cos(a) * 5, z = P.z + Math.cos(a) * 6 - Math.sin(a) * 5;
+    orderCar(M, E, { x, z, a: a + Math.PI / 2 }, 'muscle'); E.keys = false;
+    E.valet = own(M, addPerson('npc', P.x + Math.sin(a) * 2.5, P.z + Math.cos(a) * 2.5, Object.assign(randomLook(), { shirt: '#c81e1e', pants: '#1a1a1e', top: null, hat: 'cap', capCol: '#1a1a1e' }), { state: 'stand', home: [P.x + Math.sin(a) * 2.5, P.z + Math.cos(a) * 2.5], mission: true, noDespawn: true }));
+    E.valet.faceP = true; E.valet.noFlee = true;
+  } },
+  rival: { name: 'RIVAL CREW\'S RIDE', hint: 'IT BELONGS TO A CREW. THEY\'LL COME OUT SHOOTING', setup(M, E) { orderCar(M, E, freeSpot(inHood('flats', 'down')), null, { color: '#2a8ad8' }); },
+    onEnter(M, E) { if (E.sprung) return; E.sprung = true; MX.say([['gang', 'Yo! That\'s OUR ride!']]);
+      for (let i = 0; i < 4; i++) { const a = i * 1.6, gx = E.car.x + Math.sin(a) * 16, gz = E.car.z + Math.cos(a) * 16; const g = own(M, addPerson('gang', gx, gz, GANG_LOOK(), { mission: true, noDespawn: true, weapon: i % 2 ? 'smg' : 'pistol', cash: irand(40, 120) })); g.enemy = true; g.aggro = true; } } },
+  showroom: { name: 'SHOWROOM CLEAN', hint: 'THE BUYER WANTS IT PERFECT: OVER 80% OR NO PAY. PAYS DOUBLE', setup(M, E) { orderCar(M, E, freeSpot(inHood('down', 'hills')), 'muscle'); E.mult = 2; E.minHp = 0.8; } },
+  offduty: { name: 'OFF-DUTY COP', hint: 'A COP\'S OWN CAR, PARKED BY THE DINER. 3 STARS THE SECOND YOU TAKE IT', setup(M, E) {
+    const P = CITY.places.diner, a = P.a || 0; orderCar(M, E, { x: P.x + Math.sin(a) * 6 - Math.cos(a) * 6, z: P.z + Math.cos(a) * 6 + Math.sin(a) * 6, a: a + Math.PI / 2 }, 'sedan', { color: '#1e2228' });
+  }, onEnter(M, E) { setHeat(Math.max(G.heat, 3)); toast('IT WAS A COP\'S CAR', '#ff6a6a'); } },
+  quick: { name: 'QUICK GRAB', hint: 'THE OWNER JUST RAN INSIDE. YOU HAVE 60 SECONDS ONCE YOU GET CLOSE', setup(M, E) { orderCar(M, E, freeSpot(inHood('down', 'flats', 'docks'))); E.clock = null; },
+    update(M, E, dt) {
+      if (E.clock == null && near(E.car.x, E.car.z, 40)) { E.clock = 60; toast('THE OWNER WILL BE BACK IN 60 SECONDS', '#ffd23a'); }
+      if (E.clock != null && E.clock > 0 && G.player.car !== E.car && !E.taken) { E.clock -= dt; E.tag = Math.ceil(E.clock) + 'S BEFORE HE\'S BACK'; if (E.clock <= 0) { E.tag = ''; const g = own(M, addPerson('gang', E.car.x + 4, E.car.z + 4, randomLook(), { mission: true, noDespawn: true, weapon: 'pistol', cash: irand(60, 200) })); g.enemy = true; g.aggro = true; MX.say([['gang', 'HEY! GET AWAY FROM MY CAR!']]); } }
+    } },
+};
+const SCEN_IDS = Object.keys(SCEN);
+if (typeof window !== 'undefined') window.__ORDER = { SCEN, nextCar: M => nextCar(M) };   // test hook
+const cartheft = {
+  id: 'cartheft', giver: 'chop',
+  brief: () => [['chop', pick(['Got a buyer. Three cars, fifteen minutes. Every one of them\'s a headache.', 'Big order. Three rides. Don\'t bring me junk, and don\'t take all day.'])]],
+  start(M) {
+    const L = G.save.level;
+    M.types = L >= 12 ? ['muscle', 'sedan', 'van'] : L >= 6 ? ['sedan', 'pickup', 'muscle'] : ['hatch', 'sedan', 'pickup'];
+    M.list = SCEN_IDS.slice().sort(() => Math.random() - 0.5).slice(0, 3).map(id => ({ id, S: SCEN[id], type: pick(M.types), mult: 1 }));
+    M.i = -1; M.left = ORDER_TIME; M.paid = 0; M.delivered = 0; M.usesChop = true;
+    nextCar(M);
+  },
+  onEnterCar(M, c) {
+    const E = M.list[M.i]; if (!E || c !== E.car) return;
+    if (!E.taken) { E.taken = true; if (E.S.onEnter) E.S.onEnter(M, E); else { Snd.sfx('alarm'); toast('CAR ALARM!', '#ff6a6a'); setHeat(Math.max(G.heat, 1)); } }
+    dropMark(M.mark); const sp = chopSpot(); M.mark = addMark(sp.x, sp.z);
+  },
+  onExitCar(M, c) { const E = M.list[M.i]; if (E && c === E.car && !c.dead) { dropMark(M.mark); M.mark = addMark(c.x, c.z); } },
+  actions(M) {
+    const E = M.list[M.i]; if (!E || !E.car || G.hud.meter) return [];
+    const c = E.car, pl = G.player, out = [];
+    if (!pl.car && near(c.x, c.z, 3.2)) {
+      if (E.locked) out.push({ label: 'PICK THE CAR LOCK', pri: 6, fn: () => { E.picking = true; lockMeter('PICK THE LOCK: PRESS ACTION IN THE GOLD'); } });
+      else if (E.chained) out.push({ label: 'CUT THE CHAIN', pri: 6, fn: () => { pl.hold = { label: 'CUTTING THE CHAIN', t: 0, dur: 5, x: c.x, z: c.z, r: 3.4, onFoot: true, done: () => { E.chained = false; Snd.sfx('pinfail'); toast('CHAIN\'S OFF', '#7dff8a'); }, fail: () => toast('YOU STEPPED AWAY', '#ff6a6a') }; } });
+      else if (E.keys === false) out.push({ label: 'LOCKED. THE VALET HAS THE KEYS', pri: 6, fn: () => Snd.sfx('deny') });
+    }
+    if (E.valet && E.keys === false && !pl.car && !E.valet.dead && near(E.valet.x, E.valet.z, 2.4)) {
+      out.push({ label: 'BRIBE THE VALET FOR THE KEYS ($500)', pri: 6, fn: () => { if (!pay(500)) { toast('NOT ENOUGH MONEY', '#ff6a6a'); Snd.sfx('deny'); return; } E.keys = true; Snd.sfx('cash'); toast('VALET: "I NEVER SAW YOU."', '#7dff8a'); } });
+      out.push({ label: 'ROUGH HIM UP FOR THE KEYS', pri: 5.5, fn: () => { E.keys = true; E.valet.noFlee = false; E.valet.state = 'handsup'; E.valet.t2 = 1.2; crime('mug', E.valet.x, E.valet.z); setHeat(Math.max(G.heat, 1)); Snd.sfx('scream', 0.6); toast('GOT THE KEYS', '#ffd23a'); } });
+    }
+    const sp = chopSpot();
+    if (pl.car === c && dist2(c.x, c.z, sp.x, sp.z) < 49) {
+      if (heatLevel() >= 1 && !E.S.hotOk) out.push({ label: NAMES.chop + ': "NOT WHILE IT\'S HOT. LOSE THE COPS."', pri: 6, fn: () => Snd.sfx('deny') });
+      else out.push({ label: 'DELIVER THE CAR', pri: 6, fn: () => deliver(M, E) });
+    }
+    return out;
+  },
+  update(M, dt) {
+    const E = M.list[M.i]; if (!E) return;
+    M.left -= dt;
+    if (M.left <= 0) { finishOrder(M, true); return; }
+    const c = E.car;
+    // the car lock meter (driveway)
+    const m = G.hud.meter;
+    if (m && m.kind === 'carlock') {
+      meterTick(m, dt);
+      if (m.wait > 0) m.wait -= dt;
+      else if (In.actionE) {
+        if (m.pos >= m.zone[0] && m.pos <= m.zone[1]) { m.hits++; Snd.sfx('pin'); m.zone = newZone(0.15); m.speed += 0.15; if (m.hits >= 3) { G.hud.meter = null; G.actionLock = false; E.locked = false; toast('UNLOCKED', '#7dff8a'); } }
+        else { m.hits = Math.max(0, m.hits - 1); Snd.sfx('pinfail'); m.zone = newZone(0.17); toast('PIN SLIPPED', '#ff6a6a'); G.heat = Math.min(0.9, G.heat + 0.2); }
+      }
+      if (!near(c.x, c.z, 4)) { G.hud.meter = null; G.actionLock = false; }
+    }
+    // you can't drive off until it's unlocked / unchained / you have the keys
+    if (G.player.car === c && (E.locked || E.chained || E.keys === false)) { exitCar(true); toast(E.chained ? 'IT\'S CHAINED UP' : E.locked ? 'IT\'S LOCKED' : 'NO KEYS', '#ff6a6a'); }
+    if (E.S.update) E.S.update(M, E, dt);
+    if (c.dead || c.burning > 0 || c.hp < c.hpMax * 0.4) { toast('YOU WRECKED IT. NOTHING FOR THAT ONE', '#ff6a6a'); E.failed = true; nextCar(M); return; }
+    if (G.player.car !== c && (E.taken || E.S === SCEN.moving)) moveMark(M.mark, c.x, c.z);
+    if (G.player.car === c) G.hud.carHp = c.hp / c.hpMax;
+    const mm = Math.floor(Math.max(0, M.left) / 60), ss = String(Math.floor(Math.max(0, M.left) % 60)).padStart(2, '0');
+    obj(M, 'CAR ' + (M.i + 1) + '/3 · ' + mm + ':' + ss + ' LEFT · ' + E.S.name + ': ' + (G.player.car === c ? 'DELIVER IT TO ' + NAMES.chop + (E.minHp ? ' (KEEP IT OVER 80%)' : '') : E.tag || E.S.hint));
+  },
+  cleanup() { G.hud.carHp = null; G.hud.meter = null; G.actionLock = false; },
+};
+function nextCar(M) {
+  dropMark(M.mark); M.mark = null; G.hud.carHp = null;
+  M.i++;
+  if (M.i >= M.list.length) { finishOrder(M, false); return; }
+  const E = M.list[M.i]; E.S.setup(M, E);
+  M.mark = addMark(E.car.x, E.car.z);
+  if (M.i > 0) toast('NEXT CAR: ' + E.S.name, '#ffd23a');
+}
+function deliver(M, E) {
+  const c = E.car, k = c.hp / c.hpMax;
+  exitCar(true); removeCar(c); E.car = null;
+  let pay = Math.round(payOf(CAR_PAY) * E.mult * Math.min(1, k + 0.15) / 10) * 10;
+  if (E.minHp && k < E.minHp) { pay = 0; toast(NAMES.chop + ': "SCRATCHED. THE BUYER WON\'T TAKE IT."', '#ff6a6a'); }
+  else { M.delivered++; toast('DELIVERED +' + fmt$(pay), '#7dff8a'); Snd.sfx('cash'); }
+  E.paid = pay; M.paid += pay; G.save.cash += pay;
+  if (heatLevel() >= 1 && E.S.hotOk) setHeat(0);   // he kills the tracker
+  nextCar(M);
+}
+function finishOrder(M, timedOut) {
+  if (M.ended) return;
+  const all = M.delivered === 3, bonus = all ? payOf(ORDER_BONUS) : 0;
+  if (!M.delivered) { MX.fail(M, timedOut ? 'OUT OF TIME. THE BUYER WALKED.' : 'NOTHING DELIVERED. THE BUYER WALKED.'); return; }
+  const rows = M.list.map((E, i) => ['CAR ' + (i + 1) + ': ' + E.S.name, E.paid ? fmt$(E.paid) : 'NOTHING']);
+  rows.push(['FULL ORDER BONUS', all ? fmt$(bonus) : timedOut ? 'NO (OUT OF TIME)' : 'NO']);
+  MX.complete(M, { cash: bonus, paid: M.paid + bonus, rows });
+}
 
 // ---------------------------------------------------------------- COLLECTIONS (crew job)
 const collections = {
@@ -200,7 +358,7 @@ const pharmacy = {
 function enterPharmacy(M) {
   obj(M, 'GRAB THE STOCK AT THE COUNTER. WATCH OUT FOR THE GUARD.');
   const rm = ROOMS.pharmacy; dropMark(M.inMark); M.inMark = addMark(rm.ox + rm.stock[0], rm.oz + rm.stock[1]);
-  enterRoom('pharmacy', M.ph, { closed: true, dim: true, guards: 1 + (G.save.level >= 15 ? 1 : 0), stock: { label: 'GRAB THE STOCK', hold: 'CLEANING OUT THE SHELVES', dur: 5, done: () => grabbed(M) }, onExit: () => { dropMark(M.inMark); M.inMark = null; } });
+  enterRoom('pharmacy', M.ph, { closed: true, dim: true, guards: 2, stock: { label: 'GRAB THE STOCK', hold: 'CLEANING OUT THE SHELVES', dur: 5, done: () => grabbed(M) }, onExit: () => { dropMark(M.inMark); M.inMark = null; } });
 }
 function grabbed(M) { dropMark(M.mark); dropMark(M.inMark); M.inMark = null; M.stage = 2; M.t = 0; Snd.sfx('alarm'); toast('GOT THE STOCK', '#7dff8a'); setHeat(3); obj(M, 'GET OUT. LOSE THE HEAT.'); }
 

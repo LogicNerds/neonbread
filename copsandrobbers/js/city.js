@@ -2,7 +2,7 @@
 // the road graph for traffic, sidewalk loops for pedestrians, parking spots and the named places.
 import { THREE, R, MB, TEX, MAT, VC, signTex } from './gfx.js';
 import { NBX, NBZ, BLK, ROAD, PITCH, HALFX, HALFZ, WALK, roadX, roadZ, blkMinX, blkMinZ, blkCenterX, blkCenterZ, WORLDX, WORLDZ, SPOTS, NAMES, hoodOf, hoodAt, HOOD_NAME } from './config.js';
-import { rand, irand, pick } from './state.js';
+import { G, rand, irand, pick } from './state.js';
 
 export const CITY = {
   cols: [],            // building colliders {x0,z0,x1,z1,h}
@@ -203,6 +203,14 @@ export function buildCity() {
   const lb = new MB();
   for (const [lx, lz] of CITY.lamps) lb.box(lx - 0.25, 5.1, lz - 0.25, lx + 0.25, 5.35, lz + 0.25, '#ffffff');
   R.scene.add(new THREE.Mesh(lb.geo(), lampMat));
+  // pools of light under the street lamps (night only)
+  const pc = document.createElement('canvas'); pc.width = pc.height = 64; const pg = pc.getContext('2d');
+  const rg = pg.createRadialGradient(32, 32, 0, 32, 32, 32); rg.addColorStop(0, 'rgba(255,230,160,.55)'); rg.addColorStop(1, 'rgba(255,230,160,0)'); pg.fillStyle = rg; pg.fillRect(0, 0, 64, 64);
+  const poolGeo = new THREE.BufferGeometry(), pos = [], uv = [], idx = [];
+  CITY.lamps.forEach(([lx, lz], i) => { const r = 7, y = 0.16; pos.push(lx - r, y, lz - r, lx + r, y, lz - r, lx + r, y, lz + r, lx - r, y, lz + r); uv.push(0, 0, 1, 0, 1, 1, 0, 1); const b = i * 4; idx.push(b, b + 2, b + 1, b, b + 3, b + 2); });
+  poolGeo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); poolGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); poolGeo.setIndex(idx);
+  const pools = new THREE.Mesh(poolGeo, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(pc), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  pools.visible = !!G.night; MAT.pools.push(pools); R.scene.add(pools);
 
   for (const k in mb) if (!mb[k].empty) { const m = new THREE.Mesh(mb[k].geo(), mats[k]); R.scene.add(m); }
   if (!props.empty) R.scene.add(new THREE.Mesh(props.geo(), VC));
