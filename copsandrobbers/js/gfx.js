@@ -181,7 +181,21 @@ export function blobShadow(size) {
 // A person is a group of 6 parts that swing: legs at the hips, arms at the shoulders.
 // look: { gender, skin, hair, hairCol, shirt, pants, top, hat, face, neck, shoes, cop, rival, gang }
 function partGeo(build) { const b = new MB(); build(b); return b.geo(); }
+// a guard dog, built with the same parts as a person (legs = front legs, arms = back legs) so the walk animation works
+function makeDog(L) {
+  const root = new THREE.Group(), body = new THREE.Group(); root.add(body);
+  const c = L.coat || '#3a2a1e', c2 = L.coat2 || '#8a6a44';
+  body.add(new THREE.Mesh(partGeo(b => { b.box(-0.15, 0.42, -0.42, 0.15, 0.72, 0.36, c); b.box(-0.12, 0.42, -0.1, 0.12, 0.5, 0.3, c2); b.box(-0.04, 0.62, -0.62, 0.04, 0.68, -0.42, c); }), VC));
+  const head = new THREE.Group(); head.position.set(0, 0.7, 0.36); body.add(head);
+  head.add(new THREE.Mesh(partGeo(b => { b.box(-0.12, -0.02, -0.06, 0.12, 0.22, 0.2, c); b.box(-0.07, -0.02, 0.2, 0.07, 0.11, 0.38, c2); b.box(-0.03, 0.06, 0.38, 0.03, 0.11, 0.4, '#111'); b.box(-0.12, 0.22, -0.02, -0.05, 0.34, 0.06, c); b.box(0.05, 0.22, -0.02, 0.12, 0.34, 0.06, c); b.box(-0.09, 0.12, 0.201, -0.04, 0.16, 0.205, '#e8c030'); b.box(0.04, 0.12, 0.201, 0.09, 0.16, 0.205, '#e8c030'); }), VC));
+  const leg = (x, z) => { const g = new THREE.Group(); g.position.set(x, 0.45, z); g.add(new THREE.Mesh(partGeo(b => b.box(-0.05, -0.45, -0.05, 0.05, 0, 0.05, c)), VC)); body.add(g); return g; };
+  const legL = leg(-0.1, 0.26), legR = leg(0.1, 0.26), armL = leg(-0.1, -0.32), armR = leg(0.1, -0.32);
+  const gun = new THREE.Group(); gun.visible = false;
+  const shadow = blobShadow(0.7); root.add(shadow);
+  return { root, body, head, legL, legR, armL, armR, gun, shadow, look: L };
+}
 export function makePerson(look) {
+  if (look && look.dog) return makeDog(look);
   const L = Object.assign({ gender: 'm', skin: '#c68a5e', hair: 'short', hairCol: '#1a1410', shirt: '#7a1e1e', pants: '#2a3048', shoes: '#1a1a1a', top: null, hat: null, face: null, neck: null }, look);
   const f = L.gender === 'f';
   const root = new THREE.Group();

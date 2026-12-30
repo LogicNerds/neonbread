@@ -15,6 +15,7 @@ export const CITY = {
   debtors: [],
   blockKind: [],       // [bx][bz] -> 'down' | 'flats' | 'docks' | 'hills' | 'park' | <special>
   lamps: [],
+  yards: [],           // Docks container yards: { L, stacks: [{ x, z0, z1, col }] }
 };
 const CELL = 16;
 const ck = (cx, cz) => cx * 1000 + cz;
@@ -137,7 +138,7 @@ export function buildCity() {
   tag(SPOTS.safehouse.b, 'safehouse'); tag(SPOTS.chop.b, 'chop'); tag(SPOTS.bar.b, 'bar'); tag(SPOTS.pharmacy.b, 'pharmacy');
   tag(SPOTS.warehouse.b, 'warehouse'); tag(SPOTS.precinct.b, 'precinct'); tag(SPOTS.park.b, 'park'); tag(SPOTS.gym.b, 'gym');
   SPOTS.stores.forEach((s, i) => tag(s.b, 'store' + i));
-  for (const k of ['studio', 'rowhouse', 'penthouse', 'laundromat', 'carwash', 'pizza', 'diner', 'taco', 'hospital', 'loft', 'autobody', 'depot', 'pawn', 'nightclub', 'bank', 'mansion', 'golf']) tag(SPOTS[k].b, k);
+  for (const k of ['studio', 'rowhouse', 'penthouse', 'laundromat', 'carwash', 'pizza', 'diner', 'taco', 'hospital', 'loft', 'autobody', 'depot', 'pawn', 'nightclub', 'bank', 'mansion', 'golf', 'jewelry', 'estate']) tag(SPOTS[k].b, k);
 
   for (let bx = 0; bx < NBX; bx++) {
     CITY.blockKind[bx] = [];
@@ -251,14 +252,16 @@ function buildPark(x0, z0, x1, z1, props) {
 // THE DOCKS: warehouses and container stacks
 function dockLot(L, mb, props, filler) {
   const w = L.x1 - L.x0, d = L.z1 - L.z0;
-  if (filler && Math.random() < 0.4) {
-    // a container yard: stacks of shipping containers in rows
-    const cols = ['#b83a2a', '#2a6ab8', '#3a8a3a', '#d8a030', '#7a7a80', '#8a3a7a'];
+  if (filler && (Math.random() < 0.4 || !CITY.yards.length)) {
+    // a container yard: stacks of shipping containers in rows (the first Docks filler lot is always one: the Container Heist needs it)
+    const cols = ['#b83a2a', '#2a6ab8', '#3a8a3a', '#d8a030', '#7a7a80', '#8a3a7a'], yard = { L, stacks: [] };
     for (let x = L.x0 + 1; x + 2.5 < L.x1; x += 3.4) for (let z = L.z0 + 1; z + 6.2 < L.z1; z += 7.4) {
-      const n = irand(1, 3);
-      for (let k = 0; k < n; k++) props.box(x, k * 2.6, z, x + 2.5, k * 2.6 + 2.5, z + 6.1, pick(cols));
+      const n = irand(1, 3), col = pick(cols);
+      for (let k = 0; k < n; k++) props.box(x, k * 2.6, z, x + 2.5, k * 2.6 + 2.5, z + 6.1, k ? pick(cols) : col);
       addCol(x, z, x + 2.5, z + 6.1, n * 2.6);
+      yard.stacks.push({ x: x + 1.25, z0: z, z1: z + 6.1, col });
     }
+    CITY.yards.push(yard);
     return;
   }
   const h = rand(7, 13), tint = pick(['#b8b8b0', '#a8a49a', '#c0b8a8', '#9aa0a8']);
@@ -326,6 +329,8 @@ function buildSpecial(name, bx, bz, ix0, iz0, ix1, iz1, mb, signs) {
     bank: { w: 28, d: 18, h: 14, mat: 'stucco', tint: '#f4f0e4', sign: ['FIRST BANK OF ' + NAMES.city, '#1a2a4a', '#e8c030'] },
     mansion: { w: 26, d: 18, h: 11, mat: 'stucco', tint: '#fff8ec', sign: null },
     golf: { w: 22, d: 14, h: 8, mat: 'brick', tint: '#f0e8d8', sign: ['GOLF CLUB', '#1a4a2a', '#ffffff'] },
+    jewelry: { w: 16, d: 10, h: 8, mat: 'glass', tint: '#f4f4f8', sign: ['JEWELRY', '#0a0a14', '#e8c030'] },
+    estate: { w: 26, d: 18, h: 10, mat: 'stucco', tint: '#f8f0e0', sign: null },
   }[name] || { w: 12, d: 10, h: 6, mat: bz < 3 ? 'stucco' : 'brick', tint: '#e0d8d0', sign: ['CORNER STORE', '#c81e1e', '#ffffff'] };
   const cxm = (ix0 + ix1) / 2, czm = (iz0 + iz1) / 2;
   let L, door, out, a;

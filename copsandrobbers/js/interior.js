@@ -147,6 +147,40 @@ export const ROOMS = {
     guardSpots: [[-7, -2.2], [7, -2.2], [7, 2.6], [-7, 2.6]],
     guardRoute: [[-7, -2.2], [7, -2.2], [7, 2.6], [-7, 2.6]],
   },
+  // a Hills estate at night (MANSION BURGLARY): couches, a dining table, bookcases, two paintings and a wall safe
+  mansion: {
+    ox: 2000, oz: 0, w: 26, d: 18, name: 'THE ESTATE', wall: '#f4ecd8', back: 'bare', noRob: true, noRegister: true, dark: true,
+    clerk: [0, -7.6], counter: [-12, -8.4, -8, -7.6], register: [-10, -7.6],
+    shelves: [[-12.6, -4, -12, 2], [12, -4, 12.6, 2]],
+    fixtures: [[-7, 1.5, -3, 2.5, 'couch'], [3, 1.5, 7, 2.5, 'couch'], [-2, -4.5, 2, -2.5, 'table'], [-1.5, 4, 1.5, 5, 'couch']],
+    loot: [],
+    safe: [8, -8.3],
+    art: [[-5, -8.95], [3, -8.95]],
+    walk: [[0, 0]],
+    guardSpots: [[-9, -5.5], [9, 5], [9, -5.5]],
+    guardRoute: [[-9, -5.5], [9, -5.5], [9, 5.5], [-9, 5.5]],
+  },
+  // the golf club's back room (THE CARD GAME): a poker table, a little bar, two bodyguards
+  cardroom: {
+    ox: 2100, oz: 0, w: 16, d: 12, name: 'THE BACK ROOM', wall: '#4a2e2a', back: 'bare', noRob: true, noRegister: true,
+    clerk: [-5, -5.2], counter: [-7.4, -5.6, -3, -4.8], register: [-5, -4.8],
+    shelves: [],
+    fixtures: [[-2, -1.4, 2, 1.4, 'felt']],
+    loot: [],
+    seats: [[-2.7, 0], [2.7, 0], [0, -2.1], [0, 2.1]],
+    walk: [[0, 3.5]],
+    guardSpots: [[-6.6, -3.6], [6.6, -3.6], [6.6, 3]],
+  },
+  // the downtown jewelry store (JEWELRY STORE job): glass cases down the middle and along the walls
+  jewelry: {
+    ox: 2200, oz: 0, w: 18, d: 12, name: 'JEWELRY STORE', wall: '#f4f0f8', back: 'bare', shirt: '#1a1a2a', noRob: true,
+    clerk: [0, -4.8], counter: [-4, -4.2, 4, -3.4], register: [2.5, -3.4],
+    shelves: [],
+    fixtures: [[-7.6, -2, -6.6, 0.5, 'case'], [-7.6, 1.5, -6.6, 4, 'case'], [6.6, -2, 7.6, 0.5, 'case'], [6.6, 1.5, 7.6, 4, 'case'], [-3.2, -0.6, -1.2, 0.4, 'case'], [1.2, -0.6, 3.2, 0.4, 'case'], [-3.2, 2.2, -1.2, 3.2, 'case'], [1.2, 2.2, 3.2, 3.2, 'case']],
+    loot: [],
+    walk: [[-4.5, 1], [4.5, 1], [0, 1.4], [0, 4.4], [-4.5, 4.4], [4.5, 4.4]],
+    guardSpots: [[7, -4.4], [-7, -4.4]],
+  },
   // the corner store's back office (THE BACK ROOM job): a desk and the safe
   office: {
     ox: 1800, oz: 0, w: 9, d: 8, name: 'BACK OFFICE', wall: '#d8c8a8', back: 'none', noRob: true,
@@ -188,7 +222,8 @@ export function buildRooms() {
     pb.box(ox + c1, 0, oz - hd, ox + c1 + 0.4, 1.05, oz + cz1, '#5a3a24'); addCol(ox + c1, oz - hd, ox + c1 + 0.4, oz + cz1, 1.1);
     pb.box(ox + c0 - 0.4, 0, oz - hd, ox + c0, 1.05, oz + cz1, '#5a3a24'); addCol(ox + c0 - 0.4, oz - hd, ox + c0, oz + cz1, 1.1);
     const [rx, rz] = rm.register;
-    if (rm.crates) { for (let i = -2; i <= 2; i++) pb.box(ox + rx + i * 0.5 - 0.2, 1.12, oz + rz - 0.6, ox + rx + i * 0.5 + 0.2, 1.3, oz + rz - 0.2, i % 2 ? '#e8e8e0' : '#4a8a3a'); }
+    if (rm.noRegister) { }
+    else if (rm.crates) { for (let i = -2; i <= 2; i++) pb.box(ox + rx + i * 0.5 - 0.2, 1.12, oz + rz - 0.6, ox + rx + i * 0.5 + 0.2, 1.3, oz + rz - 0.2, i % 2 ? '#e8e8e0' : '#4a8a3a'); }
     else { pb.box(ox + rx - 0.35, 1.12, oz + rz - 0.55, ox + rx + 0.35, 1.45, oz + rz - 0.15, '#2a2a30'); pb.box(ox + rx - 0.25, 1.45, oz + rz - 0.5, ox + rx + 0.25, 1.6, oz + rz - 0.35, '#3a8a5a'); }
     // back wall behind the counter: shelving, a pizza oven, or a window onto the wash bay
     if (rm.back === 'oven') {
@@ -223,6 +258,7 @@ export function buildRooms() {
     }
     // the office safe
     if (rm.safe) { const sx = ox + rm.safe[0], sz = oz + rm.safe[1]; pb.box(sx - 0.6, 0, sz - 0.5, sx + 0.6, 1.2, sz + 0.5, '#4a4e56'); pb.box(sx - 0.15, 0.5, sz + 0.5, sx + 0.15, 0.7, sz + 0.56, '#c8c8d0'); addCol(sx - 0.6, sz - 0.5, sx + 0.6, sz + 0.5, 1.2); }
+    if (rm.art) for (const [ax, az] of rm.art) { const X = ox + ax, Z = oz + az; pb.box(X - 1, 1.2, Z, X + 1, 2.6, Z + 0.08, '#c8a040'); pb.box(X - 0.85, 1.35, Z + 0.08, X + 0.85, 2.45, Z + 0.1, pick(['#2a4a8a', '#8a2a3a', '#3a6a3a'])); pb.box(X - 0.4, 1.6, Z + 0.1, X + 0.3, 2.1, Z + 0.11, '#e8c070'); }
     // the store's back office door, behind the counter on the right
     if (k === 'store') { pb.box(ox + 4.6, 0, oz - hd + 0.01, ox + 6.2, 2.4, oz - hd + 0.08, '#6a4a2a'); pb.box(ox + 5.8, 1.1, oz - hd + 0.08, ox + 5.95, 1.25, oz - hd + 0.14, '#e8c030'); }
     // the bank vault: a big steel door in the back corner
@@ -257,6 +293,18 @@ function fixture(pb, ox, oz, x0, z0, x1, z1, type) {
     addCol(X0, Z0, X1, Z1, 0.6);
   } else if (type === 'floor') {   // a lit dance floor: checkered tiles, no collider
     for (let x = x0; x < x1 - 0.01; x += 1) for (let z = z0; z < z1 - 0.01; z += 1) pb.box(ox + x, 0.005, oz + z, ox + x + 0.98, 0.03, oz + z + 0.98, pick(['#ff3ad8', '#3ad8ff', '#e8c030', '#7a3aff']));
+  } else if (type === 'case') {   // a glass jewelry case: dark base, glass top, sparkly things inside
+    pb.box(X0, 0, Z0, X1, 0.8, Z1, '#2a2a34'); pb.box(X0 + 0.05, 0.8, Z0 + 0.05, X1 - 0.05, 1.15, Z1 - 0.05, '#bfe6ff');
+    for (let x = X0 + 0.2; x < X1 - 0.15; x += 0.35) for (let z = Z0 + 0.2; z < Z1 - 0.15; z += 0.45) pb.box(x, 1.15, z, x + 0.12, 1.22, z + 0.12, pick(['#e8c030', '#e8e8f0', '#d84aa8', '#4ad8e8']));
+    addCol(X0, Z0, X1, Z1, 1.15);
+  } else if (type === 'felt') {   // the poker table
+    pb.box(X0, 0.72, Z0, X1, 0.82, Z1, '#5a3a24'); pb.box(X0 + 0.15, 0.82, Z0 + 0.15, X1 - 0.15, 0.84, Z1 - 0.15, '#1e6a3a');
+    pb.box((X0 + X1) / 2 - 0.3, 0.84, (Z0 + Z1) / 2 - 0.2, (X0 + X1) / 2 + 0.3, 0.96, (Z0 + Z1) / 2 + 0.2, '#3a8a4a');
+    pb.box((X0 + X1) / 2 - 0.4, 0, (Z0 + Z1) / 2 - 0.4, (X0 + X1) / 2 + 0.4, 0.72, (Z0 + Z1) / 2 + 0.4, '#3a2a1e');
+    addCol(X0, Z0, X1, Z1, 0.84);
+  } else if (type === 'couch') {
+    pb.box(X0, 0, Z0, X1, 0.5, Z1, '#7a2a2a'); pb.box(X0, 0.5, alongX ? Z1 - 0.25 : Z0, X1, 1.0, Z1, '#6a2222');
+    addCol(X0, Z0, X1, Z1, 0.6);
   } else if (type === 'vending') {
     pb.box(X0, 0, Z0, X1, 2, Z1, '#c82a2a'); pb.box(X0 - 0.03, 0.8, Z0 + 0.15, X0, 1.85, Z1 - 0.15, '#9ad8ff');
     addCol(X0, Z0, X1, Z1, 2);
@@ -400,7 +448,7 @@ function alarm() {
   toast('THE CLERK HIT THE SILENT ALARM', '#ff6a6a');
   setHeat(Math.max(G.heat, 2));
 }
-function aggroGuards() { for (const p of G.peds) if (p.room && p.kind === 'guard' && !p.dead && !p.hostile) { p.hostile = true; p.state = 'fight'; } }
+export function aggroGuards() { for (const p of G.peds) if (p.room && p.kind === 'guard' && !p.dead && !p.hostile) { p.hostile = true; p.state = 'fight'; } }
 
 // ---------------------------------------------------------------- per-frame (robbery + reactions)
 export function updateRoom(dt) {
@@ -511,6 +559,18 @@ export function roomAI(p, dt) {
       return;
     }
     p.state = 'cower';   // cower: hands up, on their knees
+    return;
+  }
+  if (p.kind === 'dog') {
+    // a guard dog: wanders near its spot, barks when it sees or hears you (guards come running), then bites
+    if (!p.hostile) {
+      const ahead = Math.abs(angWrap(angTo(p.x, p.z, tx, tz) - p.a)) < 1.4;
+      if (I.t > 2.5 && (d < 3.5 || (d < 9 && ahead && rayHit(p.x, p.z, tx, tz, 0.7) >= 0.99))) { p.hostile = true; Snd.sfx('scream', 0.5); toast('THE DOG\'S BARKING', '#ff6a6a'); aggroGuards(); }
+      else { p.wT = (p.wT || 0) - dt; if (p.wT <= 0) { p.wT = rand(2, 4); p.wp2 = [p.home[0] + rand(-3, 3), p.home[1] + rand(-3, 3)]; } if (p.wp2 && dist2(p.x, p.z, p.wp2[0], p.wp2[1]) > 0.5) walk(p.wp2[0], p.wp2[1], 1.2); }
+      return;
+    }
+    if (d > 1.1) walk(tx, tz, 6.2);
+    else { face(); p.biteT = (p.biteT || 0.3) - dt; if (p.biteT <= 0) { p.biteT = 0.8; p.punch = 1; Snd.sfx('punch'); hurtPlayer(5, p); } }
     return;
   }
   if (p.kind === 'guard') {

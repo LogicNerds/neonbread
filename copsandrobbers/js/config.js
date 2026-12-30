@@ -79,6 +79,9 @@ export const SPOTS = {
   bank: { b: [8, 2], side: 'w' },
   mansion: { b: [9, 1], side: 'w' },
   golf: { b: [9, 4], side: 'w' },
+  // big-job places (Dec 29 2026)
+  jewelry: { b: [5, 2], side: 'n' },
+  estate: { b: [9, 3], side: 'w' },
 };
 
 // ---------------------------------------------------------------- tuning
@@ -176,16 +179,21 @@ export const JOBS = [
   { id: 'package', name: 'PACKAGE RUN', lvl: 2, cred: 0, xp: 70, tier: 's', desc: 'Take ' + NAMES.fixer + '\'s package across town before the clock runs out. Cops are stopping cars.' },
   { id: 'repo', name: 'REPO', lvl: 3, cred: 0, xp: 70, tier: 's', desc: 'Take back a car from a guy who stopped paying. He won\'t like it. Bring it to ' + NAMES.chop + '\'s lot.' },
   { id: 'snitch', name: 'SNITCH HUNT', lvl: 3, cred: 0, xp: 80, tier: 's', desc: 'Somebody\'s about to talk to ' + NAMES.rival + '. You get a description. Find him first.' },
-  { id: 'hijack', name: 'TRUCK HIJACK', lvl: 6, cred: 0, xp: 160, tier: 'm', desc: 'A delivery truck full of something worth stealing. Stop it, take it, bring it to the old warehouse in the Docks.' },
+  { id: 'hijack', name: 'TRUCK HIJACK', lvl: 6, cred: 0, xp: 160, tier: 'm', desc: 'A delivery truck full of something worth stealing. Stop it, take it, bring it to the old warehouse.' },
   { id: 'race', name: 'STREET RACE', lvl: 6, cred: 0, xp: 140, tier: 'm', desc: '$500 to enter. Beat 3 cars through 6 checkpoints across the city. Winner takes the pot.' },
-  { id: 'stash', name: 'STASH HOUSE', lvl: 8, cred: 25, xp: 180, tier: 'm', desc: 'A rival crew keeps product and cash in a Docks warehouse. Guards on a route. Quiet pays extra.' },
+  { id: 'stash', name: 'STASH HOUSE', lvl: 8, cred: 25, xp: 180, tier: 'm', desc: 'A rival crew keeps product and cash in the old warehouse. Guards on a route. Quiet pays extra.' },
   { id: 'racket', name: 'PROTECTION RACKET', lvl: 9, cred: 25, xp: 170, tier: 'm', desc: 'Three businesses start paying ' + NAMES.boss + ' today. Lean on the owners. Whoever says no gets his place wrecked.' },
   { id: 'insurance', name: 'INSURANCE JOB', lvl: 11, cred: 0, xp: 170, tier: 'm', desc: 'An owner wants his own place trashed for the insurance money. Wreck it in 60 seconds and get out.' },
   { id: 'prison', name: 'PRISON VAN', lvl: 12, cred: 50, xp: 220, tier: 'm', desc: 'One of ' + NAMES.boss + '\'s guys is on his way to prison. Stop the van, get him out, lose 4 stars.' },
   { id: 'collections', name: 'COLLECTIONS', lvl: 4, cred: 25, xp: 80, tier: 's', desc: 'Three people owe ' + NAMES.boss + '. Collect.' },
   { id: 'pharmacy', name: 'PHARMACY BREAK-IN', lvl: 7, cred: 25, xp: 120, tier: 'm', desc: 'Night job. Pick the lock, grab the stock, watch the guards.' },
   { id: 'deal', name: 'THE BUY', lvl: 10, cred: 50, xp: 200, tier: 'm', desc: 'Watch ' + NAMES.fixer + '\'s back at a big buy. It might be a setup.' },
+  { id: 'hit', name: 'THE HIT', lvl: 16, cred: 50, xp: 450, tier: 'b', desc: 'A contract from ' + NAMES.boss + '. The target has bodyguards and a car to run to. Silenced and no stars pays a bonus.' },
+  { id: 'container', name: 'CONTAINER HEIST', lvl: 18, cred: 50, xp: 450, tier: 'b', desc: 'One container in a Docks yard is full of money. You get the number. Cut it open and truck it out.' },
   { id: 'armored', name: 'ARMORED TRUCK', lvl: 15, cred: 50, xp: 400, tier: 'b', desc: 'Stop an armored truck, deal with the guards, crack the back. Lose 4 stars.' },
+  { id: 'jewelry', name: 'JEWELRY STORE', lvl: 20, cred: 50, xp: 500, tier: 'b', desc: 'Smash the display cases in the downtown jewelry store. The alarm goes off with the first one. Grab what you can.' },
+  { id: 'mansion', name: 'MANSION BURGLARY', lvl: 22, cred: 50, xp: 550, tier: 'b', desc: 'A Hills estate at night: the alarm panel, guards, a dog, a safe, and two paintings worth stealing.' },
+  { id: 'cards', name: 'THE CARD GAME', lvl: 27, cred: 50, xp: 650, tier: 'b', desc: 'High-stakes poker in the golf club\'s back room. Stick up the table and take the pot. Their bodyguards are armed.' },
   { id: 'bank', name: 'THE BANK JOB', lvl: 25, cred: 50, xp: 1000, tier: 'b', desc: 'Hit the bank in ' + NAMES.hills + '. Stick up the lobby, drill the vault, lose 5 stars.' },
 ];
 // job cool-offs (real seconds) and the job board: 5 random available jobs, reshuffled every 10 minutes

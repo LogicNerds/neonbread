@@ -447,6 +447,14 @@ void blockAt;
 
 function drawDoorTags(g, S) {
   const pl = G.player, px = pl.car ? pl.car.x : pl.x, pz = pl.car ? pl.car.z : pl.z;
+  // job labels in the world (container numbers and the like): { x, z, y, label, col, r }
+  for (const t of G.jobTags || []) {
+    const d = Math.hypot(t.x - px, t.z - pz); if (d > (t.r || 25)) continue;
+    const p = project(t.x, t.y || 3, t.z); if (!p.ok) continue;
+    g.globalAlpha = clamp(((t.r || 25) - d) / 6, 0, 1);
+    txt(g, t.label, p.x, p.y, 13 * S, t.col || '#ffffff', 'center');
+    g.globalAlpha = 1;
+  }
   for (const m of mapPlaces()) {
     const P = m.P, door = P.door || P, d = Math.hypot(door.x - px, door.z - pz);
     if (d > 50 || d < 1.2) continue;
