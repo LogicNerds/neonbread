@@ -306,6 +306,16 @@ body.playing #view{cursor:crosshair}
 #titleMenu{gap:10px}
 #titleMenu .btn{font-size:32px;padding:12px 30px;background:rgba(8,10,20,.72)}
 #titleMenu .btn.sel,#titleMenu .btn:hover{background:rgba(40,70,160,.8)}
+#safeExit{position:absolute;right:1196px;top:50%;transform:translateY(-50%)}
+#safeExit .btn{min-width:0;width:150px;height:150px;padding:0;border-radius:32px;background:rgba(9,11,22,.86);gap:6px}
+#safeExit .lab{display:flex;flex-direction:column;align-items:center;gap:8px}
+#safeExit .ico{width:60px;height:60px;display:block}
+#safeExit .ico svg{width:100%;height:100%}
+#safeExit em{font-style:normal;font-size:17px;font-weight:700;color:#c8cce0;white-space:normal;line-height:1.1;text-align:center}
+.menu.tabs{flex-direction:row;gap:0;margin-bottom:18px;background:rgba(255,255,255,.05);border-radius:20px;padding:6px;border:2px solid var(--line)}
+.menu.tabs .btn{flex:1;min-width:0;padding:12px 20px;border:0;border-radius:15px;background:transparent;font-size:30px;color:#9aa0b8}
+.menu.tabs .btn.on{background:var(--blue);color:#fff}
+.menu.tabs .btn.sel{box-shadow:0 0 0 3px #fff inset}
 #titleIcons{position:absolute;right:56px;top:50%;transform:translateY(-50%);gap:18px}
 #titleIcons .btn{min-width:0;width:128px;height:128px;padding:0;border-radius:28px;background:rgba(8,10,20,.72);gap:6px}
 #titleIcons .btn.sel,#titleIcons .btn:hover{background:rgba(40,70,160,.8)}
@@ -1896,10 +1906,11 @@ body.playing #view{cursor:crosshair}
     <div class="panel"><h1 id="creatorTitle">WHO ARE YOU?</h1><div class="menu" id="creatorMenu"></div><div class="note" id="creatorNote"></div></div>
   </div>
   <div class="screen" id="safe">
+    <div class="menu" id="safeExit"></div>
     <div class="panel"><h1 id="safeTitle">HOME</h1><div class="stats" id="safeStats"></div><div class="menu" id="safeMenu"></div><div class="note" id="safeNote"></div></div>
   </div>
   <div class="screen" id="list">
-    <div class="panel"><h1 id="listTitle"></h1><div class="stats" id="listInfo"></div><div class="menu" id="listMenu"></div><div class="note" id="listNote"></div></div>
+    <div class="panel"><h1 id="listTitle"></h1><div class="stats" id="listInfo"></div><div class="menu tabs" id="listTabs" style="display:none"></div><div class="menu" id="listMenu"></div><div class="note" id="listNote"></div></div>
   </div>
   <div class="screen" id="market">
     <div class="panel"><h1>PROPERTY + MARKET</h1><div class="stats" id="mkInfo"></div>
