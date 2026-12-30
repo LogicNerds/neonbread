@@ -9,7 +9,7 @@ import { In, initInput, pollInput, releaseLock, requestLock, resetTouchSticks, t
 import { updateWorld, manageSpawns, clearWorld, clearHeat, heatLevel, addCar, addPerson, toast, GANG_LOOK } from './world.js';
 import { ownedHomes, gar, capOf, hasRoom, newRec, takeOut, returnCar, returnAllOut, evictGarage, allParked, scrapValue } from './garage.js';
 import { makePlayer, buildPlayerModel, updatePlayer, updateCamera, garageSpot, updateBuyers, updateFence, exitCar, homePlace } from './play.js';
-import { JOB_DEFS, MX, cleanupJob, clearMarks, jobInfo } from './jobs.js';
+import { JOB_DEFS, MX, cleanupJob, clearMarks, jobInfo, jobAvail } from './jobs.js';
 import { updateOpps, clearOpp, oppActions, oppEnterCar } from './opps.js';
 import { buildRooms, updateRoom, roomAI, roomHit, resetRoom } from './interior.js';
 import { newSave, loadSave, writeSave, hasSave, signedIn } from './save.js';
@@ -466,7 +466,7 @@ function garage() {
 // ---------------------------------------------------------------- street jobs
 // ---------------------------------------------------------------- the job board: 5 random available jobs, reshuffled every 10 min
 const jobWait = j => j.id === 'bank' ? Math.max(0, BANK_COOLDOWN - (Date.now() - (G.save.bankT || 0))) : Math.max(0, ((G.save.jobCd || {})[j.id] || 0) - Date.now());
-const jobOpen = j => G.save.level >= j.lvl && G.save.cred >= j.cred;
+const jobOpen = j => G.save.level >= j.lvl && G.save.cred >= j.cred && jobAvail(j.id);   // racket / insurance need a business you don't own
 const mmss = ms => { const t = Math.ceil(ms / 1000); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
 const TIER_NAME = { s: 'SMALL JOB', m: 'MID JOB', b: 'BIG JOB' };
 function jobBoard() {

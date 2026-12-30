@@ -796,6 +796,8 @@ const snitch = {
 // ================================================================ batch 2: mid street jobs (Dec 29 2026)
 const hold = (label, dur, x, z, r, done) => { G.player.hold = { label, t: 0, dur, x, z, r, onFoot: true, done, fail: () => toast('YOU STEPPED AWAY', '#ff6a6a') }; };
 // businesses with a room that you don't own (racket + insurance targets)
+// is there anything left to hit? (you never shake down or trash your own businesses)
+export const jobAvail = id => id === 'racket' || id === 'insurance' ? bizTargets().length > 0 : true;
 const bizTargets = () => Object.keys(BUSINESSES).filter(id => CITY.places[id] && ROOMS[id] && !G.save.biz[id]);
 const bizName = id => BUSINESSES[id].name;
 // places inside a room to smash: aisle spots, the register, the floor
@@ -1016,11 +1018,12 @@ const racket = {
     const left = M.list.filter(b => !b.done);
     for (const B of M.list) if (B.done && B.mark) { dropMark(B.mark); B.mark = null; }
     if (left.length) { obj(M, 'SHAKE DOWN ' + left.length + ' MORE: ' + left.map(b => bizName(b.id)).join(', ')); return; }
-    if (G.inside) { obj(M, 'ALL THREE ARE PAYING. GET OUT'); return; }
+    if (G.inside) { obj(M, 'DONE HERE. GET OUT'); return; }
     obj(M, heatLevel() ? 'LOSE THE HEAT' : 'DONE');
     const paying = M.list.filter(b => !b.dead).length;
-    if (!paying) { MX.fail(M, 'NOBODY\'S PAYING. ALL THREE OWNERS ARE DEAD'); return; }
-    getAway(M, M.total, { partial: paying < 3 ? paying + ' OF 3 BUSINESSES PAYING' : null, rows: M.list.map(b => [bizName(b.id), b.dead ? 'OWNER DEAD' : 'PAYING']), lines: [['boss', paying < 3 ? 'Dead men don\'t pay. Next time, lean, don\'t shoot.' : 'Three new friends. That\'s how a neighborhood should work.']] });
+    const need = M.list.length;   // up to 3: fewer if you own the rest
+    if (!paying) { MX.fail(M, 'NOBODY\'S PAYING. THE OWNERS ARE DEAD'); return; }
+    getAway(M, M.total, { partial: paying < need ? paying + ' OF ' + need + ' BUSINESSES PAYING' : null, rows: M.list.map(b => [bizName(b.id), b.dead ? 'OWNER DEAD' : 'PAYING']), lines: [['boss', paying < need ? 'Dead men don\'t pay. Next time, lean, don\'t shoot.' : 'New friends. That\'s how a neighborhood should work.']] });
   },
   cleanup() { G.hud.meter = null; G.actionLock = false; },
 };
