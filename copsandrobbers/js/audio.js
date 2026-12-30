@@ -94,6 +94,7 @@ export const Snd = {
       case 'splat': this.noise(0.25, 0.35 * v, 380); this.tone(170, 50, 0.18, 'square', 0.12 * v); break;
       case 'crash': this.noise(0.6, 0.6 * v, 520); this.tone(90, 30, 0.5, 'sawtooth', 0.25 * v); for (let i = 0; i < 3; i++) this.tone(1800 + i * 350, 1200, 0.08, 'triangle', 0.06 * v, i * 0.04); break;
       case 'bump': this.noise(0.15, 0.3 * v, 400); break;
+      case 'splash': this.noise(0.5, 0.35 * v, 900); this.noise(0.25, 0.2 * v, 2600, 0.12, 'highpass'); break;
       case 'boom': this.noise(1.4, 0.8 * v, 240); this.tone(110, 28, 1.0, 'sawtooth', 0.32 * v); break;
       case 'glass': for (let i = 0; i < 5; i++) this.tone(2400 + Math.random() * 1500, 1800, 0.08, 'triangle', 0.08 * v, i * 0.03); break;
       case 'cash': [988, 1319].forEach((f, i) => this.tone(f, f, 0.08, 'square', 0.1, i * 0.07)); break;

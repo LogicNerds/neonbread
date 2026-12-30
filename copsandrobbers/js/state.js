@@ -30,3 +30,6 @@ export const fmt$ = n => '$' + Math.floor(n).toLocaleString('en-US');
 export const isCoarse = () => !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
 export const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
 export const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
+
+// max health: 100, plus up to +20 from working out at home (once a day, +2 each)
+export const hpMax = () => 100 + Math.min(20, (G.save && G.save.fit) || 0);

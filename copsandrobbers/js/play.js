@@ -2,7 +2,7 @@
 // do with ACTION (get in cars, mug, rob stores, sell product, the safe house, the garage, the chop shop).
 import { THREE, R, makePerson, animPerson, disposeGroup, burst } from './gfx.js';
 import { CITY, pushOut, rayHit, groundY, areaName } from './city.js';
-import { G, clamp, dist, dist2, angWrap, angTo, rand, irand, pick, fmt$ } from './state.js';
+import { hpMax, G, clamp, dist, dist2, angWrap, angTo, rand, irand, pick, fmt$ } from './state.js';
 import { In } from './input.js';
 import { Snd } from './audio.js';
 import { WEAPONS, WEAPON_ORDER, CARS, PRODUCT, T, NAMES, SPOTS, hoodAt } from './config.js';
@@ -22,7 +22,7 @@ export function makePlayer(x, z, a) {
     shootT: 0, punch: 0, sinceShot: 9, hurtT: 0, knock: 0, carHitCd: 0, kbx: 0, kbz: 0, ph: 0, spd: 0, aimT: 0, kind: 'player', target: null, hold: null,
   };
   pl.armor = G.save.armor || 0;
-  if (G.save.hp > 0) pl.hp = Math.min(T.playerHp, G.save.hp);
+  if (G.save.hp > 0) pl.hp = Math.min(hpMax(), G.save.hp);
   buildPlayerModel();
   pl.weapon = bestWeapon();
   return pl;

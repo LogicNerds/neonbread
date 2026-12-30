@@ -2,7 +2,7 @@
 // Boot, main loop, screens (title, creator, home, phone, shops, property, market), saving, jobs, penalties.
 import { THREE, R, initRenderer, resize, buildTextures, initFX, updateFX, clearDecals, setTimeOfDay, animMarker, makeMarker, disposeGroup } from './gfx.js';
 import { buildCity, CITY } from './city.js';
-import { G, $, fmt$, isCoarse, dist2, lsGet, lsSet, pick, irand, rand, dist, angTo } from './state.js';
+import { G, $, fmt$, hpMax, isCoarse, dist2, lsGet, lsSet, pick, irand, rand, dist, angTo } from './state.js';
 import { NAMES, GORE_KEY, GAME_ID, WEAPONS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, BIZ_CAP_HOURS, CRED, xpFor, HOODS, ARSENAL_MAX, HOT_SELL, HOT_CLEAN, PAWN_HOT, SILENCER_PRICE, BOTTLE_PACK, DRILL_PRICE, BANK_COOLDOWN, JOB_CD, BOARD_SIZE, BOARD_SHUFFLE, FOOD, SNACKS, SNACK_MAX, HOSPITAL_PRICE } from './config.js';
 import { Snd } from './audio.js';
 import { In, initInput, pollInput, releaseLock, requestLock, resetTouchSticks, takeMenu } from './input.js';
@@ -12,7 +12,7 @@ import { makePlayer, buildPlayerModel, updatePlayer, updateCamera, garageSpot, u
 import { JOB_DEFS, MX, cleanupJob, clearMarks, jobInfo, jobAvail } from './jobs.js';
 import { updateOpps, clearOpp, oppActions, oppEnterCar } from './opps.js';
 import { buildRooms, updateRoom, roomAI, roomHit, resetRoom } from './interior.js';
-import { buildHomes, enterHomeRoom, clearHomeRoom, updateHome } from './home.js';
+import { buildHomes, enterHomeRoom, clearHomeRoom, updateHome, startPool, swimIn } from './home.js';
 import { newSave, loadSave, writeSave, hasSave, signedIn } from './save.js';
 import { addXP, addCred, credBand, rankName, pay, canPay, wealth, stashCap, stashCapFor, tickMarkets, tickRaids, homePrice, homeSellPrice, sellPrice, buyPrice, bizEarned, bizRate, collectBiz, bizUpCost } from './economy.js';
 import { show, hideScreens, menu, refresh, navMenus, curScreen, setLinks, focItem, focOf, say, dialogOn, tickDialog, initDialog, initHud, resizeHud, drawHud, drawBigMap, bigMapToWorld } from './ui.js';
@@ -75,7 +75,8 @@ function loop(now) {
   const playing = G.mode === 'play';
   pollInput(dt, !!(G.player && G.player.car));
   touchUi();
-  if ((G.mode !== 'play' || dialogOn()) && curScreen() === 'mapScr' && !dialogOn()) mapTick(dt);
+  if (G.tvOn) { takeMenu(); if (In.phoneE) tvOff(); }   // controller: touchpad / Share (Circle belongs to the game)
+  else if ((G.mode !== 'play' || dialogOn()) && curScreen() === 'mapScr' && !dialogOn()) mapTick(dt);
   else if (G.mode !== 'play' || dialogOn()) navMenus(); else takeMenu();
   tickDialog(dt);
   if (G.mode === 'title') { titleT += dt * 0.05; R.camera.position.set(Math.sin(titleT) * 105, 42, Math.cos(titleT) * 105); R.camera.lookAt(0, 0, 0); }
@@ -353,6 +354,48 @@ function leaveHome(drive) {
   Snd.sfx('door');
   startPlay();
 }
+// ---- the TV: Neon Bread games, full screen "on the TV". Their scores count like they do in the arcade.
+const TV_GAMES = [['YEET THE BABY', '/yeet/'], ['BODY THE KAREN', '/karen/']];
+function tvMenu() {
+  list('TV', TV_GAMES.map(([name, path]) => ({ label: 'PLAY ' + name, sub: 'FULL SCREEN ON THE TV. SCORES COUNT ON THE LEADERBOARDS.', action: () => tvPlay(path) })), homeMenu,
+    'KICK BACK ON THE COUCH', 'TO GET OFF THE TV: THE X IN THE CORNER, ESC, OR THE TOUCHPAD / SHARE BUTTON ON A CONTROLLER.', 0, false, true);
+}
+function tvPlay(path) {
+  hideScreens(); G.tvOn = true; G.mode = 'paused';
+  Snd.playTrack(null);
+  const box = document.createElement('div'); box.id = 'tvBox';
+  box.innerHTML = '<div class="tvBezel"><iframe allow="autoplay; fullscreen; gamepad" src="' + path + '"></iframe></div><button class="tvX" aria-label="Off the TV">&times;</button>';
+  document.body.appendChild(box);
+  const fr = box.querySelector('iframe');
+  box.querySelector('.tvX').addEventListener('click', tvOff);
+  // the game's own "exit to arcade" leaves its page: that just turns the TV off
+  fr.addEventListener('load', () => { try { if (!fr.contentWindow.location.pathname.startsWith(path)) tvOff(); } catch (e) { tvOff(); } });
+  setTimeout(() => { try { fr.focus(); } catch (e) { } }, 300);
+}
+window.addEventListener('keydown', e => { if (G.tvOn && e.code === 'Escape') tvOff(); });
+function tvOff() {
+  if (!G.tvOn) return;
+  G.tvOn = false; const b = $('tvBox'); if (b) b.remove();
+  Snd.startMusic(); resume();
+}
+// ---- the gym: once a real day, +2 max health (up to +20)
+function workOut(o) {
+  const s = G.save, today = new Date().toDateString();
+  if ((s.fit || 0) >= 20) { toast('YOU\'RE IN PEAK SHAPE (MAX HEALTH ' + hpMax() + ')', '#7dff8a'); return; }
+  if (s.gymDay === today) { toast('YOU ALREADY WORKED OUT TODAY. COME BACK TOMORROW', '#ffd23a'); return; }
+  G.player.hold = { label: 'WORKING OUT', t: 0, dur: 6, x: o.x, z: o.z, r: 2.4, onFoot: true, done: () => { s.fit = Math.min(20, (s.fit || 0) + 2); s.gymDay = today; G.player.hp = Math.min(hpMax(), G.player.hp + 2); writeSave(); Snd.sfx('cash', 0.6); toast('+2 MAX HEALTH (NOW ' + hpMax() + ')', '#7dff8a'); }, fail: () => toast('YOU QUIT ON YOURSELF', '#ff6a6a') };
+}
+// ---- the trophy wall
+function trophyList() {
+  const s = G.save, jobs = s.jobs || {}, total = Object.values(jobs).reduce((a, b) => a + b, 0);
+  const top = Object.entries(jobs).sort((a, b) => b[1] - a[1])[0];
+  const rows = [
+    ['JOBS DONE', total], ['FAVORITE JOB', top ? jobInfo(top[0]).name + ' (' + top[1] + 'x)' : '-'], ['BANK JOBS', jobs.bank || 0],
+    ['MONEY (CASH + STASH)', fmt$(s.cash + s.stash)], ['HOMES', ownedHomes().length + ' / ' + Object.keys(HOMES).length], ['BUSINESSES', Object.keys(s.biz || {}).length + ' / ' + Object.keys(BUSINESSES).length],
+    ['CARS IN YOUR GARAGES', ownedHomes().reduce((n, id) => n + gar(id).length, 0)], ['PAINTINGS STOLEN', s.paintings || 0], ['POOL: BEST CLEAR', s.poolBest ? s.poolBest + ' SHOTS' : '-'], ['MAX HEALTH', hpMax()],
+  ];
+  list('TROPHIES', rows.map(([a, b]) => ({ label: a + '  ' , sub: String(b), dis: true })), homeMenu, 'LV <b>' + s.level + ' ' + rankName() + '</b>', 'PLAQUES GO UP AT 1, 10, 25, 50 AND 100 JOBS, AND AT $10K, $100K, $1M AND $10M. STOLEN PAINTINGS HANG HERE TOO.', 0, false, true);
+}
 // the things you walk up to at home (screens pause the game like the phone does)
 const menuOpen = f => (...a) => { G.mode = 'paused'; releaseLock(); hideTouch(); resetTouchSticks(); Snd.setEngine(false); f(...a); };
 G.homeAct = {
@@ -365,6 +408,11 @@ G.homeAct = {
   property: menuOpen(() => property(homeMenu)),
   bed: () => { writeSave(); Snd.sfx('select'); toast('GAME SAVED' + (signedIn() ? '' : ' (THIS DEVICE ONLY. SIGN IN TO KEEP IT)'), '#7dff8a'); },
   garage: menuOpen(() => garage()),
+  tv: menuOpen(() => tvMenu()),
+  pool: o => startPool(o.x, o.z),
+  swim: () => swimIn(),
+  gym: o => workOut(o),
+  trophy: menuOpen(() => trophyList()),
   car: i => { if (G.pendingCar) { returnCar(G.pendingCar); G.pendingCar = null; } G.pendingCar = takeOut(G.at || G.save.home, i); writeSave(); leaveHome(true); },
 };
 function startPlay() {
@@ -526,6 +574,7 @@ function completeJob(M, res) {
   const s = G.save, info = jobInfo(M.id);
   if (res.cash) s.cash += res.cash;
   if (res.product) for (const k in res.product) s.product[k] += res.product[k];
+  if (res.paintings) s.paintings = (s.paintings || 0) + res.paintings;   // they hang on your trophy wall
   const xp = Math.round(info.xp * (1 + 0.05 * (s.level - 1)));
   addXP(xp); addCred(CRED.job);
   s.jobs[M.id] = (s.jobs[M.id] || 0) + 1;
@@ -568,7 +617,7 @@ function resetAfterOver() {
   if (G.player.car) { if (G.player.dead) exitCar(true); else G.player.car.v = 0; }
   if (G.player.dead) {
     clearWorld(); clearDecals();
-    G.player.dead = false; G.player.hp = 100; G.player.knock = 0; G.player.carHitCd = 0; G.player.m.body.rotation.x = 0; G.player.m.body.position.y = 0; G.player.m.root.visible = true;
+    G.player.dead = false; G.player.hp = hpMax(); G.player.knock = 0; G.player.carHitCd = 0; G.player.m.body.rotation.x = 0; G.player.m.body.position.y = 0; G.player.m.root.visible = true;
     const P = homePlace(G.at || G.save.home); G.player.x = P.x + Math.sin(P.a) * 1.2; G.player.z = P.z + Math.cos(P.a) * 1.2; G.player.a = P.a; G.camYaw = P.a;
   }
 }
@@ -713,10 +762,10 @@ const HOOD_SHORT = { down: 'DOWNTOWN', flats: 'FLATS', docks: 'DOCKS', hills: 'H
 // ---------------------------------------------------------------- food, snacks, the hospital
 const hpTxt = () => 'HEALTH <b>' + Math.ceil(G.player.hp) + '/100</b> &nbsp; CASH <b>' + fmt$(G.save.cash) + '</b>';
 function stopForMenu() { G.mode = 'paused'; releaseLock(); hideTouch(); resetTouchSticks(); Snd.setEngine(false); }
-function heal(n) { G.player.hp = Math.min(100, G.player.hp + n); }
+function heal(n) { G.player.hp = Math.min(hpMax(), G.player.hp + n); }
 function foodMenu(k, foc = 0) {
   stopForMenu();
-  const full = G.player.hp >= 100;
+  const full = G.player.hp >= hpMax();
   const items = FOOD[k].map((f, i) => ({ label: f.name + '  ' + fmt$(f.price), sub: '+' + f.hp + ' HEALTH', dis: full, action: () => {
     if (!pay(f.price)) { Snd.sfx('deny'); listNote('NOT ENOUGH CASH'); return; }
     heal(f.hp); Snd.sfx('cash'); foodMenu(k, i); listNote('YOU ATE THE ' + f.name + '. +' + f.hp + ' HEALTH');
@@ -735,7 +784,7 @@ function snackShop(foc = 0) {
 }
 function snackBag(back, foc = 0) {
   stopForMenu();
-  const s = G.save, full = G.player.hp >= 100, items = [];
+  const s = G.save, full = G.player.hp >= hpMax(), items = [];
   for (const [id, S] of Object.entries(SNACKS)) if (s.snacks[id] > 0) items.push({ label: 'EAT ' + S.name + ' (' + s.snacks[id] + ')', sub: '+' + S.hp + ' HEALTH', dis: full, action: () => {
     s.snacks[id]--; heal(S.hp); Snd.sfx('select'); writeSave(); snackBag(back, items.length > 1 ? Math.min(foc, items.length - 1) : 0);
   } });
@@ -744,10 +793,10 @@ function snackBag(back, foc = 0) {
 }
 function hospital() {
   stopForMenu();
-  const hurt = G.player.hp < 100;
+  const hurt = G.player.hp < hpMax();
   list('HOSPITAL', [{ label: 'PAY FOR A VISIT  ' + fmt$(HOSPITAL_PRICE), sub: 'HEALS YOU ALL THE WAY', dis: !hurt, action: () => {
     if (!pay(HOSPITAL_PRICE)) { Snd.sfx('deny'); listNote('NOT ENOUGH CASH'); return; }
-    G.player.hp = 100; Snd.sfx('cash'); hospital(); listNote('ALL PATCHED UP.');
+    G.player.hp = hpMax(); Snd.sfx('cash'); hospital(); listNote('ALL PATCHED UP.');
   } }], resume, hpTxt(), hurt ? '"HAVE A SEAT. THE DOCTOR WILL SEE YOU."' : '"YOU LOOK FINE TO ME."');
 }
 

@@ -2,7 +2,7 @@
 // menu navigation (keyboard / controller / touch) and the in-game HUD.
 import { THREE, R } from './gfx.js';
 import { CITY, blockAt, rayHit } from './city.js';
-import { G, $, clamp, fmt$, angWrap } from './state.js';
+import { hpMax, G, $, clamp, fmt$, angWrap } from './state.js';
 import { In, takeMenu } from './input.js';
 import { Snd } from './audio.js';
 import { NAMES, NBX, NBZ, BLK, ROAD, roadX, roadZ, blkMinX, blkMinZ, HALFX, HALFZ, WEAPONS, CORE0, CORE1 } from './config.js';
@@ -318,7 +318,7 @@ export function drawHud(dt) {
     badge(g, cx, y + 12 * S, 11 * S, col, on && !HEAT.seen ? 0.55 + 0.45 * Math.abs(Math.sin(G.t * 3)) : 1);
   }
   y += 32 * S;
-  bar(g, rx - bw, y, bw, bh, pl.hp / 100, pl.hp < 30 ? '#ff3a3a' : '#e84a4a'); y += bh + 5 * S;
+  bar(g, rx - bw, y, bw, bh, pl.hp / hpMax(), pl.hp < 30 ? '#ff3a3a' : '#e84a4a'); y += bh + 5 * S;
   if (pl.armor > 0) { bar(g, rx - bw, y, bw, bh * 0.7, pl.armor / 100, '#4a9aff'); y += bh * 0.7 + 5 * S; }
   txt(g, 'LV ' + sv.level + ' ' + rankName(), rx, y + 2 * S, 10 * S, '#c8cce0', 'right'); y += 17 * S;
   bar(g, rx - bw, y, bw, 4 * S, sv.xp / xpFor(sv.level), '#c8a8ff'); y += 4 * S + 8 * S;

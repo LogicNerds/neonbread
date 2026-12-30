@@ -1298,7 +1298,7 @@ const mansion = {
     if (!M.safeDone) { obj(M, M.stage === 0 ? 'GET TO THE ESTATE IN ' + NAMES.hills + '. DISABLE THE ALARM PANEL' : 'GO INSIDE'); return; }
     dropMark(M.mark); M.mark = null;
     obj(M, heatLevel() ? 'LOSE THE HEAT' : 'DONE');
-    getAway(M, M.got, { rows: [['SAFE', fmt$(M.safe$)], ['PAINTINGS', M.art.filter(Boolean).length + '/2']], lines: [['boss', 'The paintings too? You have taste. Here.']] });
+    getAway(M, M.got, { paintings: M.art.filter(Boolean).length, rows: [['SAFE', fmt$(M.safe$)], ['PAINTINGS', M.art.filter(Boolean).length + '/2']], lines: [['boss', 'The paintings too? You have taste. Here.']] });
   },
   cleanup() { G.hud.meter = null; G.actionLock = false; setTimeOfDay(false); },
 };
