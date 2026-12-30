@@ -355,9 +355,9 @@ function leaveHome(drive) {
   startPlay();
 }
 // ---- the TV: Neon Bread games, full screen "on the TV". Their scores count like they do in the arcade.
-const TV_GAMES = [['YEET THE BABY', '/yeet/'], ['BODY THE KAREN', '/karen/']];
+const TV_GAMES = [['YEET THE BABY', '/yeet/', 'THERE\'S MORE THAN ONE WAY TO GET A BABY TO STOP CRYING. LONGEST YEET WINS!'], ['BODY THE KAREN', '/karen/', 'SHE WANTS TO GET YOU FIRED. LAY HER ASS OUT!']];
 function tvMenu() {
-  list('TV', TV_GAMES.map(([name, path]) => ({ label: 'PLAY ' + name, sub: 'FULL SCREEN ON THE TV. SCORES COUNT ON THE LEADERBOARDS.', action: () => tvPlay(path) })), homeMenu,
+  list('TV', TV_GAMES.map(([name, path, line]) => ({ label: 'PLAY ' + name, sub: line, action: () => tvPlay(path) })), homeMenu,
     'KICK BACK ON THE COUCH', 'TO GET OFF THE TV: THE X IN THE CORNER, ESC, OR THE TOUCHPAD / SHARE BUTTON ON A CONTROLLER.', 0, false, true);
 }
 function tvPlay(path) {
