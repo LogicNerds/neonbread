@@ -37,6 +37,7 @@ function boot() {
   if (window.NBScores && window.NBScores.acct) window.NBScores.acct.onChange(() => { if (G.mode === 'title') titleScreen(); });
   MX.say = say; MX.complete = completeJob; MX.fail = failJob;
   G.oppActions = oppActions; G.oppEnterCar = oppEnterCar;
+  document.addEventListener('visibilitychange', () => Snd.pauseAll(document.hidden));
   { let dx0 = null; const cr = $('creator');
     cr.addEventListener('pointerdown', e => { if (e.target.closest('.panel')) return; dx0 = e.clientX; try { cr.setPointerCapture(e.pointerId); } catch (_) { } });
     cr.addEventListener('pointermove', e => { if (dx0 == null) return; PV.drag += (e.clientX - dx0) * 0.012; dx0 = e.clientX; });
@@ -139,7 +140,7 @@ function onCrime(type) { const r = CRIME_REWARD[type]; if (!r) return; addXP(r[0
 function titleScreen() {
   G.mode = 'title'; releaseLock(); if (G.opp) clearOpp();
   if (window.NBA) NBA.quit();
-  Snd.setSiren(0, 0); Snd.setEngine(false); Snd.stopMusic();
+  Snd.setSiren(0, 0); Snd.setEngine(false); Snd.playTrack('title');
   hideTouch();
   show('title');
   const has = hasSave(), items = [];
@@ -816,5 +817,5 @@ function over(kind) {
 
 // ---------------------------------------------------------------- go
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
-window.__CR = { G, R, CITY, MX, startJob, jobsMenu };
+window.__CR = { G, R, CITY, MX, startJob, jobsMenu }; window.__SND = Snd;
 void THREE; void canPay; void angTo; void listBack;

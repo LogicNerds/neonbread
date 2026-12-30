@@ -1,4 +1,4 @@
-// Web Audio: chiptune-ish SFX, a placeholder music loop (Elijah adds the real music later),
+// Web Audio: chiptune-ish SFX, Elijah's music (title track on the title/new-game screens, a background loop in play),
 // a siren that runs while there's Heat, and an engine hum while driving.
 import { MUTE_KEY } from './config.js';
 import { lsGet, lsSet } from './state.js';
@@ -7,6 +7,9 @@ export const Snd = {
   ctx: null, master: null, sfxBus: null, musBus: null, unlocked: false,
   muted: lsGet(MUTE_KEY) === '1',
   music: { on: false, next: 0, step: 0, timer: 0 },
+  // the real music: mp3s streamed through the music bus (so the mute and mix apply on phones too)
+  TRACKS: { title: { src: 'audio/title.mp3', vol: 1.0 }, game: { src: 'audio/game.mp3', vol: 0.75 } },
+  tr: {}, want: null, cur: null,
   siren: null, engine: null,
   unlock() {
     if (this.unlocked) { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => { }); return; }
@@ -16,8 +19,30 @@ export const Snd = {
       this.sfxBus = this.ctx.createGain(); this.sfxBus.gain.value = 1; this.sfxBus.connect(this.master);
       this.musBus = this.ctx.createGain(); this.musBus.gain.value = 0.32; this.musBus.connect(this.master);
       this.unlocked = true;
+      this.applyTrack();
     } catch (e) { }
   },
+  // switch music: 'title', 'game' or null. Before the first tap it just remembers, and starts on unlock
+  playTrack(name) { this.want = name; this.applyTrack(); },
+  applyTrack() {
+    if (!this.ctx || this.cur === this.want) return;
+    const now = this.ctx.currentTime;
+    for (const k in this.tr) if (k !== this.want) { const t = this.tr[k]; t.g.gain.setTargetAtTime(0, now, 0.35); clearTimeout(t.stop); t.stop = setTimeout(() => { if (this.cur !== k) t.a.pause(); }, 1800); }
+    this.cur = this.want; if (!this.want) return;
+    let t = this.tr[this.want];
+    if (!t) {
+      const T = this.TRACKS[this.want], a = new Audio(T.src); a.loop = true; a.preload = 'auto';
+      const g = this.ctx.createGain(); g.gain.value = 0;
+      try { this.ctx.createMediaElementSource(a).connect(g); g.connect(this.musBus); } catch (e) { }
+      t = this.tr[this.want] = { a, g, vol: T.vol, stop: 0 };
+    }
+    clearTimeout(t.stop);
+    if (this.want === 'title' && t.a.paused) t.a.currentTime = 0;
+    t.a.play().catch(() => { });
+    t.g.gain.setTargetAtTime(t.vol, now, 0.5);
+  },
+  // the tab went to the background: pause the music (phones keep <audio> playing otherwise)
+  pauseAll(on) { for (const k in this.tr) { const t = this.tr[k]; if (on) t.a.pause(); else if (k === this.cur) t.a.play().catch(() => { }); } },
   setMuted(m) {
     this.muted = m; lsSet(MUTE_KEY, m ? '1' : '0');
     if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.6, this.ctx.currentTime, 0.02);
@@ -109,8 +134,9 @@ export const Snd = {
   },
 
   // ---- placeholder music: a dark minor loop, 92 bpm, scheduled ahead
-  startMusic() { if (!this.ctx || this.music.on) return; this.music.on = true; this.music.next = this.ctx.currentTime + 0.1; this.music.step = 0; this.tick(); },
-  stopMusic() { this.music.on = false; clearTimeout(this.music.timer); },
+  // gameplay music is the background loop now (the old synth loop below is kept but unused)
+  startMusic() { this.playTrack('game'); },
+  stopMusic() { this.playTrack(null); },
   tick() {
     if (!this.music.on) return;
     const spb = 60 / 92 / 4; // 16th notes
