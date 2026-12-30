@@ -306,6 +306,14 @@ body.playing #view{cursor:crosshair}
 #titleMenu{gap:10px}
 #titleMenu .btn{font-size:32px;padding:12px 30px;background:rgba(8,10,20,.72)}
 #titleMenu .btn.sel,#titleMenu .btn:hover{background:rgba(40,70,160,.8)}
+#titleIcons{position:absolute;right:56px;top:50%;transform:translateY(-50%);gap:18px}
+#titleIcons .btn{min-width:0;width:128px;height:128px;padding:0;border-radius:28px;background:rgba(8,10,20,.72);gap:6px}
+#titleIcons .btn.sel,#titleIcons .btn:hover{background:rgba(40,70,160,.8)}
+#titleIcons .btn.red.sel,#titleIcons .btn.red:hover{background:rgba(160,30,44,.7)}
+#titleIcons .lab{display:flex;flex-direction:column;align-items:center;gap:6px}
+#titleIcons .ico{width:52px;height:52px;display:block}
+#titleIcons .ico svg{width:100%;height:100%}
+#titleIcons em{font-style:normal;font-size:17px;font-weight:700;letter-spacing:.5px;color:#c8cce0;white-space:nowrap}
 #title .note{margin-top:16px;font-size:22px;color:#fff;text-shadow:0 2px 8px #000}
 #title .legal{bottom:14px;font-size:18px;text-shadow:0 2px 8px #000}
 </style>
@@ -1872,6 +1880,7 @@ body.playing #view{cursor:crosshair}
     <div class="logo"><span class="c">COPS</span><span class="a">AND</span><span class="r">ROBBERS</span></div>
     <div class="tag">PICK A SIDE.</div>
     <div class="menu" id="titleMenu"></div>
+    <div class="menu" id="titleIcons"></div>
     <div class="note" id="titleNote"></div>
     <div class="legal">Violence, crime and bad decisions.<br>Neon Bread Studios &copy; 2026</div>
   </div>

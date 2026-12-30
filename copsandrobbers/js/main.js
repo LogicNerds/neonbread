@@ -152,18 +152,32 @@ function titleScreen() {
   const has = hasSave(), items = [];
   if (has) items.push({ label: 'CONTINUE', action: continueGame });
   items.push({ label: 'NEW GAME', action: () => has ? confirmNew() : pickSide() });
-  items.push({ label: () => signedIn() ? 'ACCOUNT' : 'SIGN IN', cls: 'alt', action: () => window.NBScores && window.NBScores.account({ game: GAME_ID, onClose: () => titleScreen() }) });
-  if (fsOK) items.push({ label: fsLabel, cls: 'alt', action: toggleFullscreen });
-  items.push({ label: soundLabel, cls: 'alt', action: toggleSound });
-  items.push({ label: goreLabel, cls: 'red', action: toggleGore });
-  items.push({ label: 'EXIT TO ARCADE', cls: 'red', action: exitToArcade });
   menu('titleMenu', items);
+  // everything else is a small icon on the right (EXIT TO ARCADE is off the title for now)
+  const ic = (svg, cap) => '<span class="ico">' + svg + '</span><em>' + cap + '</em>';
+  const icons = [{ label: () => ic(ICON.account, signedIn() ? 'ACCOUNT' : 'SIGN IN'), action: () => window.NBScores && window.NBScores.account({ game: GAME_ID, onClose: () => titleScreen() }) }];
+  if (fsOK) icons.push({ label: () => ic(fsEl() ? ICON.fsOff : ICON.fs, fsEl() ? 'EXIT FULL' : 'FULL SCREEN'), action: toggleFullscreen });
+  icons.push({ label: () => ic(Snd.muted ? ICON.soundOff : ICON.sound, Snd.muted ? 'SOUND OFF' : 'SOUND ON'), action: toggleSound });
+  icons.push({ label: () => ic(ICON.gore, 'GORE ' + (G.gore === 'low' ? 'LOW' : 'MAX')), cls: 'red', action: toggleGore });
+  menu('titleIcons', icons);
+  setLinks('title', { titleMenu: { r: 'titleIcons' }, titleIcons: { l: 'titleMenu' } }, 'titleMenu');
   $('titleNote').innerHTML = signedIn() ? 'SIGNED IN. YOUR GAME SAVES TO YOUR ACCOUNT.' : has ? 'PLAYING AS A GUEST: YOUR SAVE LIVES ON THIS DEVICE ONLY.<br>SIGN IN SO YOU DON\'T LOSE IT.' : 'PLAYING AS A GUEST: SIGN IN TO KEEP YOUR SAVE ON ANY DEVICE.';
 }
+const ICON = (() => {
+  const S = d => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' + d + '</svg>';
+  return {
+    account: S('<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>'),
+    fs: S('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>'),
+    fsOff: S('<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>'),
+    sound: S('<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>'),
+    soundOff: S('<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M17 9l5 6M22 9l-5 6"/>'),
+    gore: S('<path d="M12 3c3.5 5 6 8.2 6 11.5A6 6 0 0 1 6 14.5C6 11.2 8.5 8 12 3z"/>'),
+  };
+})();
 const soundLabel = () => 'SOUND: ' + (Snd.muted ? 'OFF' : 'ON');
 const goreLabel = () => 'GORE: ' + (G.gore === 'low' ? 'LOW' : 'MAX');
-function toggleSound() { Snd.setMuted(!Snd.muted); ['titleMenu', 'pauseMenu'].forEach(refresh); }
-function toggleGore() { G.gore = G.gore === 'low' ? 'max' : 'low'; lsSet(GORE_KEY, G.gore); ['titleMenu', 'pauseMenu'].forEach(refresh); }
+function toggleSound() { Snd.setMuted(!Snd.muted); ['titleMenu', 'titleIcons', 'pauseMenu'].forEach(refresh); }
+function toggleGore() { G.gore = G.gore === 'low' ? 'max' : 'low'; lsSet(GORE_KEY, G.gore); ['titleMenu', 'titleIcons', 'pauseMenu'].forEach(refresh); }
 // full screen (hidden where the browser doesn't allow it, e.g. iPhone Safari)
 const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
 const fsOK = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
@@ -175,7 +189,7 @@ function toggleFullscreen() {
     if (p && p.catch) p.catch(() => {});
   } catch (e) { }
 }
-['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => { layout(); ['titleMenu', 'pauseMenu'].forEach(refresh); }));
+['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => { layout(); ['titleMenu', 'titleIcons', 'pauseMenu'].forEach(refresh); }));
 function exitToArcade() { if (window.NBA) NBA.quit(); location.href = location.origin + '/'; }
 function confirmNew() {
   show('confirm');
