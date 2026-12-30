@@ -32,18 +32,19 @@ export function menu(id, items, opt = {}) {
   const el = $(id); el.innerHTML = '';
   const m = UI.menus[id] = { el, items, foc: 0, back: opt.back || null, born: performance.now(), cols: 1 };
   const max = GRID[id] || 0, rows = items.filter(it => !it.left).length;
-  if (max > 1 && rows >= 3 && !items.some(it => it.left)) {
+  if (max > 1 && rows >= 3) {
     const cols = 2;
     m.cols = cols; el.classList.add('grid'); el.style.setProperty('--cols', cols);
   } else { el.classList.remove('grid'); el.style.removeProperty('--cols'); }
   items.forEach((it, i) => {
     const b = document.createElement('button');
     const lab0 = typeof it.label === 'function' ? '' : it.label;
-    b.className = 'btn' + (it.cls ? ' ' + it.cls : '') + (it.dis ? ' dis' : '') + (it.left ? ' row' : '') + (m.cols > 1 && (it.wide || WIDE.test(lab0)) ? ' wide' : '');
+    b.className = 'btn' + (it.cls ? ' ' + it.cls : '') + (it.dis ? ' dis' : '') + (it.left ? ' row' : '') + (m.cols > 1 && (it.wide || it.left || WIDE.test(lab0)) ? ' wide' : '');
     b.dataset.i = i;
     paintItem(b, it);
     b.addEventListener('click', e => {
       e.preventDefault(); Snd.unlock();
+      if (e.target.closest && e.target.closest('.noclick')) return;   // the mix slider handles its own taps and drags
       if (performance.now() - (G.tapT || 0) < 500) return;   // a tap on an in-game button that opened this menu must not also press a button in it (phone ghost tap)
       if (it.left && e.target.dataset.arrow) { m.foc = i; (e.target.dataset.arrow === 'l' ? it.left : it.right)(); Snd.sfx('select'); refresh(id); return; }
       if (it.dis) { Snd.sfx('deny'); return; }

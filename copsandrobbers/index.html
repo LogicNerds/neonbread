@@ -250,6 +250,10 @@ h1.red{text-shadow:0 0 30px rgba(255,58,74,.5)}
 .cols .btn{min-width:0;align-items:flex-start;text-align:left}
 .cols .btn .top{justify-content:space-between}
 #mkMenu{margin-top:18px}
+.mix{position:relative;display:inline-block;width:420px;height:16px;margin:0 22px;vertical-align:middle;border-radius:10px;background:rgba(255,255,255,.12);cursor:pointer;touch-action:none}
+.mix .mixFill{position:absolute;left:0;top:0;bottom:0;border-radius:10px;background:linear-gradient(90deg,#3b7bff,#ffd23a)}
+.mix .mixKnob{position:absolute;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.5)}
+.mix::after{content:'';position:absolute;left:50%;top:-6px;bottom:-6px;width:2px;background:rgba(255,255,255,.35)}
 /* phones: the stage shrinks a lot, so the menu text goes up a size */
 body[data-dev=touch] .btn{font-size:38px}
 body[data-dev=touch] .btn small{font-size:28px}

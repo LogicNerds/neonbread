@@ -38,6 +38,12 @@ function boot() {
   MX.say = say; MX.complete = completeJob; MX.fail = failJob;
   G.oppActions = oppActions; G.oppEnterCar = oppEnterCar;
   document.addEventListener('visibilitychange', () => Snd.pauseAll(document.hidden));
+  // the pause menu's music/sound fx slider: tap or drag the bar (delegated, since the row repaints)
+  { let on = false; const pm = $('pauseMenu');
+    const set = e => { const bar = pm.querySelector('.mix'); if (!bar) return; const r = bar.getBoundingClientRect(); Snd.setMix(((e.clientX - r.left) / r.width) * 2 - 1); const p = (Snd.mix + 1) * 50 + '%'; bar.querySelector('.mixFill').style.width = p; bar.querySelector('.mixKnob').style.left = p; };
+    pm.addEventListener('pointerdown', e => { if (!e.target.closest('.mix')) return; e.stopPropagation(); on = true; try { pm.setPointerCapture(e.pointerId); } catch (_) { } set(e); });
+    pm.addEventListener('pointermove', e => { if (on) set(e); });
+    const off = () => { on = false; }; pm.addEventListener('pointerup', off); pm.addEventListener('pointercancel', off); }
   { let dx0 = null; const cr = $('creator');
     cr.addEventListener('pointerdown', e => { if (e.target.closest('.panel')) return; dx0 = e.clientX; try { cr.setPointerCapture(e.pointerId); } catch (_) { } });
     cr.addEventListener('pointermove', e => { if (dx0 == null) return; PV.drag += (e.clientX - dx0) * 0.012; dx0 = e.clientX; });
@@ -150,6 +156,8 @@ function titleScreen() {
   if (fsOK) items.push({ label: fsLabel, cls: 'alt', action: toggleFullscreen });
   items.push({ label: soundLabel, cls: 'alt', action: toggleSound });
   items.push({ label: goreLabel, cls: 'red', action: toggleGore });
+  // music <-> sound fx balance: arrows / left-right step it, tap or drag the bar to set it
+  items.push({ label: () => 'MUSIC <i class="mix noclick"><i class="mixFill" style="width:' + ((Snd.mix + 1) * 50) + '%"></i><i class="mixKnob" style="left:' + ((Snd.mix + 1) * 50) + '%"></i></i> SOUND FX', left: () => Snd.setMix(Snd.mix - 0.1), right: () => Snd.setMix(Snd.mix + 0.1) });
   items.push({ label: 'EXIT TO ARCADE', cls: 'red', action: exitToArcade });
   menu('titleMenu', items);
   $('titleNote').innerHTML = signedIn() ? 'SIGNED IN. YOUR GAME SAVES TO YOUR ACCOUNT.' : has ? 'PLAYING AS A GUEST: YOUR SAVE LIVES ON THIS DEVICE ONLY.<br>SIGN IN SO YOU DON\'T LOSE IT.' : 'PLAYING AS A GUEST: SIGN IN TO KEEP YOUR SAVE ON ANY DEVICE.';
@@ -751,10 +759,13 @@ function pause() {
   if (fsOK) items.push({ label: fsLabel, cls: 'alt', action: toggleFullscreen });
   items.push({ label: soundLabel, cls: 'alt', action: toggleSound });
   items.push({ label: goreLabel, cls: 'red', action: toggleGore });
+  // music <-> sound fx balance: arrows / left-right step it, tap or drag the bar to set it
+  items.push({ label: () => 'MUSIC <i class="mix noclick"><i class="mixFill" style="width:' + ((Snd.mix + 1) * 50) + '%"></i><i class="mixKnob" style="left:' + ((Snd.mix + 1) * 50) + '%"></i></i> SOUND FX', left: () => Snd.setMix(Snd.mix - 0.1), right: () => Snd.setMix(Snd.mix + 0.1) });
   items.push({ label: () => signedIn() ? 'ACCOUNT' : 'SIGN IN', cls: 'alt', action: () => window.NBScores && window.NBScores.account({ game: GAME_ID, onClose: () => pause() }) });
   items.push({ label: 'QUIT TO TITLE', cls: 'red', action: () => { if (G.mission) endJob(); titleScreen(); } });
   items.push({ label: 'EXIT TO ARCADE', cls: 'red', action: exitToArcade });
   menu('pauseMenu', items, { back: resume });
+
   $('pauseNote').textContent = G.mission ? 'JOB: ' + jobInfo(G.mission.id).name : '';
   $('pauseHelp').innerHTML = helpText();
 }

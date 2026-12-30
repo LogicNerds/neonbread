@@ -6,6 +6,8 @@ import { lsGet, lsSet } from './state.js';
 export const Snd = {
   ctx: null, master: null, sfxBus: null, musBus: null, unlocked: false,
   muted: lsGet(MUTE_KEY) === '1',
+  // music vs sound effects: -1 = all music, 0 = the normal mix, +1 = all sound effects (pause menu slider)
+  mix: Math.max(-1, Math.min(1, parseFloat(lsGet('copsrobbers_mix')) || 0)),
   music: { on: false, next: 0, step: 0, timer: 0 },
   // the real music: mp3s streamed through the music bus (so the mute and mix apply on phones too)
   TRACKS: { title: { src: 'audio/title.mp3', vol: 1.0 }, game: { src: 'audio/game.mp3', vol: 0.75 } },
@@ -16,8 +18,8 @@ export const Snd = {
     try {
       this.ctx = new (window.AudioContext || window.webkitAudioContext)();
       this.master = this.ctx.createGain(); this.master.gain.value = this.muted ? 0 : 0.6; this.master.connect(this.ctx.destination);
-      this.sfxBus = this.ctx.createGain(); this.sfxBus.gain.value = 1; this.sfxBus.connect(this.master);
-      this.musBus = this.ctx.createGain(); this.musBus.gain.value = 0.32; this.musBus.connect(this.master);
+      this.sfxBus = this.ctx.createGain(); this.sfxBus.gain.value = this.mixK().sfx; this.sfxBus.connect(this.master);
+      this.musBus = this.ctx.createGain(); this.musBus.gain.value = 0.32 * this.mixK().mus; this.musBus.connect(this.master);
       this.unlocked = true;
       this.applyTrack();
     } catch (e) { }
@@ -43,6 +45,12 @@ export const Snd = {
   },
   // the tab went to the background: pause the music (phones keep <audio> playing otherwise)
   pauseAll(on) { for (const k in this.tr) { const t = this.tr[k]; if (on) t.a.pause(); else if (k === this.cur) t.a.play().catch(() => { }); } },
+  mixK() { const m = this.mix; return { mus: m > 0 ? 1 - m : 1, sfx: m < 0 ? 1 + m : 1 }; },
+  setMix(v) {
+    this.mix = Math.max(-1, Math.min(1, Math.round(v * 20) / 20)); lsSet('copsrobbers_mix', String(this.mix));
+    if (!this.ctx) return; const k = this.mixK(), t = this.ctx.currentTime;
+    this.musBus.gain.setTargetAtTime(0.32 * k.mus, t, 0.03); this.sfxBus.gain.setTargetAtTime(k.sfx, t, 0.03);
+  },
   setMuted(m) {
     this.muted = m; lsSet(MUTE_KEY, m ? '1' : '0');
     if (this.master) this.master.gain.setTargetAtTime(m ? 0 : 0.6, this.ctx.currentTime, 0.02);
