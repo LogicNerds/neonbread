@@ -51,12 +51,14 @@ export const HOME3D = {
   studio: {
     ox: 3200, h: 3.6, name: 'FLATS STUDIO',
     rooms: [RM(-7, -5, 7, 5, '#8a7058', '#e8e0d0'), RM(3, -5, 7, -1, '#d8dde0', '#c8d8e0', { ft: 'tile' }), RM(-15.4, -5, -7, 5, '#4a4a4e', '#8a8a90', { garage: true })],
-    doors: [[0, 5, 2, 'front'], [3, -3, 1.4], [-7, 2, 2]],
-    furn: [['bed', -6.6, -4.6, -4.2, -1.6, '#3a5a8a'], ['closet', -6.8, 0.2, -6.2, 2.8], ['desk', -2.4, -4.8, 1.6, -3.8], ['laptop', -2, -4.6, -1.2, -4.1], ['papers', 0.6, -4.6, 1.2, -4.1],
-      ['couch', -1.6, 2.8, 1.6, 3.8, '#5a4a7a'], ['tv', -1, -1, 1, -0.6], ['rug', -2, 0, 2, 2.6, '#7a3a3a'], ['counter', 0, 4.1, 2.6, 4.9], ['fridge', 2.6, 4, 3.4, 4.9],
-      ['safe', -6.8, -1.2, -6.2, -0.4], ['board', 5, 4.85, 6.6, 4.95], ['crate', -6.6, 3.6, -5.6, 4.6], ['duffel', -6.5, 3.7, -5.7, 4.5],
-      ['toilet', 5.8, -4.6, 6.6, -3.8], ['sink', 3.4, -4.8, 4.6, -4.3], ['plant', 6.2, 0, 6.8, 0.6]],
-    obj: [['stash', -5.6, -0.8], ['closet', -5.4, 1.5, Math.PI / 2], ['laptop', -1.6, -3.1], ['property', 0.9, -3.1, 'NEWSPAPER (PROPERTY + MARKET)'], ['board', 5.8, 4, 'CORKBOARD (STREET JOBS)'], ['shop', -5.4, 3.4, 'SUPPLIER\'S BAG (SHOP)'], ['bed', -4, -3], ['tv', 0, 3.2], ['garage', -14.8, -4.4]],
+    doors: [[0, 5, 2, 'front'], [3, -3, 1.4], [-7, 0, 2]],
+    // a clear walk in from the door; bed + desk along the back, the couch and TV off to the left, kitchen on the right wall
+    furn: [['bed', -6.4, -4.7, -3.6, -2, '#3a5a8a'], ['safe', -3.2, -4.8, -2.4, -4.2], ['desk', -1.2, -4.8, 2.8, -3.8], ['laptop', -0.8, -4.6, 0, -4.1], ['papers', 1.8, -4.6, 2.4, -4.1],
+      ['tv', -5, -1.4, -3, -1], ['rug', -5.6, -0.6, -2.4, 1.6, '#7a3a3a'], ['couch', -5.6, 1.8, -2.4, 2.8, '#5a4a7a'],
+      ['board', -5.2, 4.85, -3.6, 4.95], ['crate', -6.7, 3.8, -5.7, 4.7], ['duffel', -6.6, 3.9, -5.8, 4.6],
+      ['counter', 6.1, 0.8, 6.85, 3.6], ['fridge', 6, 3.8, 6.85, 4.8], ['closet', 3.4, -0.85, 5.8, -0.3], ['plant', 6.1, -0.8, 6.7, -0.2],
+      ['toilet', 5.8, -4.6, 6.6, -3.8], ['sink', 3.4, -4.8, 4.6, -4.3]],
+    obj: [['stash', -2.8, -3.4], ['closet', 4.6, 0.6, 0], ['laptop', -0.4, -3.1], ['property', 2.1, -3.1, 'NEWSPAPER (PROPERTY + MARKET)'], ['board', -4.4, 4.1, 'CORKBOARD (STREET JOBS)'], ['shop', -6.2, 3.1, 'SUPPLIER\'S BAG (SHOP)'], ['bed', -5, -1.4], ['tv', -4, 1.2], ['garage', -14.8, -4.4]],
   },
   // a docks loft: one big brick-and-concrete space, big windows, a pool table and a trophy wall
   loft: {
