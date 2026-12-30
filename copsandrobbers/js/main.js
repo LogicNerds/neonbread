@@ -561,7 +561,7 @@ function resetAfterOver() {
   if (G.player.car) { if (G.player.dead) exitCar(true); else G.player.car.v = 0; }
   if (G.player.dead) {
     clearWorld(); clearDecals();
-    G.player.dead = false; G.player.hp = 100; G.player.m.body.rotation.x = 0; G.player.m.body.position.y = 0; G.player.m.root.visible = true;
+    G.player.dead = false; G.player.hp = 100; G.player.knock = 0; G.player.carHitCd = 0; G.player.m.body.rotation.x = 0; G.player.m.body.position.y = 0; G.player.m.root.visible = true;
     const P = homePlace(G.at || G.save.home); G.player.x = P.x + Math.sin(P.a) * 1.2; G.player.z = P.z + Math.cos(P.a) * 1.2; G.player.a = P.a; G.camYaw = P.a;
   }
 }

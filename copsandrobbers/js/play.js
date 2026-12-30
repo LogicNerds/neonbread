@@ -18,7 +18,7 @@ const right = a => [-Math.cos(a), Math.sin(a)];
 export function makePlayer(x, z, a) {
   const pl = G.player = {
     x, z, a, y: 0, hp: T.playerHp, armor: 0, dead: false, car: null, m: null, weapon: 'fists',
-    shootT: 0, punch: 0, sinceShot: 9, hurtT: 0, ph: 0, spd: 0, aimT: 0, kind: 'player', target: null, hold: null,
+    shootT: 0, punch: 0, sinceShot: 9, hurtT: 0, knock: 0, carHitCd: 0, kbx: 0, kbz: 0, ph: 0, spd: 0, aimT: 0, kind: 'player', target: null, hold: null,
   };
   pl.armor = G.save.armor || 0;
   if (G.save.hp > 0) pl.hp = Math.min(T.playerHp, G.save.hp);
@@ -199,6 +199,7 @@ export function chopPrice(c) { return Math.max(50, Math.round((CARS[c.type].sell
 
 export function enterCar(c) {
   const pl = G.player;
+  if (pl.knock > 0) { pl.knock = 0; pl.m.body.rotation.x = 0; pl.m.body.position.y = 0; }
   if (c.driver === 'npc') {
     ejectDriver(c, true);
     if (!c.mission) crime(c.cop ? 'hitCop' : 'carjack', c.x, c.z);
@@ -327,7 +328,9 @@ export function updatePlayer(dt) {
   const pl = G.player;
   if (pl.dead) return;
   pl.sinceShot += dt; pl.shootT -= dt; pl.quietT = Math.max(0, (pl.quietT || 0) - dt);
-  if (!pl.car && R.head) R.head.visible = false;   // headlights only while you're driving pl.punch = Math.max(0, pl.punch - dt * 2.5); pl.hurtT = Math.max(0, pl.hurtT - dt);
+  if (!pl.car && R.head) R.head.visible = false;   // headlights only while you're driving
+  pl.punch = Math.max(0, pl.punch - dt * 2.5); pl.hurtT = Math.max(0, pl.hurtT - dt);
+  pl.carHitCd = Math.max(0, (pl.carHitCd || 0) - dt);
   if (pl.ejectFromDead && pl.car) { pl.ejectFromDead = false; exitCar(true); }
   pl.ejectFromDead = false;
   // weapon swap
@@ -341,7 +344,7 @@ export function updatePlayer(dt) {
   const acts = interactions();
   acts.sort((a, b) => (b.pri || 0) - (a.pri || 0));
   G.hud.prompt = pl.hold || G.actionLock || !acts.length || acts[0].pri === -1 ? '' : acts[0].label;   // "GET OUT" works but isn't shown
-  if (In.actionE && !pl.hold && !G.actionLock && acts.length && performance.now() > (G.actBlockUntil || 0)) acts[0].fn();
+  if (In.actionE && !(pl.knock > 0) && !pl.hold && !G.actionLock && acts.length && performance.now() > (G.actBlockUntil || 0)) acts[0].fn();
   // hold-to-finish jobs (robbing, looting): stay in range
   if (pl.hold) {
     const h = pl.hold;
@@ -362,6 +365,7 @@ export function updatePlayer(dt) {
 }
 function onFoot(dt) {
   const pl = G.player, m = pl.m;
+  if (pl.knock > 0) { knockedDown(dt); return; }
   const [fx, fz] = fwd(G.camYaw), [rx, rz] = right(G.camYaw);
   let wx = fx * In.my + rx * In.mx, wz = fz * In.my + rz * In.mx;
   const mag = Math.min(1, Math.hypot(In.mx, In.my));
@@ -386,13 +390,42 @@ function onFoot(dt) {
     if (dist2(c.x, c.z, pl.x, pl.z) > 16) continue;
     const [cfx, cfz] = fwd(c.a), o = c.C.len / 2 - c.C.wid / 2, rr = c.C.wid / 2 + 0.4;
     for (const s of [1, -1, 0]) { const cx = c.x + cfx * o * s, cz = c.z + cfz * o * s, d2 = dist2(pl.x, pl.z, cx, cz); if (d2 < rr * rr && d2 > 1e-6) { const d = Math.sqrt(d2), k = (rr - d) / d; pl.x += (pl.x - cx) * k; pl.z += (pl.z - cz) * k; } }
-    // getting run over
-    if (Math.abs(c.v) > 5 && c.driver && dist2(c.x, c.z, pl.x, pl.z) < (c.C.len / 2 + 0.4) ** 2) { hurtPlayer(Math.abs(c.v) * 2.2, null); c.v *= 0.6; Snd.sfx('bump'); const [ax, az] = fwd(c.a); pl.x += ax * 1.2; pl.z += az * 1.2; }
+    // getting hit by a car: one hit, you go flying off to the side and land on your back; the car keeps going
+    if (Math.abs(c.v) > 5 && c.driver && !pl.carHitCd && carTouches(c, pl.x, pl.z, 0.45)) carHit(c);
   }
   pl.y = groundY(pl.x, pl.z);
   pl.ph += dt * (sp > 3 ? 11 : 7);
   m.gun.visible = armed;
   animPerson(m, pl.ph, clamp(sp / 4, 0, 1), pl.aimT > 0 && armed ? (pl.weapon === 'pistol' ? 1 : 2) : 0, pl.punch);
+  m.root.position.set(pl.x, pl.y, pl.z); m.root.rotation.y = pl.a;
+}
+const carTouches = (c, x, z, pad) => { const [cfx, cfz] = fwd(c.a), o = c.C.len / 2 - c.C.wid / 2, rr = c.C.wid / 2 + pad; return [1, -1, 0].some(s => dist2(x, z, c.x + cfx * o * s, c.z + cfz * o * s) < rr * rr); };
+function carHit(c) {
+  const pl = G.player, sp = Math.abs(c.v), [cfx, cfz] = fwd(c.a);
+  hurtPlayer(sp * 2.2, null); Snd.sfx('bump'); G.shake = Math.max(G.shake || 0, 0.25);
+  pl.carHitCd = 2.2;   // one hit per run-in: nothing else can hit you until you're back up
+  if (pl.dead) return;
+  // thrown off to the side the car isn't going, carried a little along with it
+  const side = (pl.x - c.x) * cfz - (pl.z - c.z) * cfx >= 0 ? 1 : -1, dir = Math.sign(c.v) || 1;
+  let kx = cfz * side + cfx * dir * 0.5, kz = -cfx * side + cfz * dir * 0.5; const n = Math.hypot(kx, kz) || 1; kx /= n; kz /= n;
+  const push = Math.min(11, 4 + sp * 0.3);
+  pl.kbx = kx * push; pl.kbz = kz * push;
+  pl.a = Math.atan2(-kx, -kz);   // facing the car, so you go down on your back
+  pl.knock = 1.4; pl.knockT = 0; pl.hold = null; pl.aimT = 0;
+  if (c.driver === 'npc' && c.ai === 'traffic') c.flee = 0;   // they don't stop for you
+}
+function knockedDown(dt) {
+  const pl = G.player, m = pl.m;
+  pl.knock -= dt; pl.knockT = (pl.knockT || 0) + dt;
+  // slide out of the way, slowing fast
+  const r = pushOut(pl.x + pl.kbx * dt, pl.z + pl.kbz * dt, 0.35); pl.x = r.x; pl.z = r.z;
+  const f = Math.max(0, 1 - dt * 5); pl.kbx *= f; pl.kbz *= f; pl.vx = pl.vz = 0;
+  // fall back fast, lie there, get up in the last 0.3s
+  const k = Math.min(1, pl.knockT * 6) * Math.min(1, Math.max(0, pl.knock) / 0.3);
+  m.body.rotation.x = -Math.PI / 2 * k; m.body.position.y = 0.15 * k;
+  if (pl.knock <= 0) { pl.knock = 0; m.body.rotation.x = 0; m.body.position.y = 0; }
+  pl.y = groundY(pl.x, pl.z);
+  m.gun.visible = false;
   m.root.position.set(pl.x, pl.y, pl.z); m.root.rotation.y = pl.a;
 }
 function shoot(inCar) {
