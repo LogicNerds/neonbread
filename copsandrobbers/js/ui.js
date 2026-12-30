@@ -339,12 +339,25 @@ export function drawHud(dt) {
   }
   // a big DONE / MISSED banner under the objective (street opportunities)
   const bn = G.hud.banner;
-  if (bn && bn.t > 0) {
+  if (bn && bn.t > 0 && G.mode === 'play') {   // waits while you're home / in a menu, so you always see it when you come back out
     bn.t -= dt; g.globalAlpha = Math.min(1, bn.t);
-    const by = objBottom + 14 * S;
-    txt(g, bn.text, bx, by, 24 * S, bn.col, 'center', true, 800);
-    txt(g, bn.sub, bx, by + 38 * S, 13 * S, '#ffffff', 'center');
-    g.globalAlpha = 1; objBottom = by + 64 * S;
+    if (bn.big) {
+      // big and centered: OPPORTUNITY COMPLETE / the payout / a line under it
+      bn.age = (bn.age || 0) + dt; const pop = 1 + 0.25 * Math.max(0, 1 - bn.age * 5);
+      const cy = H * 0.42, pw = Math.min(W * 0.62, 560 * S), ph = (bn.amt ? 150 : 104) * S;
+      g.fillStyle = 'rgba(6,8,18,.78)'; rrect(g, W / 2 - pw / 2, cy - ph / 2, pw, ph, 18 * S); g.fill();
+      g.strokeStyle = bn.col; g.lineWidth = 2 * S; rrect(g, W / 2 - pw / 2, cy - ph / 2, pw, ph, 18 * S); g.stroke();
+      let y = cy - ph / 2 + 14 * S;
+      txt(g, bn.text, W / 2, y, 20 * S * pop, bn.col, 'center', true, 800); y += 34 * S;
+      if (bn.amt) { txt(g, bn.amt, W / 2, y, 36 * S * pop, '#ffffff', 'center', true, 800); y += 56 * S; }
+      if (bn.sub) txt(g, bn.sub, W / 2, y, 12 * S, '#c8cce0', 'center', true, 600);
+    } else {
+      const by = objBottom + 14 * S;
+      txt(g, bn.text, bx, by, 24 * S, bn.col, 'center', true, 800);
+      txt(g, bn.sub, bx, by + 38 * S, 13 * S, '#ffffff', 'center');
+      objBottom = by + 64 * S;
+    }
+    g.globalAlpha = 1;
   }
   // area banner
   if (G.hud.areaT > 0) { G.hud.areaT -= dt; const al = Math.min(1, G.hud.areaT); g.globalAlpha = al; txt(g, G.hud.area, W / 2, Math.max(H * 0.2, objBottom + 12 * S), 26 * S, '#ffffff', 'center'); g.globalAlpha = 1; }

@@ -282,8 +282,7 @@ function buy(price, fn, again) {
 // ---------------------------------------------------------------- home
 function enterHome(id) {
   if (G.mission) { toast('FINISH THE JOB FIRST (OR QUIT IT FROM PAUSE)', '#ffd23a'); return; }
-  clearOpp();
-  G.at = id || G.save.home; G.save.home = G.at;   // you come back out (and start next time) where you went in
+  G.at = id || G.save.home; G.save.home = G.at;   // a street opportunity carries on (going home clears the heat it needs you to lose)   // you come back out (and start next time) where you went in
   G.homeNote = heatLevel() >= 1 ? 'YOU MADE IT HOME. HEAT\'S OFF.' : '';
   Snd.sfx('door');
   G.save.armor = Math.round(G.player.armor);   // home doesn't heal: food, snacks and the hospital do
@@ -826,5 +825,5 @@ function over(kind) {
 
 // ---------------------------------------------------------------- go
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
-window.__CR = { G, R, CITY, MX, startJob, jobsMenu }; window.__SND = Snd;
+window.__CR = { G, R, CITY, MX, startJob, jobsMenu, homePlace }; window.__SND = Snd;
 void THREE; void canPay; void angTo; void listBack;

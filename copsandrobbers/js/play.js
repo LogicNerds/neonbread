@@ -116,7 +116,7 @@ function interactions() {
       if (dist2(c.x, c.z, gs.x, gs.z) < 30 && !c.cop && !c.mission && !G.mission) out.push({ label: 'STORE IT IN THE ' + HOMES[id].name + ' GARAGE (' + gar(id).length + '/' + capOf(id) + ')', fn: () => storeCar(id) });
     }
     const ch = chopSpot();
-    if (dist2(c.x, c.z, ch.x, ch.z) < 36 && !c.owned && !c.cop && !(G.mission && G.mission.usesChop)) out.push({ label: 'SELL IT TO ' + NAMES.chop + ' (' + fmt$(chopPrice(c)) + ')', fn: sellToChop });
+    if (dist2(c.x, c.z, ch.x, ch.z) < 36 && !c.owned && !c.cop && !(G.mission && G.mission.usesChop) && !(G.opp && G.opp.car === c)) out.push({ label: 'SELL IT TO ' + NAMES.chop + ' (' + fmt$(chopPrice(c)) + ')', fn: sellToChop });
     // your auto body shop: drive up for a free respray that drops 2 stars
     const ab = CITY.places.autobody;
     if (ab && G.save.biz.autobody && heatLevel() >= 1 && dist2(c.x, c.z, ab.x, ab.z) < 64) out.push({ label: G.t < (G.resprayT || 0) ? 'RESPRAY READY IN ' + Math.ceil(G.resprayT - G.t) + 'S' : 'RESPRAY IT (DROPS 2 STARS)', pri: 4, fn: respray });
@@ -133,7 +133,7 @@ function interactions() {
     if (p.kind === 'buyer' && sellable()) out.push({ label: 'SELL ' + PRODUCT[sellable()].name + ' (' + fmt$(salePrice(sellable(), p)) + ')', fn: () => sellTo(p), pri: 2 });
     else if (p.kind === 'ped' && p.state !== 'handsup' && p.state !== 'flee') {
       // anyone might buy: offer first; if they say no you can mug them or walk away
-      if (sellable() && !p.asked) out.push({ label: 'OFFER ' + PRODUCT[sellable()].name + ' (' + fmt$(offerPrice(sellable(), p)) + ')', fn: () => offer(p), pri: 0.5 });
+      if (sellable() && !p.asked && !p.noOffer) out.push({ label: 'OFFER ' + PRODUCT[sellable()].name + ' (' + fmt$(offerPrice(sellable(), p)) + ')', fn: () => offer(p), pri: 0.5 });
       else out.push({ label: p.asked === 'no' ? 'MUG THEM (OR WALK AWAY)' : 'MUG', fn: () => mug(p), pri: 0 });
     }
   }
