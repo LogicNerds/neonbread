@@ -326,6 +326,15 @@ export function drawHud(dt) {
     lines.forEach((l, i) => txt(g, l, bx, oy + (6 + i * 21) * S, 13 * S, '#ffd23a', 'center'));
     objBottom = oy + oh;
   }
+  // a big DONE / MISSED banner under the objective (street opportunities)
+  const bn = G.hud.banner;
+  if (bn && bn.t > 0) {
+    bn.t -= dt; g.globalAlpha = Math.min(1, bn.t);
+    const by = objBottom + 14 * S;
+    txt(g, bn.text, bx, by, 24 * S, bn.col, 'center', true, 800);
+    txt(g, bn.sub, bx, by + 38 * S, 13 * S, '#ffffff', 'center');
+    g.globalAlpha = 1; objBottom = by + 64 * S;
+  }
   // area banner
   if (G.hud.areaT > 0) { G.hud.areaT -= dt; const al = Math.min(1, G.hud.areaT); g.globalAlpha = al; txt(g, G.hud.area, W / 2, Math.max(H * 0.2, objBottom + 12 * S), 26 * S, '#ffffff', 'center'); g.globalAlpha = 1; }
   // ---- toasts
