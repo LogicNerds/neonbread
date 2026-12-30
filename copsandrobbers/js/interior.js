@@ -135,6 +135,18 @@ export const ROOMS = {
     walk: [[-6, -3.6], [0, -3.6], [6, -3.6], [-8, 2], [8, 0], [0, 4.6], [-4, 6.2], [4, 6.2]],
     guardSpots: [[-10, -3.8], [9.6, 4.8]],
   },
+  // a rival crew's stash house (STASH HOUSE job): crates, a table with the product, guards on a route
+  stash: {
+    ox: 1900, oz: 0, w: 22, d: 16, name: 'STASH HOUSE', wall: '#8a8a80', back: 'bare', crates: true, noRob: true, dark: true,
+    clerk: [0, -6.6], counter: [-3, -5.6, 3, -4.8], register: [0, -4.8],
+    shelves: [[-9, -6, -7.4, -2], [7.4, -6, 9, -2], [-4.5, 1, -3, 4.5], [3, 1, 4.5, 4.5], [-10, 3, -8.6, 6.5]],
+    fixtures: [[-1.2, -0.4, 1.2, 0.8, 'table']],
+    loot: [],
+    stock: [0, -3.8],
+    walk: [[0, 0]],
+    guardSpots: [[-7, -2.2], [7, -2.2], [7, 2.6], [-7, 2.6]],
+    guardRoute: [[-7, -2.2], [7, -2.2], [7, 2.6], [-7, 2.6]],
+  },
   // the corner store's back office (THE BACK ROOM job): a desk and the safe
   office: {
     ox: 1800, oz: 0, w: 9, d: 8, name: 'BACK OFFICE', wall: '#d8c8a8', back: 'none', noRob: true,
@@ -176,7 +188,8 @@ export function buildRooms() {
     pb.box(ox + c1, 0, oz - hd, ox + c1 + 0.4, 1.05, oz + cz1, '#5a3a24'); addCol(ox + c1, oz - hd, ox + c1 + 0.4, oz + cz1, 1.1);
     pb.box(ox + c0 - 0.4, 0, oz - hd, ox + c0, 1.05, oz + cz1, '#5a3a24'); addCol(ox + c0 - 0.4, oz - hd, ox + c0, oz + cz1, 1.1);
     const [rx, rz] = rm.register;
-    pb.box(ox + rx - 0.35, 1.12, oz + rz - 0.55, ox + rx + 0.35, 1.45, oz + rz - 0.15, '#2a2a30'); pb.box(ox + rx - 0.25, 1.45, oz + rz - 0.5, ox + rx + 0.25, 1.6, oz + rz - 0.35, '#3a8a5a');
+    if (rm.crates) { for (let i = -2; i <= 2; i++) pb.box(ox + rx + i * 0.5 - 0.2, 1.12, oz + rz - 0.6, ox + rx + i * 0.5 + 0.2, 1.3, oz + rz - 0.2, i % 2 ? '#e8e8e0' : '#4a8a3a'); }
+    else { pb.box(ox + rx - 0.35, 1.12, oz + rz - 0.55, ox + rx + 0.35, 1.45, oz + rz - 0.15, '#2a2a30'); pb.box(ox + rx - 0.25, 1.45, oz + rz - 0.5, ox + rx + 0.25, 1.6, oz + rz - 0.35, '#3a8a5a'); }
     // back wall behind the counter: shelving, a pizza oven, or a window onto the wash bay
     if (rm.back === 'oven') {
       pb.box(ox + c0 + 1, 0, oz - hd, ox + c0 + 5, 2.4, oz - hd + 1.2, '#8a4a2a'); pb.box(ox + c0 + 1.8, 0.9, oz - hd + 1.18, ox + c0 + 4.2, 1.7, oz - hd + 1.22, '#ff7a1a', 0, 'n');
@@ -184,6 +197,7 @@ export function buildRooms() {
       pb.box(ox + c0 + 6, 0, oz - hd, ox + c1, 0.95, oz - hd + 0.8, '#c8c8cc'); pb.box(ox + c0 + 6, 1.6, oz - hd, ox + c1, 1.65, oz - hd + 0.5, '#7a5a3a');
       for (let x = c0 + 6.2; x < c1 - 0.3; x += 0.7) pb.box(ox + x, 1.65, oz - hd + 0.1, ox + x + 0.5, 1.95, oz - hd + 0.4, pick(['#e8c030', '#c81e1e', '#4aa84a']));
       addCol(ox + c0 + 1, oz - hd, ox + c0 + 5, oz - hd + 1.2, 2.4);
+    } else if (rm.back === 'bare') {
     } else if (rm.back === 'none') {
       pb.box(ox - hw + 2, 1.2, oz - hd + 0.01, ox - hw + 6, 3, oz - hd + 0.05, '#4aa8c8', 0, 's'); pb.box(ox + hw - 6, 1.2, oz - hd + 0.01, ox + hw - 2, 3, oz - hd + 0.05, '#d81e1e', 0, 's');
     } else if (rm.back === 'window') {
@@ -195,6 +209,10 @@ export function buildRooms() {
     }
     // aisle shelves with products
     for (const [x0, z0, x1, z1] of rm.shelves) {
+      if (rm.crates) {   // wooden crate stacks
+        for (let z = z0; z < z1 - 0.05; z += 1.1) for (let y = 0; y < 2; y += 0.9) pb.box(ox + x0, y, oz + z, ox + x1, y + 0.86, oz + Math.min(z1, z + 1.05), pick(['#8a6a3a', '#7a5a2e', '#9a7a44']));
+        addCol(ox + x0, oz + z0, ox + x1, oz + z1, 1.8); continue;
+      }
       pb.box(ox + x0, 0, oz + z0, ox + x1, 1.8, oz + z1, '#8a8a90');
       addCol(ox + x0, oz + z0, ox + x1, oz + z1, 1.8);
       for (let y = 0.25; y < 1.7; y += 0.5) for (let z = z0 + 0.15; z < z1 - 0.2; z += 0.42) {
@@ -296,7 +314,7 @@ function spawnPeople(rm, opt) {
   for (let i = 0; i < ng; i++) {
     const [gx, gz] = L(...rm.guardSpots[i % rm.guardSpots.length]);
     const g = addPerson('guard', gx, gz, { gender: Math.random() < 0.3 ? 'f' : 'm', skin: pick(SKINS), hair: 'short', hairCol: pick(HAIR_COLS), shirt: '#5a5e66', pants: '#1a1a1e', hat: 'cap', capCol: '#1a1a1e' }, { state: 'idle', noDespawn: true, weapon: 'pistol', cash: irand(20, 60) });
-    g.room = true; g.hp = g.hpMax = 70; g.ri = rm.guardRoute ? (i * 2) % rm.guardRoute.length : 0;   // two guards walk the route from opposite corners
+    g.room = true; g.hp = g.hpMax = 70; g.ri = rm.guardRoute ? (ng <= 2 ? i * 2 : i) % rm.guardRoute.length : 0;   // two guards walk the route from opposite corners
     g.patrol = !!(opt.closed && rm.guardRoute);
   }
 }
@@ -444,7 +462,7 @@ export function roomHit(p, by) {
   I.panic = true;
   if (p.kind === 'guard') { p.hostile = true; p.state = 'fight'; }
   if (p.kind === 'customer') { if (p.pers === 'hero') { p.state = 'cower'; p.pers = 'cower'; } }
-  if (by === G.player) aggroGuards();
+  if (by === G.player && !(G.player.quietT > 0)) aggroGuards();   // a silenced hit only sets off the one you hit
 }
 
 // ---------------------------------------------------------------- AI for clerk / customers / guards
@@ -511,7 +529,7 @@ export function roomAI(p, dt) {
         const route = rm.guardRoute, [gx, gz] = [rm.ox + route[p.ri][0], rm.oz + route[p.ri][1]];
         if (dist2(p.x, p.z, gx, gz) < 0.5) p.ri = (p.ri + 1) % route.length; else walk(gx, gz, 1.4);
         const ahead = Math.abs(angWrap(angTo(p.x, p.z, tx, tz) - p.a)) < 0.9;
-        if (d < 11 && ahead && rayHit(p.x, p.z, tx, tz, 1.3) >= 0.99) { p.hostile = true; toast('THE GUARD SPOTTED YOU', '#ff6a6a'); Snd.sfx('alarm'); }
+        if (I.t > 2.5 && d < 11 && ahead && rayHit(p.x, p.z, tx, tz, 1.3) >= 0.99) { p.hostile = true; toast('THE GUARD SPOTTED YOU', '#ff6a6a'); Snd.sfx('alarm'); }
       } else if (armedNear(p, 12)) { p.hostile = true; }
       return;
     }

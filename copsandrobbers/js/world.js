@@ -588,7 +588,7 @@ function updatePed(p, dt) {
     return;
   }
   if (p.state === 'stand' || p.kind === 'buyer' || p.kind === 'debtor' || p.kind === 'npc') {
-    if (p.home && dist2(p.x, p.z, p.home[0], p.home[1]) > 1) walkTo(p, p.home[0], p.home[1], 1.6, dt);
+    if (p.home && dist2(p.x, p.z, p.home[0], p.home[1]) > 1) walkTo(p, p.home[0], p.home[1], p.homeSpd || 1.6, dt);
     else if (p.faceP) p.a += angWrap(angTo(p.x, p.z, G.player.x, G.player.z) - p.a) * Math.min(1, dt * 4);
     return;
   }
@@ -862,6 +862,21 @@ export function chaseScript(c, dt) {
     c.shootT = (c.shootT || rand(1, 2)) - dt;
     if (c.shootT <= 0) { c.shootT = rand(1.0, 1.6); const [rx, rz] = right(c.a); fire({ x: c.x, z: c.z, car: c, kind: 'gang' }, 'pistol', c.x + rx * 0.6, 1.4, c.z + rz * 0.6, tx, pl.car ? 0.9 : 1.1, tz, 3); }
   }
+}
+// a car that drives to c.goal = [x, z] over the road graph (street racers). c.goalK scales its speed
+export function goScript(c, dt) {
+  if (!c.goal) { c.v *= 0.95; return; }
+  const [tx, tz] = c.goal, d = dist(c.x, c.z, tx, tz);
+  const los = d < 40 && rayHit(c.x, c.z, tx, tz, 1) >= 0.98;
+  let wx, wz;
+  if (los) { wx = tx; wz = tz; c.node = null; }
+  else { if (!c.node) routeFrom(c); if (dist2(c.x, c.z, c.wp[0], c.wp[1]) < 10) advanceRoute(c, [tx, tz]); wx = c.wp[0]; wz = c.wp[1]; }
+  const da = angWrap(angTo(c.x, c.z, wx, wz) - c.a);
+  let target = c.C.spd * (c.goalK || 1);
+  if (Math.abs(da) > 0.6) target *= 0.55;
+  stuck(c, dt, target);
+  if (c.revT > 0) { c.revT -= dt; drive(c, -Math.sign(da) || 1, -6, dt); return; }
+  drive(c, clamp(da * 2.5, -1, 1), target, dt);
 }
 function spawnCrewFor(c) {
   if (c.crew.some(p => !p.dead)) return;
