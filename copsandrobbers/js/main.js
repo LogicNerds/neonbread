@@ -3,13 +3,14 @@
 import { THREE, R, initRenderer, resize, buildTextures, initFX, updateFX, clearDecals, setTimeOfDay, animMarker, disposeGroup } from './gfx.js';
 import { buildCity, CITY } from './city.js';
 import { G, $, fmt$, isCoarse, dist2, lsGet, lsSet, pick, irand, rand, dist, angTo } from './state.js';
-import { NAMES, GORE_KEY, GAME_ID, WEAPONS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, BIZ_CAP_HOURS, CRED, xpFor, HOODS, ARSENAL_MAX, HOT_SELL, HOT_CLEAN, PAWN_HOT, SILENCER_PRICE, BOTTLE_PACK, DRILL_PRICE, BANK_COOLDOWN, FOOD, SNACKS, SNACK_MAX, HOSPITAL_PRICE } from './config.js';
+import { NAMES, GORE_KEY, GAME_ID, WEAPONS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, BIZ_CAP_HOURS, CRED, xpFor, HOODS, ARSENAL_MAX, HOT_SELL, HOT_CLEAN, PAWN_HOT, SILENCER_PRICE, BOTTLE_PACK, DRILL_PRICE, BANK_COOLDOWN, JOB_CD, BOARD_SIZE, BOARD_SHUFFLE, FOOD, SNACKS, SNACK_MAX, HOSPITAL_PRICE } from './config.js';
 import { Snd } from './audio.js';
 import { In, initInput, pollInput, releaseLock, requestLock, resetTouchSticks, takeMenu } from './input.js';
 import { updateWorld, manageSpawns, clearWorld, clearHeat, heatLevel, addCar, addPerson, toast, GANG_LOOK } from './world.js';
 import { ownedHomes, gar, capOf, hasRoom, newRec, takeOut, returnCar, returnAllOut, evictGarage, allParked, scrapValue } from './garage.js';
 import { makePlayer, buildPlayerModel, updatePlayer, updateCamera, garageSpot, updateBuyers, updateFence, exitCar, homePlace } from './play.js';
 import { JOB_DEFS, MX, cleanupJob, clearMarks, jobInfo } from './jobs.js';
+import { updateOpps, clearOpp, oppActions, oppEnterCar } from './opps.js';
 import { buildRooms, updateRoom, roomAI, roomHit, resetRoom } from './interior.js';
 import { newSave, loadSave, writeSave, hasSave, signedIn } from './save.js';
 import { addXP, addCred, credBand, rankName, pay, canPay, wealth, stashCap, stashCapFor, tickMarkets, tickRaids, homePrice, homeSellPrice, sellPrice, buyPrice, bizEarned, bizRate, collectBiz, bizUpCost } from './economy.js';
@@ -35,6 +36,7 @@ function boot() {
   window.addEventListener('nb-sync', () => { if (G.mode === 'title') titleScreen(); });
   if (window.NBScores && window.NBScores.acct) window.NBScores.acct.onChange(() => { if (G.mode === 'title') titleScreen(); });
   MX.say = say; MX.complete = completeJob; MX.fail = failJob;
+  G.oppActions = oppActions; G.oppEnterCar = oppEnterCar;
   G.onWasted = () => over('wasted'); G.onBusted = () => over('busted');
   G.onEnterSafe = enterHome; G.autosave = autosave;
   G.onCrime = onCrime; G.onCredBand = now => { if (now === 'CROSSED OVER') G.pendingCrossed = true; };
@@ -81,6 +83,7 @@ function loop(now) {
       tickRaids(dt, heatLevel());
       hitSquads(dt);
       if (G.mission && G.mission.def.update) G.mission.def.update(G.mission, dt);
+      updateOpps(dt);
       for (const k of G.markers) { animMarker(k.m, G.t); const pl = G.player, px = pl.car ? pl.car.x : pl.x, pz = pl.car ? pl.car.z : pl.z; k.m.userData.beam.visible = dist2(px, pz, k.x, k.z) > 25; }
     }
     if (G.player) updateCamera(dt);
@@ -112,7 +115,7 @@ function onCrime(type) { const r = CRIME_REWARD[type]; if (!r) return; addXP(r[0
 
 // ---------------------------------------------------------------- title + new game
 function titleScreen() {
-  G.mode = 'title'; releaseLock();
+  G.mode = 'title'; releaseLock(); if (G.opp) clearOpp();
   if (window.NBA) NBA.quit();
   Snd.setSiren(0, 0); Snd.setEngine(false); Snd.stopMusic();
   hideTouch();
@@ -247,6 +250,7 @@ function buy(price, fn, again) {
 // ---------------------------------------------------------------- home
 function enterHome(id) {
   if (G.mission) { toast('FINISH THE JOB FIRST (OR QUIT IT FROM PAUSE)', '#ffd23a'); return; }
+  clearOpp();
   G.at = id || G.save.home; G.save.home = G.at;   // you come back out (and start next time) where you went in
   G.homeNote = heatLevel() >= 1 ? 'YOU MADE IT HOME. HEAT\'S OFF.' : '';
   Snd.sfx('door');
@@ -397,21 +401,35 @@ function garage() {
 }
 
 // ---------------------------------------------------------------- street jobs
+// ---------------------------------------------------------------- the job board: 5 random available jobs, reshuffled every 10 min
+const jobWait = j => j.id === 'bank' ? Math.max(0, BANK_COOLDOWN - (Date.now() - (G.save.bankT || 0))) : Math.max(0, ((G.save.jobCd || {})[j.id] || 0) - Date.now());
+const jobOpen = j => G.save.level >= j.lvl && G.save.cred >= j.cred;
+const mmss = ms => { const t = Math.ceil(ms / 1000); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
+const TIER_NAME = { s: 'SMALL JOB', m: 'MID JOB', b: 'BIG JOB' };
+function jobBoard() {
+  const s = G.save, now = Date.now(), shuffle = () => JOBS.filter(j => jobOpen(j) && !jobWait(j)).sort(() => Math.random() - 0.5);
+  if (!s.board || !s.board.ids || now >= s.board.t || s.board.ids.some(id => !jobInfo(id))) s.board = { ids: shuffle().slice(0, BOARD_SIZE).map(j => j.id), t: now + BOARD_SHUFFLE };
+  // new unlocks fill empty spots right away
+  const add = shuffle().filter(j => !s.board.ids.includes(j.id));
+  while (s.board.ids.length < BOARD_SIZE && add.length) s.board.ids.push(add.pop().id);
+  return s.board;
+}
 function jobsMenu(back, foc = 0) {
-  const s = G.save, items = [];
-  for (const j of JOBS) {
-    let lock = s.level < j.lvl ? 'UNLOCKS AT LEVEL ' + j.lvl : s.cred < j.cred ? 'CREW JOB: NEEDS ' + j.cred + ' STREET CRED' : '';
-    if (j.id === 'bank' && !lock) {
-      // the bank needs the drill (bought once from the fixer) and cools down for a real hour
-      if (!s.drill) { items.push({ label: 'BUY THE DRILL FROM ' + NAMES.fixer + '  ' + fmt$(DRILL_PRICE), sub: 'YOU NEED IT FOR THE BANK JOB. YOU KEEP IT.', cls: 'alt', action: () => buy(DRILL_PRICE, () => { s.drill = true; }, () => jobsMenu(back, items.length)) }); lock = 'YOU NEED THE DRILL'; }
-      else if (Date.now() - (s.bankT || 0) < BANK_COOLDOWN) lock = 'THE BANK IS ON ALERT. BACK IN ' + Math.ceil((BANK_COOLDOWN - (Date.now() - s.bankT)) / 60000) + ' MIN';
-    }
-    items.push({ label: j.name, sub: lock || j.desc + ' (DONE ' + (s.jobs[j.id] || 0) + 'x)', dis: !!lock || !!G.mission, action: () => startJob(j.id) });
+  const s = G.save, items = [], B = jobBoard();
+  for (const id of B.ids) {
+    const j = jobInfo(id), wait = jobWait(j);
+    const lock = s.cred < j.cred ? 'CREW JOB: NEEDS ' + j.cred + ' STREET CRED' : id === 'bank' && !s.drill ? 'YOU NEED THE DRILL' : wait ? 'COOLING OFF · READY IN ' + mmss(wait) : '';
+    items.push({ label: j.name, sub: lock || TIER_NAME[j.tier] + ' · ' + j.desc + ' (DONE ' + (s.jobs[j.id] || 0) + 'x)', dis: !!lock || !!G.mission, action: () => startJob(j.id) });
   }
-  list('STREET JOBS', items, back, null, G.mission ? 'YOU\'RE ALREADY ON A JOB: ' + jobInfo(G.mission.def.id).name : 'JOBS PAY MORE AS YOU LEVEL UP.', foc);
+  const bank = jobInfo('bank');
+  if (jobOpen(bank) && !s.drill) items.push({ label: 'BUY THE DRILL FROM ' + NAMES.fixer + '  ' + fmt$(DRILL_PRICE), sub: 'YOU NEED IT FOR THE BANK JOB. YOU KEEP IT.', cls: 'alt', action: () => buy(DRILL_PRICE, () => { s.drill = true; }, () => jobsMenu(back, items.length)) });
+  const next = JOBS.filter(j => j.lvl > s.level).sort((a, b) => a.lvl - b.lvl)[0];
+  list('STREET JOBS', items, back, 'NEW JOBS IN <b>' + mmss(B.t - Date.now()) + '</b> &nbsp; CASH <b>' + fmt$(s.cash) + '</b>',
+    G.mission ? 'YOU\'RE ALREADY ON A JOB: ' + jobInfo(G.mission.def.id).name : (next ? 'NEXT UNLOCK: ' + next.name + ' AT LEVEL ' + next.lvl + '. ' : '') + 'JOBS PAY MORE AS YOU LEVEL UP. DONE JOBS COOL OFF FOR A FEW MINUTES.', foc);
 }
 function startJob(id) {
   const def = JOB_DEFS[id]; if (!def || G.mission) return;
+  clearOpp();
   const M = { def, id, owned: [], objective: '', stage: 0, t: 0 };
   M.actions = () => def.actions ? def.actions(M) : [];
   M.onEnterCar = c => def.onEnterCar && def.onEnterCar(M, c);
@@ -434,7 +452,7 @@ function completeJob(M, res) {
   const xp = Math.round(info.xp * (1 + 0.05 * (s.level - 1)));
   addXP(xp); addCred(CRED.job);
   s.jobs[M.id] = (s.jobs[M.id] || 0) + 1;
-  if (M.id === 'bank') s.bankT = Date.now();
+  if (M.id === 'bank') s.bankT = Date.now(); else { s.jobCd = s.jobCd || {}; s.jobCd[M.id] = Date.now() + JOB_CD[info.tier || 's'] * 1000; }
   Snd.sfx('clear');
   const finish = () => {
     cleanupJob(M); G.mission = null; clearHeat();
@@ -723,7 +741,7 @@ function hideTouch() { $('touch').classList.remove('on'); }
 // ---------------------------------------------------------------- wasted / busted (10% of the cash on you; busted also takes your product)
 function over(kind) {
   const pl = G.player; if (pl.dead || G.mode !== 'play') return;
-  pl.dead = true;
+  pl.dead = true; clearOpp();
   // you wake up (or get released) at the home closest to where it happened; cars you had out go back to their garages
   const dx = pl.car ? pl.car.x : pl.x, dz = pl.car ? pl.car.z : pl.z;
   G.at = G.save.home = ownedHomes().map(id => [id, homePlace(id)]).sort((a, b) => dist2(a[1].x, a[1].z, dx, dz) - dist2(b[1].x, b[1].z, dx, dz))[0][0];
@@ -771,5 +789,5 @@ function over(kind) {
 
 // ---------------------------------------------------------------- go
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
-window.__CR = { G, R, CITY, MX };
+window.__CR = { G, R, CITY, MX, startJob, jobsMenu };
 void THREE; void canPay; void angTo; void listBack;

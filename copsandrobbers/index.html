@@ -170,27 +170,26 @@ body{position:fixed;inset:0}
 .menu{display:flex;flex-direction:column;gap:14px;align-items:stretch}
 .menu.grid{display:grid;grid-template-columns:repeat(var(--cols,2),minmax(0,1fr));gap:14px;align-items:stretch}
 .menu.grid .btn.wide{grid-column:1/-1}
-.btn{font-family:inherit;font-weight:700;font-size:34px;letter-spacing:.5px;padding:20px 30px;min-width:560px;background:var(--card);color:#eef1ff;border:2px solid var(--line);border-radius:22px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;line-height:1.2;position:relative;transition:background .12s,border-color .12s,box-shadow .12s,transform .12s;text-transform:uppercase}
+.btn{font-family:inherit;font-weight:700;font-size:34px;letter-spacing:.5px;padding:20px 30px;min-width:560px;background:var(--card);color:#eef1ff;border:2px solid rgba(59,123,255,.45);border-radius:22px;cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;line-height:1.2;position:relative;transition:background .12s,border-color .12s,box-shadow .12s,transform .12s;text-transform:uppercase}
 .btn .top{display:flex;align-items:baseline;justify-content:center;gap:18px;width:100%}
 .btn .price{font-family:var(--cond);font-weight:800;font-size:36px;color:#7dff8a;white-space:nowrap}
 .btn .price.neg{color:#ff8a94}
 .btn small{font-size:24px;font-weight:600;color:#a4abc8;line-height:1.3;letter-spacing:0;text-transform:uppercase}
-.btn::before{content:'';position:absolute;left:0;top:18%;bottom:18%;width:5px;border-radius:0 4px 4px 0;background:var(--blue);opacity:.9}
 .btn.sel,.btn:hover{background:rgba(59,123,255,.2);border-color:var(--blue);box-shadow:0 0 0 2px rgba(59,123,255,.35),0 10px 30px rgba(0,0,0,.35)}
-.btn.red::before{background:var(--red)}
+.btn.red{border-color:rgba(255,58,74,.5)}
 .btn.red{color:#ffd8dc}
 .btn.red.sel,.btn.red:hover{background:rgba(255,58,74,.2);border-color:var(--red);box-shadow:0 0 0 2px rgba(255,58,74,.35),0 10px 30px rgba(0,0,0,.35)}
-.btn.alt::before{background:#5a6078}
+.btn.alt{border-color:rgba(160,166,190,.28)}
 .btn.alt{color:#c4c8dc;background:rgba(255,255,255,.03)}
 .btn.alt.sel,.btn.alt:hover{background:rgba(255,255,255,.12);border-color:#8a90a8;box-shadow:none}
 .btn.dis{opacity:.38}
-.btn.dis:hover{background:var(--card);border-color:var(--line);box-shadow:none}
+.btn.dis:hover{background:var(--card);box-shadow:none}
 .btn.row{flex-direction:row;flex-wrap:wrap;justify-content:space-between}
 .btn.row .arr{width:56px;height:56px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,.08);color:var(--gold);font-size:30px}
 .btn.row .lab{flex:1}
 .btn.row small{flex-basis:100%}
 .btn .sw{display:inline-block;width:52px;height:30px;vertical-align:middle;border:2px solid rgba(255,255,255,.8);border-radius:8px}
-.grid .btn{min-width:0;align-items:flex-start;justify-content:flex-start;text-align:left;padding:20px 26px 20px 30px}
+.grid .btn{min-width:0;align-items:flex-start;justify-content:flex-start;text-align:left;padding:20px 26px}
 .grid .btn .top{justify-content:space-between}
 .grid .btn.wide{align-items:center;justify-content:center;text-align:center}
 .grid .btn.wide .top{justify-content:center}

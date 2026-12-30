@@ -167,22 +167,31 @@ export const CRED = {   // how actions move Street Cred
   tip: -8, fix: -5, bailout: -5,
 };
 // street jobs (played in the city). lvl = unlock level, cred = minimum Street Cred (crew jobs)
+// tier: s = small (2.5 min cool-off), m = mid (7.5 min), b = big (15 min). The bank has its own 30 min.
 export const JOBS = [
-  { id: 'stickup', name: 'THE BACK ROOM', lvl: 1, cred: 0, xp: 80, desc: 'Bookie cash in a corner store\'s back-office safe. Make the clerk open it. ' + NAMES.fixer + ' takes 40%.' },
-  { id: 'cartheft', name: 'THE ORDER', lvl: 2, cred: 0, xp: 150, desc: NAMES.chop + ' has a buyer for 3 cars. 15 minutes. Every car comes with a problem.' },
-  { id: 'collections', name: 'COLLECTIONS', lvl: 4, cred: 25, xp: 80, desc: 'Three people owe ' + NAMES.boss + '. Collect.' },
-  { id: 'pharmacy', name: 'PHARMACY BREAK-IN', lvl: 7, cred: 25, xp: 120, desc: 'Night job. Pick the lock, grab the stock, watch the guard.' },
-  { id: 'deal', name: 'THE BUY', lvl: 10, cred: 50, xp: 200, desc: 'Watch ' + NAMES.fixer + '\'s back at a big buy. It might be a setup.' },
-  { id: 'armored', name: 'ARMORED TRUCK', lvl: 15, cred: 50, xp: 400, desc: 'Stop an armored truck, deal with the guards, crack the back. Lose 4 stars.' },
-  { id: 'bank', name: 'THE BANK JOB', lvl: 25, cred: 50, xp: 1000, desc: 'Hit the bank in ' + NAMES.hills + '. Stick up the lobby, drill the vault, lose 5 stars.' },
+  { id: 'stickup', name: 'THE BACK ROOM', lvl: 1, cred: 0, xp: 80, tier: 's', desc: 'Bookie cash in a corner store\'s back-office safe. Make the clerk open it. ' + NAMES.fixer + ' takes 40%.' },
+  { id: 'corner', name: 'CORNER TAKEOVER', lvl: 1, cred: 0, xp: 70, tier: 's', desc: 'A crew is selling on ' + NAMES.boss + '\'s corner. Run them off, then hold it for a minute. Buyers pay extra.' },
+  { id: 'getaway', name: 'GETAWAY DRIVER', lvl: 1, cred: 0, xp: 70, tier: 's', desc: 'A crew just hit a store. Get a car, pick them up with the cops on you, lose them, get them to the drop.' },
+  { id: 'cartheft', name: 'THE ORDER', lvl: 2, cred: 0, xp: 150, tier: 'm', desc: NAMES.chop + ' has a buyer for 3 cars. 15 minutes. Every car comes with a problem.' },
+  { id: 'package', name: 'PACKAGE RUN', lvl: 2, cred: 0, xp: 70, tier: 's', desc: 'Take ' + NAMES.fixer + '\'s package across town before the clock runs out. Cops are stopping cars.' },
+  { id: 'repo', name: 'REPO', lvl: 3, cred: 0, xp: 70, tier: 's', desc: 'Take back a car from a guy who stopped paying. He won\'t like it. Bring it to ' + NAMES.chop + '\'s lot.' },
+  { id: 'snitch', name: 'SNITCH HUNT', lvl: 3, cred: 0, xp: 80, tier: 's', desc: 'Somebody\'s about to talk to ' + NAMES.rival + '. You get a description. Find him first.' },
+  { id: 'collections', name: 'COLLECTIONS', lvl: 4, cred: 25, xp: 80, tier: 's', desc: 'Three people owe ' + NAMES.boss + '. Collect.' },
+  { id: 'pharmacy', name: 'PHARMACY BREAK-IN', lvl: 7, cred: 25, xp: 120, tier: 'm', desc: 'Night job. Pick the lock, grab the stock, watch the guards.' },
+  { id: 'deal', name: 'THE BUY', lvl: 10, cred: 50, xp: 200, tier: 'm', desc: 'Watch ' + NAMES.fixer + '\'s back at a big buy. It might be a setup.' },
+  { id: 'armored', name: 'ARMORED TRUCK', lvl: 15, cred: 50, xp: 400, tier: 'b', desc: 'Stop an armored truck, deal with the guards, crack the back. Lose 4 stars.' },
+  { id: 'bank', name: 'THE BANK JOB', lvl: 25, cred: 50, xp: 1000, tier: 'b', desc: 'Hit the bank in ' + NAMES.hills + '. Stick up the lobby, drill the vault, lose 5 stars.' },
 ];
+// job cool-offs (real seconds) and the job board: 5 random available jobs, reshuffled every 10 minutes
+export const JOB_CD = { s: 150, m: 450, b: 900 };
+export const BOARD_SIZE = 5, BOARD_SHUFFLE = 10 * 60 * 1000;
 // hot guns picked up off people you kill
 export const ARSENAL_MAX = 10;
 export const HOT_SELL = 0.25, HOT_CLEAN = 0.5, PAWN_HOT = 0.15;   // fence pays 25% of shop price, cleans one for 50%; your pawn shop pays 15%
 // the silencer + bottles (lure guards)
 export const SILENCER_PRICE = 5000, BOTTLE_PACK = { n: 3, price: 150 };
 export const DRILL_PRICE = 25000;             // bought once from the fixer, kept for every bank job
-export const BANK_COOLDOWN = 60 * 60 * 1000;  // the bank job: once per real hour
+export const BANK_COOLDOWN = 30 * 60 * 1000;  // the bank job: once per 30 real minutes
 // online jobs (laptop at home). cd = real minutes between runs
 export const ONLINE = [
   { id: 'phish', name: 'PHISHING EMAILS', lvl: 1, pay: [80, 200], xp: 10, cd: 2, fail: 0.1 },

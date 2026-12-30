@@ -837,6 +837,32 @@ function aiCop(c, dt) {
     if (c.shootT <= 0) { c.shootT = c.rival ? rand(0.6, 1) : rand(1.1, 1.8); const [rx, rz] = right(c.a); fire({ x: c.x, z: c.z, car: c, kind: c.rival ? 'rival' : 'cop' }, 'pistol', c.x + rx * 0.6, 1.4, c.z + rz * 0.6, tx, 0.9, tz, 3); }
   }
 }
+// a car that hunts the player for a job (the repo owner, crews). Set c.ai = 'script', c.script = chaseScript, c.driver = 'npc'.
+// c.giveUp: distance he gives up at; c.onFoot(c): called once he stops next to you on foot; c.shooter: passenger shoots
+export function chaseScript(c, dt) {
+  const pl = G.player; const [tx, tz] = lis();
+  const d = dist(c.x, c.z, tx, tz);
+  if (c.giveUp && d > c.giveUp) { c.script = null; c.ai = 'traffic'; routeFrom(c); if (c.onGiveUp) c.onGiveUp(c); return; }
+  if (!pl.car && d < 10) {
+    c.v *= Math.max(0, 1 - dt * 5);
+    if (Math.abs(c.v) < 1.5 && c.onFoot) { const f = c.onFoot; c.onFoot = null; c.driver = null; c.m.head.visible = false; c.ai = 'parked'; c.script = null; f(c); }
+    return;
+  }
+  const los = d < 34 && rayHit(c.x, c.z, tx, tz, 1) >= 0.98;
+  let wx, wz;
+  if (los) { wx = tx; wz = tz; c.node = null; }
+  else { if (!c.node) routeFrom(c); if (dist2(c.x, c.z, c.wp[0], c.wp[1]) < 8) advanceRoute(c, [tx, tz]); wx = c.wp[0]; wz = c.wp[1]; }
+  const da = angWrap(angTo(c.x, c.z, wx, wz) - c.a);
+  let target = c.C.spd * (c.chaseK || 0.85);
+  if (Math.abs(da) > 0.6) target *= 0.55;
+  stuck(c, dt, target);
+  if (c.revT > 0) { c.revT -= dt; drive(c, -Math.sign(da) || 1, -6, dt); return; }
+  drive(c, clamp(da * 2.5, -1, 1), target, dt);
+  if (c.shooter && los && d < 20 && !pl.dead) {
+    c.shootT = (c.shootT || rand(1, 2)) - dt;
+    if (c.shootT <= 0) { c.shootT = rand(1.0, 1.6); const [rx, rz] = right(c.a); fire({ x: c.x, z: c.z, car: c, kind: 'gang' }, 'pistol', c.x + rx * 0.6, 1.4, c.z + rz * 0.6, tx, pl.car ? 0.9 : 1.1, tz, 3); }
+  }
+}
 function spawnCrewFor(c) {
   if (c.crew.some(p => !p.dead)) return;
   const n = c.rival ? 1 : 2;

@@ -105,6 +105,7 @@ function findTarget(range, inCar) {
 function interactions() {
   const pl = G.player, out = [];
   if (G.mission && G.mission.actions) for (const a of G.mission.actions()) if (a) out.push(a);
+  if (G.oppActions) for (const a of G.oppActions()) if (a) out.push(a);
   if (G.inside) return out.concat(roomActions());
   if (pl.car) {
     out.push({ label: 'GET OUT', fn: exitCar, pri: -1 });
@@ -208,6 +209,7 @@ export function enterCar(c) {
   if (c.cop && !c.mission) toast('A COP CAR? BOLD.', '#ffd23a');
   G.lookT = 9;
   if (G.mission && G.mission.onEnterCar) G.mission.onEnterCar(c);
+  if (G.oppEnterCar) G.oppEnterCar(c);
 }
 export function exitCar(force) {
   const pl = G.player, c = pl.car; if (!c) return;

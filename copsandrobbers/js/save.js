@@ -27,6 +27,8 @@ export function newSave(track = 'criminal') {
     biz: {},                           // id -> { up, last, bank, raidUntil, paid }
     online: {},                        // online job id -> next allowed time (ms)
     jobs: {},                          // job id -> times done
+    jobCd: {},                         // job id -> ready again at (ms)
+    board: null,                       // the job board: { ids, t (next reshuffle, ms) }
     stats: {},
     pos: null,
   };
