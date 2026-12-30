@@ -229,16 +229,20 @@ const cartheft = {
     // you can't drive off until it's unlocked / unchained / you have the keys
     if (G.player.car === c && (E.locked || E.chained || E.keys === false)) { exitCar(true); toast(E.chained ? 'IT\'S CHAINED UP' : E.locked ? 'IT\'S LOCKED' : 'NO KEYS', '#ff6a6a'); }
     if (E.S.update) E.S.update(M, E, dt);
-    if (c.dead || c.burning > 0 || c.hp < c.hpMax * 0.4) { toast('YOU WRECKED IT. NOTHING FOR THAT ONE', '#ff6a6a'); E.failed = true; nextCar(M); return; }
+    if (c.dead || c.burning > 0 || c.hp < c.hpMax * 0.4) { E.why = c.dead || c.burning > 0 ? 'WRECKED (DESTROYED)' : 'WRECKED (UNDER 40%)'; toast('YOU WRECKED IT (UNDER 40%). NOTHING FOR THAT ONE', '#ff6a6a'); E.failed = true; nextCar(M); return; }
+    if (!E.warned && c.hp < c.hpMax * 0.55) { E.warned = true; Snd.sfx('deny'); toast('CAR\'S GETTING WRECKED! UNDER 40% AND IT\'S WORTHLESS', '#ff3a3a'); }
+    // the valet's dead before you got the keys: they're on him
+    if (E.valet && E.valet.dead && E.keys === false && !E.keyDrop) { E.keyDrop = dropCash(E.valet.x + 0.6, E.valet.z, 0, { env: true, label: 'GOT THE KEYS', onPick: () => { E.keys = true; toast('GOT THE KEYS', '#ffd23a'); } }); toast('THE KEYS ARE ON HIM', '#ffd23a'); }
     if (G.player.car !== c && (E.taken || E.S === SCEN.moving)) moveMark(M.mark, c.x, c.z);
     if (G.player.car === c) G.hud.carHp = c.hp / c.hpMax;
     const mm = Math.floor(Math.max(0, M.left) / 60), ss = String(Math.floor(Math.max(0, M.left) % 60)).padStart(2, '0');
-    obj(M, 'CAR ' + (M.i + 1) + '/3 · ' + mm + ':' + ss + ' LEFT · ' + E.S.name + ': ' + (G.player.car === c ? 'DELIVER IT TO ' + NAMES.chop + (E.minHp ? ' (KEEP IT OVER 80%)' : '') : E.tag || E.S.hint));
+    obj(M, 'CAR ' + (M.i + 1) + '/3 · ' + mm + ':' + ss + ' LEFT · ' + E.S.name + ': ' + (G.player.car === c ? 'DELIVER IT TO ' + NAMES.chop + (E.minHp ? ' (KEEP IT OVER 80%)' : ' (KEEP IT OVER 40%)') : E.keyDrop && E.keys === false ? 'GRAB THE KEYS OFF THE VALET' : E.tag || E.S.hint));
   },
-  cleanup() { G.hud.carHp = null; G.hud.meter = null; G.actionLock = false; },
+  cleanup(M) { G.hud.carHp = null; G.hud.meter = null; G.actionLock = false; if (M && M.list) M.list.forEach(dropKeys); },
 };
+const dropKeys = E => { if (E && E.keyDrop) { E.keyDrop.onPick = null; E.keyDrop.t = 999; E.keyDrop = null; } };   // unpicked valet keys fade out
 function nextCar(M) {
-  dropMark(M.mark); M.mark = null; G.hud.carHp = null;
+  dropMark(M.mark); M.mark = null; G.hud.carHp = null; dropKeys(M.list[M.i]);
   M.i++;
   if (M.i >= M.list.length) { finishOrder(M, false); return; }
   const E = M.list[M.i]; E.S.setup(M, E);
@@ -249,7 +253,7 @@ function deliver(M, E) {
   const c = E.car, k = c.hp / c.hpMax;
   exitCar(true); removeCar(c); E.car = null;
   let pay = Math.round(payOf(CAR_PAY) * E.mult * Math.min(1, k + 0.15) / 10) * 10;
-  if (E.minHp && k < E.minHp) { pay = 0; toast(NAMES.chop + ': "SCRATCHED. THE BUYER WON\'T TAKE IT."', '#ff6a6a'); }
+  if (E.minHp && k < E.minHp) { pay = 0; E.why = 'SCRATCHED (UNDER 80%)'; toast(NAMES.chop + ': "SCRATCHED. THE BUYER WON\'T TAKE IT."', '#ff6a6a'); }
   else { M.delivered++; toast('DELIVERED +' + fmt$(pay), '#7dff8a'); Snd.sfx('cash'); }
   E.paid = pay; M.paid += pay; G.save.cash += pay;
   if (heatLevel() >= 1 && E.S.hotOk) setHeat(0);   // he kills the tracker
@@ -259,9 +263,9 @@ function finishOrder(M, timedOut) {
   if (M.ended) return;
   const all = M.delivered === 3, bonus = all ? payOf(ORDER_BONUS) : 0;
   if (!M.delivered) { MX.fail(M, timedOut ? 'OUT OF TIME. THE BUYER WALKED.' : 'NOTHING DELIVERED. THE BUYER WALKED.'); return; }
-  const rows = M.list.map((E, i) => ['CAR ' + (i + 1) + ': ' + E.S.name, E.paid ? fmt$(E.paid) : 'NOTHING']);
+  const rows = M.list.map((E, i) => ['CAR ' + (i + 1) + ': ' + E.S.name, E.paid ? fmt$(E.paid) : E.why || (i > M.i || (i === M.i && timedOut) ? 'NOT DELIVERED (OUT OF TIME)' : 'NOTHING')]);
   rows.push(['FULL ORDER BONUS', all ? fmt$(bonus) : timedOut ? 'NO (OUT OF TIME)' : 'NO']);
-  MX.complete(M, { cash: bonus, paid: M.paid + bonus, rows });
+  MX.complete(M, { cash: bonus, paid: M.paid + bonus, rows, partial: all ? null : M.delivered + ' OF 3 CARS DELIVERED' });
 }
 
 // ---------------------------------------------------------------- COLLECTIONS (crew job)
@@ -919,7 +923,7 @@ const race = {
       if (M.cp >= M.cps.length) {
         const place = M.finished + 1;
         if (place === 1) MX.complete(M, { cash: M.pot, rows: [['PLACE', '1ST'], ['POT', fmt$(M.pot)]], lines: [['chop', 'Look at you. Pot\'s yours.']] });
-        else if (place === 2) MX.complete(M, { cash: M.second, rows: [['PLACE', '2ND']], lines: [['chop', 'Second. Not bad. Not first.']] });
+        else if (place === 2) MX.complete(M, { cash: M.second, partial: '2ND PLACE: NO POT', rows: [['PLACE', '2ND']], lines: [['chop', 'Second. Not bad. Not first.']] });
         else MX.fail(M, 'YOU CAME IN ' + (place === 3 ? '3RD' : '4TH') + '. THE ENTRY\'S GONE');
         return;
       }
@@ -1008,13 +1012,15 @@ const racket = {
       }
       if (G.hud.meter && !G.inside) { G.hud.meter = null; G.actionLock = false; }
     }
-    if (G.inside) { const B = M.list.find(b => b.id === G.inside.kind && !b.done); if (B && B.state !== 'wreck' && G.inside.clerk && G.inside.clerk.dead) { B.done = true; toast('THE OWNER\'S DEAD. NOBODY\'S PAYING HERE', '#ff6a6a'); } }
+    if (G.inside) { const B = M.list.find(b => b.id === G.inside.kind && !b.done); if (B && B.state !== 'wreck' && G.inside.clerk && G.inside.clerk.dead) { B.done = true; B.dead = true; toast('THE OWNER\'S DEAD. NOBODY\'S PAYING HERE', '#ff6a6a'); } }
     const left = M.list.filter(b => !b.done);
     for (const B of M.list) if (B.done && B.mark) { dropMark(B.mark); B.mark = null; }
     if (left.length) { obj(M, 'SHAKE DOWN ' + left.length + ' MORE: ' + left.map(b => bizName(b.id)).join(', ')); return; }
     if (G.inside) { obj(M, 'ALL THREE ARE PAYING. GET OUT'); return; }
     obj(M, heatLevel() ? 'LOSE THE HEAT' : 'DONE');
-    getAway(M, M.total, { lines: [['boss', 'Three new friends. That\'s how a neighborhood should work.']] });
+    const paying = M.list.filter(b => !b.dead).length;
+    if (!paying) { MX.fail(M, 'NOBODY\'S PAYING. ALL THREE OWNERS ARE DEAD'); return; }
+    getAway(M, M.total, { partial: paying < 3 ? paying + ' OF 3 BUSINESSES PAYING' : null, rows: M.list.map(b => [bizName(b.id), b.dead ? 'OWNER DEAD' : 'PAYING']), lines: [['boss', paying < 3 ? 'Dead men don\'t pay. Next time, lean, don\'t shoot.' : 'Three new friends. That\'s how a neighborhood should work.']] });
   },
   cleanup() { G.hud.meter = null; G.actionLock = false; },
 };
@@ -1049,7 +1055,7 @@ const insurance = {
       if (!M.out) { M.out = true; setHeat(Math.max(G.heat, M.late ? 3 : 2)); if (!M.late) toast('THE ALARM COMPANY CALLED IT IN', '#ff6a6a'); }
       obj(M, heatLevel() ? 'LOSE THE HEAT' : 'DONE');
       const amt = M.late ? Math.round(M.pay * 0.7 / 10) * 10 : M.pay;
-      getAway(M, amt, { rows: M.late ? [['TOO SLOW', '-30%']] : [], lines: [['fixer', M.late ? 'Cops got there before the adjuster. Messy. Here.' : 'Owner says it looks terrible. That\'s a compliment.']] });
+      getAway(M, amt, { partial: M.late ? 'TOO SLOW: THE ALARM BEAT YOU (-30%)' : null, rows: M.late ? [['TOO SLOW', '-30%']] : [], lines: [['fixer', M.late ? 'Cops got there before the adjuster. Messy. Here.' : 'Owner says it looks terrible. That\'s a compliment.']] });
     }
   },
 };
@@ -1239,7 +1245,7 @@ const jewelry = {
     if (!M.n) { obj(M, 'GET TO THE JEWELRY STORE (' + HOOD_NAME[hoodAt(M.P.x, M.P.z)] + ')'); return; }
     dropMark(M.mark); M.mark = null;
     obj(M, heatLevel() ? 'LOSE THE HEAT' : 'DONE');
-    getAway(M, M.got, { rows: [['CASES', M.n + '/8']], lines: [['fixer', M.n >= 6 ? 'You cleaned the place out. Beautiful.' : 'Not bad. Not everything, but not bad.']] });
+    getAway(M, M.got, { partial: M.n < 8 ? M.n + ' OF 8 CASES' : null, rows: [['CASES', M.n + '/8']], lines: [['fixer', M.n >= 6 ? 'You cleaned the place out. Beautiful.' : 'Not bad. Not everything, but not bad.']] });
   },
 };
 

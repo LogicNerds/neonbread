@@ -524,8 +524,9 @@ function completeJob(M, res) {
     writeSave(G.inside ? null : { x: G.player.x, z: G.player.z, a: G.player.a });
     G.mode = 'over'; releaseLock(); hideTouch();
     show('result');
-    $('resTitle').textContent = 'JOB DONE'; $('resTitle').className = 'endTitle gold';
-    $('resMsg').innerHTML = info.name;
+    // a job you only got part of: orange PARTIAL JOB, with what you missed
+    $('resTitle').textContent = res.partial ? 'PARTIAL JOB' : 'JOB DONE'; $('resTitle').className = 'endTitle ' + (res.partial ? 'orange' : 'gold');
+    $('resMsg').innerHTML = info.name + (res.partial ? '<br><span class="partWhy">' + res.partial + '</span>' : '');
     const paid = res.paid != null ? res.paid : res.cash;
     $('resStats').innerHTML = row('PAID', paid ? fmt$(paid) : '-') + (res.rows || []).map(r => row(r[0], r[1])).join('') + (res.note ? '<div class="row dim">' + res.note + '</div>' : '') + (res.product ? Object.entries(res.product).map(([k, v]) => row(PRODUCT[k].name, '+' + v)).join('') : '') + row('XP', '+' + xp) + row('STREET CRED', '+' + CRED.job) + row('CASH ON YOU', fmt$(s.cash)) + (signedIn() ? '' : '<div class="row dim">AUTOSAVED ON THIS DEVICE ONLY</div>');
     const items = [{ label: 'KEEP PLAYING', action: startPlay }, { label: 'ANOTHER JOB', cls: 'red', action: () => jobsMenu(() => { show('result'); }) }];

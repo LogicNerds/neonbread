@@ -52,11 +52,12 @@ export function removePerson(p) {
 }
 
 // ---------------------------------------------------------------- cars
+let carSeq = 0;
 export function addCar(type, x, z, a, opt = {}) {
   const color = opt.color || (type === 'cruiser' ? '#e8e8e8' : type === 'unmarked' ? '#1e2228' : pick(CAR_COLORS));
   const m = makeCar(type, color);
   const C = CARS[type];
-  const c = {
+  const c = { id: ++carSeq,
     type, C, x, z, a, v: 0, steer: 0, hp: opt.hp || C.hp, hpMax: C.hp, dead: false, burning: 0, color,
     driver: null, ai: opt.ai || 'parked', m, d: 0, node: null, wp: null, stuckT: 0, revT: 0, crew: [], mission: !!opt.mission,
     flee: 0, honkT: 0, smokeT: 0, cop: !!C.cop, lights: false, owned: !!opt.owned, tag: opt.tag || null, noDespawn: !!opt.noDespawn,
@@ -907,7 +908,9 @@ function settle(c) {
   const [fx, fz] = fwd(c.a), o = c.C.len / 2 - c.C.wid / 2, r = carR(c);
   for (const s of [1, -1]) { const cx = c.x + fx * o * s, cz = c.z + fz * o * s, q = pushOut(cx, cz, r); if (q.hit) { c.x += q.x - cx; c.z += q.z - cz; } }
 }
+const bumps = {};   // pair -> last time they touched
 function collideCars() {
+  if (Object.keys(bumps).length > 200) for (const k in bumps) delete bumps[k];
   const list = G.cars;
   for (let i = 0; i < list.length; i++) for (let j = i + 1; j < list.length; j++) {
     const a = list[i], b = list[j];
@@ -931,14 +934,18 @@ function collideCars() {
       let rearEnded = false;
       if (other) {
         const [fx, fz] = fwd(pc.a), behind = (other.x - pc.x) * fx + (other.z - pc.z) * fz < -0.5;
-        rearEnded = behind && Math.cos(other.a - pc.a) > 0.3 && other.v >= pc.v - 0.5 && pc.v >= -0.5;
+        rearEnded = behind && Math.cos(other.a - pc.a) > 0.3 && pc.v >= -0.5;   // any speed: a car behind you never slows you down
       }
       if (rearEnded) {
+        if (other.v * Math.cos(other.a - pc.a) > pc.v + 0.5) pc.v = Math.min(pc.v + 1, other.v);   // a shove forward, never a stop
         other.v = Math.min(other.v, pc.v * 0.9);
-        if (other.v * Math.cos(other.a - pc.a) > pc.v) pc.v = Math.min(pc.v + 1, other.v);   // a shove forward, never a stop
         if (!pc.dead && other.v > 6) { Snd.sfx('bump', vol(pc.x, pc.z)); G.shake = Math.max(G.shake || 0, 0.15); }
         continue;
       }
+      // one crash = one hit: while two cars stay touching, the speed loss + damage don't repeat every frame
+      const key = a.id < b.id ? a.id + ':' + b.id : b.id + ':' + a.id, now = G.t || performance.now() / 1000;
+      if (bumps[key] && now - bumps[key] < 0.5) { bumps[key] = now; continue; }
+      bumps[key] = now;
       const rel = Math.abs(a.v - b.v * Math.cos(a.a - b.a));
       if (rel > 5) {
         const by = a === G.player.car || b === G.player.car ? G.player : null;
