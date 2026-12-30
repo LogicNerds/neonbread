@@ -8,10 +8,11 @@ import { Snd } from './audio.js';
 import { In, initInput, pollInput, releaseLock, requestLock, resetTouchSticks, takeMenu } from './input.js';
 import { updateWorld, manageSpawns, clearWorld, clearHeat, heatLevel, addCar, addPerson, toast, GANG_LOOK } from './world.js';
 import { ownedHomes, gar, capOf, hasRoom, newRec, takeOut, returnCar, returnAllOut, evictGarage, allParked, scrapValue } from './garage.js';
-import { makePlayer, buildPlayerModel, updatePlayer, updateCamera, garageSpot, updateBuyers, updateFence, exitCar, homePlace } from './play.js';
+import { makePlayer, buildPlayerModel, updatePlayer, updateCamera, garageSpot, updateBuyers, updateFence, exitCar, enterCar, homePlace } from './play.js';
 import { JOB_DEFS, MX, cleanupJob, clearMarks, jobInfo, jobAvail } from './jobs.js';
 import { updateOpps, clearOpp, oppActions, oppEnterCar } from './opps.js';
 import { buildRooms, updateRoom, roomAI, roomHit, resetRoom } from './interior.js';
+import { buildHomes, enterHomeRoom, clearHomeRoom, updateHome } from './home.js';
 import { newSave, loadSave, writeSave, hasSave, signedIn } from './save.js';
 import { addXP, addCred, credBand, rankName, pay, canPay, wealth, stashCap, stashCapFor, tickMarkets, tickRaids, homePrice, homeSellPrice, sellPrice, buyPrice, bizEarned, bizRate, collectBiz, bizUpCost } from './economy.js';
 import { show, hideScreens, menu, refresh, navMenus, curScreen, setLinks, focItem, focOf, say, dialogOn, tickDialog, initDialog, initHud, resizeHud, drawHud, drawBigMap, bigMapToWorld } from './ui.js';
@@ -25,7 +26,7 @@ function boot() {
   initRenderer($('view'));
   buildTextures();
   buildCity();
-  buildRooms();
+  buildRooms(); buildHomes();
   G.roomAI = roomAI; G.roomHit = roomHit;
   initFX();
   initInput();
@@ -91,7 +92,7 @@ function loop(now) {
       G.t += dt;
       updatePlayer(dt);
       updateWorld(dt);
-      if (G.inside) updateRoom(dt);
+      if (G.inside) { if (G.inside.home) updateHome(dt); else updateRoom(dt); }
       manageSpawns(dt);
       updateBuyers(dt); updateFence();
       tickRaids(dt, heatLevel());
@@ -121,7 +122,7 @@ function touchUi() {
 const ZOOM = { full: { d: 3.0, y: 0.95 }, head: { d: 1.55, y: 1.7 }, neck: { d: 1.8, y: 1.5 }, torso: { d: 2.0, y: 1.2 }, legs: { d: 2.3, y: 0.6 } };
 const PV = { d: 3.0, y: 0.95, yaw: 0, drag: 0 };
 function creatorCam(dt) {
-  const pl = G.player, P = homePlace(G.save.home), a = P.a, nx = Math.sin(a), nz = Math.cos(a), tx = Math.cos(a), tz = -Math.sin(a);
+  const pl = G.player, P = homePlace(G.save.home), a = atHome() && G.pvA != null ? G.pvA : P.a, nx = Math.sin(a), nz = Math.cos(a), tx = Math.cos(a), tz = -Math.sin(a);
   const it = focItem('creatorMenu'), z = ZOOM[(it && it.zoom) || 'full'], k = Math.min(1, dt * 6);
   PV.d += (z.d - PV.d) * k; PV.y += (z.y - PV.y) * k;
   PV.yaw += ((In.padRX || 0) + (In.keys.KeyE ? 1 : 0) - (In.keys.KeyQ ? 1 : 0)) * 2.4 * dt + PV.drag; PV.drag = 0;
@@ -148,7 +149,7 @@ function onCrime(type) { const r = CRIME_REWARD[type]; if (!r) return; addXP(r[0
 
 // ---------------------------------------------------------------- title + new game
 function titleScreen() {
-  G.mode = 'title'; releaseLock(); if (G.opp) clearOpp();
+  G.mode = 'title'; releaseLock(); if (G.opp) clearOpp(); resetRoom();
   if (window.NBA) NBA.quit();
   Snd.setSiren(0, 0); Snd.setEngine(false); Snd.playTrack('title');
   hideTouch();
@@ -280,7 +281,7 @@ function firstStart() {
     ['narrator', NAMES.city + '. ' + NAMES.flats + '.'],
     ['narrator', 'A crash pad, ' + fmt$(G.save.cash) + ' and nothing to lose. Time to get paid.'],
     ['fixer', 'Phone\'s got work on it. Do jobs, stack money, buy the city. And don\'t be a rat.'],
-  ], () => homeMenu());
+  ], () => enterHome(G.save.home));
 }
 
 // ---------------------------------------------------------------- generic list screen
@@ -311,8 +312,17 @@ function enterHome(id) {
   G.homeNote = heatLevel() >= 1 ? 'YOU MADE IT HOME. HEAT\'S OFF.' : '';
   Snd.sfx('door');
   G.save.armor = Math.round(G.player.armor);   // home doesn't heal: food, snacks and the hospital do
-  writeSave(); homeMenu();
+  if (G.player.car) exitCar(true);
+  clearHeat(); writeSave();
+  const go = () => {
+    G.mode = 'play'; hideScreens(); hideTouch();
+    enterHomeRoom(G.at, () => { if (G.homeNote) { toast(G.homeNote, '#7dff8a'); G.homeNote = ''; } });
+    Snd.unlock(); Snd.startMusic(); if (G.dev === 'key') requestLock(); resetTouchSticks();
+  };
+  if ((G.save.lost || []).length) lostCars(go); else go();
 }
+// inside a home there's no menu: every "back" from a home screen (stash, closet, laptop...) drops you back in the room
+const atHome = () => !!(G.inside && G.inside.home);
 // a lost car with no garage space anywhere: scrap it, or scrap a parked one instead and keep this one
 function lostCars(then) {
   const s = G.save, rec = (s.lost || [])[0];
@@ -325,33 +335,11 @@ function lostCars(then) {
   list('NO ROOM FOR YOUR ' + C.name, items, null, 'YOUR ' + (rec.owned ? 'BOUGHT' : 'STOLEN') + ' ' + C.name + ' CAME BACK, BUT EVERY GARAGE IS FULL.', NAMES.chop + ' PAYS HALF ' + (rec.owned ? 'WHAT IT COST NEW' : 'ITS STREET VALUE') + '.', 0, true);
 }
 function homeMenu() {
-  if ((G.save.lost || []).length) { lostCars(homeMenu); return; }
-  G.mode = 'safe'; releaseLock(); hideTouch(); resetRoom();
-  if (G.player.car) exitCar(true);
-  clearHeat();
-  show('safe');
-  const s = G.save;
-  if (!G.at || s.homes[G.at] == null) G.at = s.home;
-  const at = G.at, P = homePlace(at);
-  G.player.x = P.x; G.player.z = P.z; G.player.m.root.visible = true; G.player.m.gun.visible = false; G.player.m.root.position.set(P.x, 0.12, P.z);
-  $('safeTitle').textContent = HOMES[at].name;
-  $('safeStats').innerHTML = 'CASH <b>' + fmt$(s.cash) + '</b> &nbsp; STASH <b>' + fmt$(s.stash) + '</b> &nbsp; LV <b>' + s.level + ' ' + rankName() + '</b><br>STREET CRED <b style="color:' + credBand().col + '">' + Math.round(s.cred) + ' ' + credBand().name + '</b> &nbsp; WEED <b>' + s.product.weed + '</b> &nbsp; PILLS <b>' + s.product.pills + '</b>';
-  // HIT THE STREETS is the arrow icon left of the panel; CALL [RIVAL] lives in STREET JOBS; drugs + guns share one SHOP
-  menu('safeExit', [{ label: '<span class="ico">' + ICON.exit + '</span><em>HIT THE STREETS</em>', action: leaveHome }], { back: leaveHome });
-  menu('safeMenu', [
-    { label: 'JOBS', sub: 'STREET JOBS + ONLINE JOBS', cls: 'red', action: () => jobsMenu(homeMenu, 0) },
-    { label: 'STASH (' + fmt$(s.stash) + ')', cls: 'alt', action: stashMenu },
-    { label: 'SHOP: DRUGS + GUNS', cls: 'alt', action: () => supplier(0) },
-    { label: 'WARDROBE', cls: 'alt', action: () => creator(true) },
-    { label: 'GARAGE (' + gar(at).length + '/' + capOf(at) + ')', cls: 'alt', action: garage },
-    { label: 'PROPERTY + MARKET', cls: 'alt', action: () => property(homeMenu) },
-    { label: 'SAVE GAME', cls: 'alt', action: () => { writeSave(); $('safeNote').textContent = 'GAME SAVED' + (signedIn() ? '' : ' (THIS DEVICE ONLY. SIGN IN TO KEEP IT)'); } },
-    { label: 'QUIT TO TITLE', cls: 'red', action: () => { writeSave(); titleScreen(); } },
-  ], { back: leaveHome });
-  setLinks('safe', { safeMenu: { l: 'safeExit' }, safeExit: { r: 'safeMenu' } }, 'safeMenu');
-  $('safeNote').textContent = G.homeNote || ''; G.homeNote = '';
+  if (atHome()) { resume(); return; }
+  enterHome(G.at || G.save.home);
 }
-function leaveHome() {
+function leaveHome(drive) {
+  clearHomeRoom();
   const P = homePlace(G.at && G.save.homes[G.at] != null ? G.at : G.save.home), pl = G.player;
   pl.x = P.x + Math.sin(P.a) * 1.2; pl.z = P.z + Math.cos(P.a) * 1.2; pl.a = P.a;
   G.camYaw = P.a; G.camPitch = 0.25;
@@ -360,10 +348,25 @@ function leaveHome() {
     for (const c of G.cars) if (dist2(c.x, c.z, gs.x, gs.z) < 16) c.x += 6;
     const car = addCar(pc.type, gs.x, gs.z, gs.a, { ai: 'parked', color: pc.color, owned: pc.owned, noDespawn: true });
     car.rec = pc;   // if it's lost, it finds its way back to a garage
+    if (drive) { startPlay(); enterCar(car); Snd.sfx('door'); return; }
   }
   Snd.sfx('door');
   startPlay();
 }
+// the things you walk up to at home (screens pause the game like the phone does)
+const menuOpen = f => (...a) => { G.mode = 'paused'; releaseLock(); hideTouch(); resetTouchSticks(); Snd.setEngine(false); f(...a); };
+G.homeAct = {
+  leave: () => leaveHome(),
+  stash: menuOpen(() => stashMenu()),
+  closet: o => { const pl = G.player; if (o.face != null) pl.a = o.face; G.pvA = pl.a; releaseLock(); hideTouch(); resetTouchSticks(); creator(true); },
+  laptop: menuOpen(() => laptop(0)),
+  board: menuOpen(() => jobsMenu(homeMenu, 0)),
+  shop: menuOpen(() => supplier(0)),
+  property: menuOpen(() => property(homeMenu)),
+  bed: () => { writeSave(); Snd.sfx('select'); toast('GAME SAVED' + (signedIn() ? '' : ' (THIS DEVICE ONLY. SIGN IN TO KEEP IT)'), '#7dff8a'); },
+  garage: menuOpen(() => garage()),
+  car: i => { if (G.pendingCar) { returnCar(G.pendingCar); G.pendingCar = null; } G.pendingCar = takeOut(G.at || G.save.home, i); writeSave(); leaveHome(true); },
+};
 function startPlay() {
   G.mode = 'play'; hideScreens(); G.frozen = false;
   Snd.unlock(); Snd.startMusic();
@@ -509,7 +512,7 @@ function startJob(id) {
   M.onEnterCar = c => def.onEnterCar && def.onEnterCar(M, c);
   M.onExitCar = c => def.onExitCar && def.onExitCar(M, c);
   G.mission = M;
-  const wasHome = G.mode === 'safe';
+  const wasHome = atHome();
   hideScreens();
   if (!wasHome) { G.mode = 'play'; }
   say([['narrator', 'JOB: ' + jobInfo(id).name]].concat(def.brief()), () => {
@@ -832,7 +835,7 @@ function pause() {
   G.mode = 'paused'; releaseLock(); hideTouch(); resetTouchSticks();
   Snd.setEngine(false); Snd.setSiren(0, 0);
   show('pause');
-  const canSave = !G.mission && heatLevel() === 0 && !G.player.car && !G.inside;
+  const canSave = !G.mission && heatLevel() === 0 && !G.player.car && (!G.inside || atHome());
   const items = [
     { label: 'RESUME', action: resume },
     { label: 'SAVE GAME', sub: G.mission ? 'NOT DURING A JOB' : G.inside ? 'NOT INSIDE A STORE' : heatLevel() ? 'LOSE THE HEAT FIRST' : G.player.car ? 'GET OUT OF THE CAR FIRST' : '', dis: !canSave, action: () => { writeSave({ x: G.player.x, z: G.player.z, a: G.player.a }); $('pauseNote').textContent = 'GAME SAVED' + (signedIn() ? '' : ' (THIS DEVICE ONLY. SIGN IN TO KEEP IT)'); } },
@@ -907,5 +910,5 @@ function over(kind) {
 
 // ---------------------------------------------------------------- go
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
-window.__CR = { G, R, CITY, MX, startJob, jobsMenu, homePlace }; window.__SND = Snd;
+window.__CR = { G, R, CITY, MX, startJob, jobsMenu, homePlace, enterHome }; window.__SND = Snd;
 void THREE; void canPay; void angTo; void listBack;

@@ -354,7 +354,7 @@ export function drawHud(dt) {
   }
   // a big DONE / MISSED banner under the objective (street opportunities)
   const bn = G.hud.banner;
-  if (bn && bn.t > 0 && G.mode === 'play') {   // waits while you're home / in a menu, so you always see it when you come back out
+  if (bn && bn.t > 0 && G.mode === 'play' && !(G.inside && G.inside.home)) {   // waits while you're home / in a menu, so you always see it when you come back out
     bn.t -= dt; g.globalAlpha = Math.min(1, bn.t);
     if (bn.big) {
       // big and centered: OPPORTUNITY COMPLETE / the payout / a line under it

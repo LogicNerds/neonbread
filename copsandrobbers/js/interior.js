@@ -7,6 +7,7 @@ import { addCol, pushOut, rayHit } from './city.js';
 import { G, rand, irand, pick, clamp, dist, dist2, angWrap, angTo, fmt$ } from './state.js';
 import { NAMES, SKINS, HAIR_COLS, BUSINESSES, FOOD, HOSPITAL_PRICE } from './config.js';
 import { level } from './economy.js';
+import { clearHomeRoom } from './home.js';
 import { In } from './input.js';
 import { Snd } from './audio.js';
 import { addPerson, removePerson, randomLook, COP_LOOK, crime, setHeat, heatLevel, hurtPlayer, fire, toast, dropCash, HEAT } from './world.js';
@@ -366,7 +367,7 @@ function spawnPeople(rm, opt) {
     g.patrol = !!(opt.closed && rm.guardRoute);
   }
 }
-export function resetRoom() { if (G.inside) leaveRoom(true); }
+export function resetRoom() { if (G.inside && G.inside.home) clearHomeRoom(); else if (G.inside) leaveRoom(true); }
 
 // ---------------------------------------------------------------- interactions inside
 export function roomActions() {

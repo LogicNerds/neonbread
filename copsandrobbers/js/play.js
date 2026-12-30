@@ -8,6 +8,7 @@ import { Snd } from './audio.js';
 import { WEAPONS, WEAPON_ORDER, CARS, PRODUCT, T, NAMES, SPOTS, hoodAt } from './config.js';
 import { ownedHomes, gar, capOf, hasRoom, newRec, stored } from './garage.js';
 import { roomActions, enterRoom } from './interior.js';
+import { homeActions } from './home.js';
 import { sellPrice, homePrice, bizEarned, canPay, pay, level } from './economy.js';
 import { HOMES, BUSINESSES } from './config.js';
 import { setHeat, fire, hurtPlayer, hitPerson, crime, heatLevel, scare, toast, ejectDriver, moveCar, addPerson, randomLook, vol, damageCar, onHeatClear, HEAT, lure } from './world.js';
@@ -106,7 +107,7 @@ function interactions() {
   const pl = G.player, out = [];
   if (G.mission && G.mission.actions) for (const a of G.mission.actions()) if (a) out.push(a);
   if (G.oppActions) for (const a of G.oppActions()) if (a) out.push(a);
-  if (G.inside) return out.concat(roomActions());
+  if (G.inside) return out.concat(G.inside.home ? homeActions() : roomActions());
   if (pl.car) {
     out.push({ label: 'GET OUT', fn: exitCar, pri: -1 });
     const c = pl.car;
