@@ -472,7 +472,9 @@ const TIER_NAME = { s: 'SMALL JOB', m: 'MID JOB', b: 'BIG JOB' };
 function jobBoard() {
   const s = G.save, now = Date.now(), shuffle = () => JOBS.filter(j => jobOpen(j) && !jobWait(j)).sort(() => Math.random() - 0.5);
   if (!s.board || !s.board.ids || now >= s.board.t || s.board.ids.some(id => !jobInfo(id))) s.board = { ids: shuffle().slice(0, BOARD_SIZE).map(j => j.id), t: now + BOARD_SHUFFLE };
-  // new unlocks fill empty spots right away
+  // jobs that are cooling off (or no longer open to you) rotate off the board
+  s.board.ids = s.board.ids.filter(id => { const j = jobInfo(id); return jobOpen(j) && !jobWait(j); });
+  // empty spots fill right away from everything else that's open (new unlocks, jobs done cooling off)
   const add = shuffle().filter(j => !s.board.ids.includes(j.id));
   while (s.board.ids.length < BOARD_SIZE && add.length) s.board.ids.push(add.pop().id);
   return s.board;
@@ -488,7 +490,11 @@ function jobsMenu(back, foc = 0) {
   if (jobOpen(bank) && !s.drill) items.push({ label: 'BUY THE DRILL FROM ' + NAMES.fixer + '  ' + fmt$(DRILL_PRICE), sub: 'YOU NEED IT FOR THE BANK JOB. YOU KEEP IT.', cls: 'alt', action: () => buy(DRILL_PRICE, () => { s.drill = true; }, () => jobsMenu(back, items.length)) });
   items.push({ label: 'CALL ' + NAMES.rival, sub: 'TIP HIM OFF FOR CASH, OR PAY HIM TO MAKE YOUR HEAT GO AWAY', cls: 'alt', action: () => handler(() => jobsMenu(back)) });
   const next = JOBS.filter(j => j.lvl > s.level).sort((a, b) => a.lvl - b.lvl)[0];
-  list(back === homeMenu ? 'JOBS' : 'STREET JOBS', items, back, 'NEW JOBS IN <b>' + mmss(B.t - Date.now()) + '</b> &nbsp; CASH <b>' + fmt$(s.cash) + '</b>',
+  // jobs that are cooling off right now, and when the first one is back
+  const cool = JOBS.filter(j => jobOpen(j) && jobWait(j)), soon = cool.length ? Math.min(...cool.map(jobWait)) : 0;
+  const coolLine = !cool.length ? '' : !B.ids.length ? '<br><b style="color:#ffb866">ALL JOBS ARE COOLING OFF · CHECK BACK IN ' + mmss(soon) + '</b>'
+    : B.ids.length < BOARD_SIZE ? '<br><b style="color:#ffb866">' + cool.length + (cool.length === 1 ? ' JOB' : ' JOBS') + ' COOLING OFF · NEXT ONE READY IN ' + mmss(soon) + '</b>' : '';
+  list(back === homeMenu ? 'JOBS' : 'STREET JOBS', items, back, 'NEW JOBS IN <b>' + mmss(B.t - Date.now()) + '</b> &nbsp; CASH <b>' + fmt$(s.cash) + '</b>' + coolLine,
     G.mission ? 'YOU\'RE ALREADY ON A JOB: ' + jobInfo(G.mission.def.id).name : (next ? 'NEXT UNLOCK: ' + next.name + ' AT LEVEL ' + next.lvl + '. ' : '') + 'JOBS PAY MORE AS YOU LEVEL UP. DONE JOBS COOL OFF FOR A FEW MINUTES.', foc);
   if (back === homeMenu) jobTabs('street');}
 function startJob(id) {
