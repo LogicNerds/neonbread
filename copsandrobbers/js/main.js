@@ -156,8 +156,6 @@ function titleScreen() {
   if (fsOK) items.push({ label: fsLabel, cls: 'alt', action: toggleFullscreen });
   items.push({ label: soundLabel, cls: 'alt', action: toggleSound });
   items.push({ label: goreLabel, cls: 'red', action: toggleGore });
-  // music <-> sound fx balance: arrows / left-right step it, tap or drag the bar to set it
-  items.push({ label: () => 'MUSIC <i class="mix noclick"><i class="mixFill" style="width:' + ((Snd.mix + 1) * 50) + '%"></i><i class="mixKnob" style="left:' + ((Snd.mix + 1) * 50) + '%"></i></i> SOUND FX', left: () => Snd.setMix(Snd.mix - 0.1), right: () => Snd.setMix(Snd.mix + 0.1) });
   items.push({ label: 'EXIT TO ARCADE', cls: 'red', action: exitToArcade });
   menu('titleMenu', items);
   $('titleNote').innerHTML = signedIn() ? 'SIGNED IN. YOUR GAME SAVES TO YOUR ACCOUNT.' : has ? 'PLAYING AS A GUEST: YOUR SAVE LIVES ON THIS DEVICE ONLY.<br>SIGN IN SO YOU DON\'T LOSE IT.' : 'PLAYING AS A GUEST: SIGN IN TO KEEP YOUR SAVE ON ANY DEVICE.';
@@ -760,7 +758,7 @@ function pause() {
   items.push({ label: soundLabel, cls: 'alt', action: toggleSound });
   items.push({ label: goreLabel, cls: 'red', action: toggleGore });
   // music <-> sound fx balance: arrows / left-right step it, tap or drag the bar to set it
-  items.push({ label: () => 'MUSIC <i class="mix noclick"><i class="mixFill" style="width:' + ((Snd.mix + 1) * 50) + '%"></i><i class="mixKnob" style="left:' + ((Snd.mix + 1) * 50) + '%"></i></i> SOUND FX', left: () => Snd.setMix(Snd.mix - 0.1), right: () => Snd.setMix(Snd.mix + 0.1) });
+  items.push({ wide: false, cls: 'mixRow', label: () => 'MUSIC <i class="mix noclick"><i class="mixFill" style="width:' + ((Snd.mix + 1) * 50) + '%"></i><i class="mixKnob" style="left:' + ((Snd.mix + 1) * 50) + '%"></i></i> SFX', left: () => Snd.setMix(Snd.mix - 0.1), right: () => Snd.setMix(Snd.mix + 0.1) });
   items.push({ label: () => signedIn() ? 'ACCOUNT' : 'SIGN IN', cls: 'alt', action: () => window.NBScores && window.NBScores.account({ game: GAME_ID, onClose: () => pause() }) });
   items.push({ label: 'QUIT TO TITLE', cls: 'red', action: () => { if (G.mission) endJob(); titleScreen(); } });
   items.push({ label: 'EXIT TO ARCADE', cls: 'red', action: exitToArcade });

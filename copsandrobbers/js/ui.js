@@ -39,7 +39,7 @@ export function menu(id, items, opt = {}) {
   items.forEach((it, i) => {
     const b = document.createElement('button');
     const lab0 = typeof it.label === 'function' ? '' : it.label;
-    b.className = 'btn' + (it.cls ? ' ' + it.cls : '') + (it.dis ? ' dis' : '') + (it.left ? ' row' : '') + (m.cols > 1 && (it.wide || it.left || WIDE.test(lab0)) ? ' wide' : '');
+    b.className = 'btn' + (it.cls ? ' ' + it.cls : '') + (it.dis ? ' dis' : '') + (it.left ? ' row' : '') + (m.cols > 1 && it.wide !== false && (it.wide || it.left || WIDE.test(lab0)) ? ' wide' : '');
     b.dataset.i = i;
     paintItem(b, it);
     b.addEventListener('click', e => {
@@ -100,10 +100,17 @@ export function navMenus() {
   // grids: up/down move a row, left/right move a card
   const vstep = d => {
     if (cols < 2) { step(d); return; }
-    let i = m.foc + d * cols;
-    if (i >= n) i = m.foc === n - 1 ? 0 : n - 1; else if (i < 0) i = m.foc < cols ? n - 1 : 0;
-    while (m.items[i] && m.items[i].dis) { i += d; if (i < 0 || i >= n) { i = m.foc; break; } }
-    go(i);
+    // move to the nearest card in the next row up/down, by where the cards really are (wide cards span a row)
+    const bs = [...mEl.children], R = bs.map(b => b.getBoundingClientRect()), cur = R[m.foc];
+    if (!cur) { step(d); return; }
+    const cx = cur.left + cur.width / 2;
+    let rows = R.map((r, i) => ({ r, i })).filter(o => !m.items[o.i].dis && (d > 0 ? o.r.top > cur.top + 4 : o.r.top < cur.top - 4));
+    if (!rows.length) rows = R.map((r, i) => ({ r, i })).filter(o => !m.items[o.i].dis && (d > 0 ? o.r.top < cur.top - 4 : o.r.top > cur.top + 4)), rows = rows.length ? rows : [];   // wrap around
+    if (!rows.length) return;
+    const ty = d > 0 ? Math.min(...rows.map(o => o.r.top)) : Math.max(...rows.map(o => o.r.top));
+    const pickRow = rows.filter(o => Math.abs(o.r.top - ty) < 4);
+    const best = pickRow.reduce((a, o) => Math.abs(o.r.left + o.r.width / 2 - cx) < Math.abs(a.r.left + a.r.width / 2 - cx) ? o : a);
+    go(best.i);
   };
   if (e.up) vstep(-1); if (e.down) vstep(1);
   const it = m.items[m.foc];
