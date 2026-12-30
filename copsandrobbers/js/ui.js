@@ -483,7 +483,8 @@ function drawMinimap(g, cx, cy, r) {
   for (const b of CITY.buyers) if (b.p && b.p.kind === 'buyer' && (G.save.product.weed + G.save.product.pills > 0)) dot(b.x, b.z, '#a8e0a0', 5);
   for (const c of G.cars) if (c.responder && !c.dead && !c.leaving) dot(c.x, c.z, Math.floor(G.t * 6) % 2 ? '#ff2a2a' : '#3a6aff', 6);
   for (const p of G.peds) if (!p.dead && !p.car && (p.kind === 'cop' || p.kind === 'rival' || p.kind === 'gang')) dot(p.x, p.z, p.kind === 'gang' ? '#ff8a2a' : '#6a9aff', 4);
-  for (const k of G.markers) dot(k.x, k.z, Math.floor(G.t * 3) % 2 ? '#ffd23a' : '#ffffff', 9, true);
+  for (const k of G.markers) dot(k.x, k.z, k.col === 0x3ae0ff ? (Math.floor(G.t * 3) % 2 ? '#3ae0ff' : '#ffffff') : Math.floor(G.t * 3) % 2 ? '#ffd23a' : '#ffffff', 9, true);
+  if (G.pin) dot(G.pin.x, G.pin.z, '#ff4adf', 9, true);
   void sz;
   // player arrow
   const pa = (pl.car ? pl.car.a : pl.a) - G.camYaw;
@@ -517,6 +518,8 @@ function drawDoorTags(g, S) {
 }
 
 // ---------------------------------------------------------------- the phone map: the whole city, north up
+// full-map canvas pixel -> world (for dropping a marker)
+export function bigMapToWorld(cv, px, py) { const k = cv.width / hud.map.width; return [px / k - hud.mapOX, py / k - hud.mapOZ]; }
 export function drawBigMap(cv) {
   const g = cv.getContext('2d'), W = cv.width, H = cv.height, k = W / hud.map.width;
   const P = (x, z) => [(x + hud.mapOX) * k, (z + hud.mapOZ) * k];
@@ -531,7 +534,23 @@ export function drawBigMap(cv) {
   // corner buyers (when you have product)
   if (G.save.product.weed + G.save.product.pills > 0) for (const b of CITY.buyers) { const [x, y] = P(b.x, b.z); g.fillStyle = '#a8e0a0'; g.fillRect(x - 5, y - 5, 10, 10); }
   for (const m of mapPlaces()) { const [x, y] = P(m.P.x, m.P.z); drawIcon(g, x, y, m.big ? 48 : 40, m); }
-  for (const mk of G.markers) { const [x, y] = P(mk.x, mk.z); g.strokeStyle = '#ffd23a'; g.lineWidth = 4; g.beginPath(); g.arc(x, y, 16, 0, Math.PI * 2); g.stroke(); g.fillStyle = '#ffd23a'; g.fillRect(x - 5, y - 5, 10, 10); }
+  // job + opportunity markers: big pulsing pins on top of everything, with a label
+  const pulse = 1 + Math.sin(performance.now() / 180) * 0.15;
+  const pin = (x, y, col, label) => {
+    g.save(); g.translate(x, y);
+    g.fillStyle = col; g.globalAlpha = 0.25; g.beginPath(); g.arc(0, 0, 30 * pulse, 0, Math.PI * 2); g.fill(); g.globalAlpha = 1;
+    g.strokeStyle = col; g.lineWidth = 4; g.beginPath(); g.arc(0, 0, 18 * pulse, 0, Math.PI * 2); g.stroke();
+    // the pin
+    g.fillStyle = col; g.strokeStyle = '#000'; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(-6, -12, -16, -18, -16, -30); g.arc(0, -30, 16, Math.PI, 0); g.bezierCurveTo(16, -18, 6, -12, 0, 0); g.closePath(); g.stroke(); g.fill();
+    g.fillStyle = '#000'; g.beginPath(); g.arc(0, -30, 6, 0, Math.PI * 2); g.fill();
+    if (label) { g.font = '800 20px ' + HUD_FONT; g.textAlign = 'center'; g.textBaseline = 'bottom'; const w = g.measureText(label).width + 14; g.fillStyle = 'rgba(0,0,0,.8)'; g.fillRect(-w / 2, -76, w, 26); g.fillStyle = col; g.fillText(label, 0, -52); }
+    g.restore();
+  };
+  for (const mk of G.markers) { const opp = mk.col === 0x3ae0ff; const [x, y] = P(mk.x, mk.z); if (x < 0 || y < 0 || x > W || y > H) continue; pin(x, y, opp ? '#3ae0ff' : '#ffd23a', opp ? 'OPPORTUNITY' : 'JOB'); }
+  if (G.pin) { const [x, y] = P(G.pin.x, G.pin.z); pin(x, y, '#ff4adf', 'MARKER'); }
+  // the controller / keyboard cursor
+  if (G.mapCur && G.dev !== 'touch') { const [x, y] = P(G.mapCur.x, G.mapCur.z); g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 14, 0, Math.PI * 2); g.moveTo(x - 24, y); g.lineTo(x - 8, y); g.moveTo(x + 8, y); g.lineTo(x + 24, y); g.moveTo(x, y - 24); g.lineTo(x, y - 8); g.moveTo(x, y + 8); g.lineTo(x, y + 24); g.stroke(); }
   // you
   const pl = G.player, px = pl.car ? pl.car.x : pl.x, pz = pl.car ? pl.car.z : pl.z, a = pl.car ? pl.car.a : pl.a, [x, y] = P(px, pz);
   g.save(); g.translate(x, y); g.rotate(Math.PI - a); g.fillStyle = '#ffffff'; g.strokeStyle = '#000'; g.lineWidth = 3;

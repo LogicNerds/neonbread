@@ -17,7 +17,7 @@ const lvlMul = () => 1 + 0.07 * (G.save.level - 1);   // pay grows with your lev
 const payOf = n => Math.round(n * lvlMul() / 10) * 10;
 
 // ---------------------------------------------------------------- helpers
-export function addMark(x, z, col) { const m = makeMarker(col); m.position.set(x, 0, z); R.scene.add(m); const k = { x, z, m }; G.markers.push(k); return k; }
+export function addMark(x, z, col) { const m = makeMarker(col); m.position.set(x, 0, z); R.scene.add(m); const k = { x, z, m, col }; G.markers.push(k); return k; }
 export function moveMark(k, x, z) { k.x = x; k.z = z; k.m.position.set(x, 0, z); }
 export function dropMark(k) { if (!k) return; R.scene.remove(k.m); const i = G.markers.indexOf(k); if (i >= 0) G.markers.splice(i, 1); }
 export function clearMarks() { for (const k of G.markers) R.scene.remove(k.m); G.markers.length = 0; }

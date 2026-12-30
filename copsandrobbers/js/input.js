@@ -167,6 +167,7 @@ export function pollInput(dt, inCar) {
   In.padRX = P ? P.rx : 0;
   In.lookX = 0; In.lookY = 0; T.lookX = 0; T.lookY = 0;
   In.lookDX = lxx; In.lookDY = lyy;
+  In.arrowX = (K.ArrowRight ? 1 : 0) - (K.ArrowLeft ? 1 : 0); In.arrowY = (K.ArrowDown ? 1 : 0) - (K.ArrowUp ? 1 : 0);   // map cursor
   // buttons
   const padShoot = P ? (inCar ? P.now[5] : P.r2 > 0.4) : false;
   In.shoot = In.mouseDown || T.shoot || padShoot;

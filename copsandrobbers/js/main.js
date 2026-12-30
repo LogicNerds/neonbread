@@ -1,6 +1,6 @@
 // COPS AND ROBBERS — Neon Bread Studios. Open world (Dec 26 2026): no story, no ending.
 // Boot, main loop, screens (title, creator, home, phone, shops, property, market), saving, jobs, penalties.
-import { THREE, R, initRenderer, resize, buildTextures, initFX, updateFX, clearDecals, setTimeOfDay, animMarker, disposeGroup } from './gfx.js';
+import { THREE, R, initRenderer, resize, buildTextures, initFX, updateFX, clearDecals, setTimeOfDay, animMarker, makeMarker, disposeGroup } from './gfx.js';
 import { buildCity, CITY } from './city.js';
 import { G, $, fmt$, isCoarse, dist2, lsGet, lsSet, pick, irand, rand, dist, angTo } from './state.js';
 import { NAMES, GORE_KEY, GAME_ID, WEAPONS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, BIZ_CAP_HOURS, CRED, xpFor, HOODS, ARSENAL_MAX, HOT_SELL, HOT_CLEAN, PAWN_HOT, SILENCER_PRICE, BOTTLE_PACK, DRILL_PRICE, BANK_COOLDOWN, JOB_CD, BOARD_SIZE, BOARD_SHUFFLE, FOOD, SNACKS, SNACK_MAX, HOSPITAL_PRICE } from './config.js';
@@ -14,13 +14,14 @@ import { updateOpps, clearOpp, oppActions, oppEnterCar } from './opps.js';
 import { buildRooms, updateRoom, roomAI, roomHit, resetRoom } from './interior.js';
 import { newSave, loadSave, writeSave, hasSave, signedIn } from './save.js';
 import { addXP, addCred, credBand, rankName, pay, canPay, wealth, stashCap, stashCapFor, tickMarkets, tickRaids, homePrice, homeSellPrice, sellPrice, buyPrice, bizEarned, bizRate, collectBiz, bizUpCost } from './economy.js';
-import { show, hideScreens, menu, refresh, navMenus, curScreen, setLinks, focItem, focOf, say, dialogOn, tickDialog, initDialog, initHud, resizeHud, drawHud, drawBigMap } from './ui.js';
+import { show, hideScreens, menu, refresh, navMenus, curScreen, setLinks, focItem, focOf, say, dialogOn, tickDialog, initDialog, initHud, resizeHud, drawHud, drawBigMap, bigMapToWorld } from './ui.js';
 
 G.stats = {};
 G.gore = lsGet(GORE_KEY) === 'low' ? 'low' : 'max';
 
 // ---------------------------------------------------------------- boot
 function boot() {
+  initMapTap();
   initRenderer($('view'));
   buildTextures();
   buildCity();
@@ -73,7 +74,8 @@ function loop(now) {
   const playing = G.mode === 'play';
   pollInput(dt, !!(G.player && G.player.car));
   touchUi();
-  if (G.mode !== 'play' || dialogOn()) navMenus(); else takeMenu();
+  if ((G.mode !== 'play' || dialogOn()) && curScreen() === 'mapScr' && !dialogOn()) mapTick(dt);
+  else if (G.mode !== 'play' || dialogOn()) navMenus(); else takeMenu();
   tickDialog(dt);
   if (G.mode === 'title') { titleT += dt * 0.05; R.camera.position.set(Math.sin(titleT) * 105, 42, Math.cos(titleT) * 105); R.camera.lookAt(0, 0, 0); }
   if (G.mode === 'creator' || G.mode === 'safe') previewCam(dt);
@@ -83,6 +85,7 @@ function loop(now) {
     if (In.pauseE && !dialogOn()) pause();
     else if (In.phoneE && !dialogOn() && !G.frozen) phone();
     else if (In.mapE && !dialogOn() && !G.frozen) { stopForMenu(); Snd.setSiren(0, 0); mapScreen(resume); }
+    else if (G.pin && dist2(G.player.car ? G.player.car.x : G.player.x, G.player.car ? G.player.car.z : G.player.z, G.pin.x, G.pin.z) < 100) { setPin(null); toast('YOU MADE IT', '#ff4adf'); Snd.sfx('cash', 0.5); }
     else if (G.pendingCrossed && !dialogOn() && !G.frozen) crossedOver();
     else if (!G.frozen && !dialogOn()) {
       G.t += dt;
@@ -95,6 +98,7 @@ function loop(now) {
       hitSquads(dt);
       if (G.mission && G.mission.def.update) G.mission.def.update(G.mission, dt);
       updateOpps(dt);
+      if (G.pin) { animMarker(G.pin.m, G.t); const pl = G.player, px = pl.car ? pl.car.x : pl.x, pz = pl.car ? pl.car.z : pl.z; G.pin.m.userData.beam.visible = dist2(px, pz, G.pin.x, G.pin.z) > 25; }
       for (const k of G.markers) { animMarker(k.m, G.t); const pl = G.player, px = pl.car ? pl.car.x : pl.x, pz = pl.car ? pl.car.z : pl.z; k.m.userData.beam.visible = dist2(px, pz, k.x, k.z) > 25; }
     }
     if (G.player) updateCamera(dt);
@@ -211,7 +215,7 @@ function pickSide() {
 }
 function startNew(track) { G.save = newSave(track); G.stats = {}; setupWorld(); creator(false); }
 function setupWorld() {
-  resetRoom(); clearWorld(); clearDecals(); clearMarks();
+  resetRoom(); clearWorld(); clearDecals(); clearMarks(); setPin(null);
   setTimeOfDay(false);
   G.mission = null; G.heat = 0; G.t = 0; G.heatFloor = 0; G.pendingCrossed = false;
   const P = homePlace(G.save.home);
@@ -744,9 +748,50 @@ function hospital() {
   } }], resume, hpTxt(), hurt ? '"HAVE A SEAT. THE DOCTOR WILL SEE YOU."' : '"YOU LOOK FINE TO ME."');
 }
 
+// the full map. Tap / click it to drop your own marker (tap it again to remove it). Controller + keyboard:
+// a cursor moves with the stick / WASD / arrows, Cross / Enter drops or removes the marker, Circle / Esc backs out.
+let mapBack = null;
 function mapScreen(back) {
-  show('mapScr'); drawBigMap($('bigMap'));
-  menu('mapMenu', [{ label: 'BACK', cls: 'alt', action: back }], { back });
+  mapBack = back;
+  const pl = G.player; G.mapCur = { x: pl.car ? pl.car.x : pl.x, z: pl.car ? pl.car.z : pl.z };
+  show('mapScr'); drawBigMap($('bigMap')); mapOpenT = performance.now();
+  $('mapHint').textContent = G.dev === 'touch' ? 'TAP THE MAP TO DROP YOUR MARKER. TAP IT AGAIN TO REMOVE IT.' : G.dev === 'pad' ? 'LEFT STICK MOVES THE CURSOR. CROSS DROPS OR REMOVES YOUR MARKER.' : 'CLICK THE MAP (OR MOVE WITH WASD / ARROWS + ENTER) TO DROP YOUR MARKER.';
+  mapMenu();
+}
+const mapMenu = () => menu('mapMenu', [{ label: 'CLEAR MY MARKER', cls: 'alt', dis: !G.pin, action: () => { setPin(null); Snd.sfx('back'); mapMenu(); } }, { label: 'BACK', cls: 'alt', action: mapBack }], { back: mapBack, foc: 1 });
+function setPin(x, z) {
+  if (G.pin) { R.scene.remove(G.pin.m); G.pin = null; }
+  if (x == null) return;
+  const m = makeMarker(0xff4adf); m.position.set(x, 0, z); R.scene.add(m); G.pin = { x, z, m };
+}
+function pinAt(x, z) {   // drop a marker, or pick it back up if you tapped on it
+  if (G.pin && dist2(G.pin.x, G.pin.z, x, z) < 22 * 22) { setPin(null); Snd.sfx('back'); toast('MARKER REMOVED', '#ff4adf'); }
+  else { setPin(x, z); Snd.sfx('select'); toast('MARKER SET', '#ff4adf'); }
+  mapMenu();
+}
+function mapTick(dt) {
+  const e = takeMenu(), cv = $('bigMap');
+  if (G.dev !== 'touch' && G.mapCur) {
+    let mx = In.mx, my = -In.my;
+    mx += In.arrowX; my += In.arrowY;
+    const sp = 140 * dt; G.mapCur.x += mx * sp; G.mapCur.z += my * sp;
+    // keep it on the map
+    const [ax, az] = bigMapToWorld(cv, 0, 0), [bx, bz] = bigMapToWorld(cv, cv.width, cv.height);
+    G.mapCur.x = Math.max(ax, Math.min(bx, G.mapCur.x)); G.mapCur.z = Math.max(az, Math.min(bz, G.mapCur.z));
+  }
+  if (e.ok && G.dev !== 'touch' && performance.now() - mapOpenT > 250) pinAt(G.mapCur.x, G.mapCur.z);
+  if (e.back && mapBack) { Snd.sfx('back'); mapBack(); return; }
+  drawBigMap(cv);
+}
+let mapOpenT = 0;
+// tap / click the full map
+function initMapTap() {
+  const cv = $('bigMap');
+  cv.addEventListener('pointerdown', e => {
+    if (curScreen() !== 'mapScr') return;
+    const r = cv.getBoundingClientRect(), px = (e.clientX - r.left) * cv.width / r.width, py = (e.clientY - r.top) * cv.height / r.height;
+    const [x, z] = bigMapToWorld(cv, px, py); pinAt(x, z); if (G.mapCur) { G.mapCur.x = x; G.mapCur.z = z; }
+  });
 }
 
 // ---------------------------------------------------------------- crossed over (Street Cred hit 0)
