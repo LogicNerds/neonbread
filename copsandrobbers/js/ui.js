@@ -31,7 +31,7 @@ const WIDE = /^(BACK|CLOSE|DONE|RESUME|FORGET IT)$/;
 export function menu(id, items, opt = {}) {
   const el = $(id); el.innerHTML = '';
   const m = UI.menus[id] = { el, items, foc: 0, back: opt.back || null, born: performance.now(), cols: 1 };
-  const max = GRID[id] || 0, rows = items.filter(it => !it.left).length;
+  const max = opt.one ? 0 : GRID[id] || 0, rows = items.filter(it => !it.left).length;
   if (max > 1 && rows >= 3) {
     const cols = 2;
     m.cols = cols; el.classList.add('grid'); el.style.setProperty('--cols', cols);
@@ -78,7 +78,7 @@ export function navMenus() {
   if (!UI.cur) return;
   const scr = $(UI.cur); if (!scr) return;
   const L = LINKS[UI.cur];
-  const mEl = L && ACT[UI.cur] ? $(ACT[UI.cur]) : scr.querySelector('.menu'); if (!mEl) return;
+  const mEl = L && ACT[UI.cur] ? $(ACT[UI.cur]) : [...scr.querySelectorAll('.menu')].find(x => x.style.display !== 'none' && x.children.length); if (!mEl) return;   // first visible menu (skips the hidden tab row)
   const m = UI.menus[mEl.id]; if (!m || !m.items.length) return;
   // hop to a neighbouring menu (market columns)
   const hop = dir => {

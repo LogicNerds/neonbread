@@ -281,14 +281,15 @@ function firstStart() {
 
 // ---------------------------------------------------------------- generic list screen
 let listBack = null;
-function list(title, items, back, info, note, foc, noBack) {
+function list(title, items, back, info, note, foc, noBack, one) {   // one = single column, narrow panel
   // the same menu re-opening (after a purchase, a deposit...) keeps the cursor on what you picked
   if (foc == null && curScreen() === 'list' && $('listTitle').textContent === title) foc = Math.min(focOf('listMenu'), items.length + (noBack ? -1 : 0));
   show('list'); $('listTitle').textContent = title;
   $('listTabs').style.display = 'none'; $('listTabs').innerHTML = ''; setLinks('list', null); G.listTab = null;
   listBack = back;
   if (!noBack) items.push({ label: 'BACK', cls: 'alt', action: back });
-  menu('listMenu', items, { back, foc: foc || 0 });
+  $('list').classList.toggle('one', !!one);
+  menu('listMenu', items, { back, foc: foc || 0, one: !!one });
   $('listInfo').innerHTML = info != null ? info : 'CASH <b>' + fmt$(G.save.cash) + '</b> &nbsp; STASH <b>' + fmt$(G.save.stash) + '</b>';
   $('listNote').innerHTML = note || '';
 }
@@ -688,11 +689,10 @@ function phone() {
     { label: 'MAP', action: () => mapScreen(phone) },
     { label: 'EAT A SNACK (' + snackCount() + ')', action: () => snackBag(phone) },
     { label: 'PROPERTY + MARKET', action: () => property(phone) },
-    { label: 'CALL ' + NAMES.rival, cls: 'alt', action: () => handler(phone) },
     { label: 'CLOSE', cls: 'alt', action: resume },
   ], resume,
   'LV <b>' + s.level + ' ' + rankName() + '</b> (' + s.xp + '/' + xpFor(s.level) + ' XP) &nbsp; CASH <b>' + fmt$(s.cash) + '</b> &nbsp; STASH <b>' + fmt$(s.stash) + '</b><br>STREET CRED <b style="color:' + credBand().col + '">' + Math.round(s.cred) + ' ' + credBand().name + '</b>',
-  'THE LAPTOP, STASH, SUPPLIER AND SHOPS ARE AT HOME.', 0, true);
+  'ONLINE JOBS, STASH AND THE SHOP ARE AT HOME. CALL ' + NAMES.rival + ' FROM STREET JOBS.', 0, true, true);
 }
 
 const HOOD_SHORT = { down: 'DOWNTOWN', flats: 'FLATS', docks: 'DOCKS', hills: 'HILLS' };
