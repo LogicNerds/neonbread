@@ -26,7 +26,7 @@ export function setLinks(scr, links, first) { if (!links) { delete LINKS[scr]; d
 function markActive(scr) { const L = LINKS[scr]; if (!L) return; for (const id in L) { const m = UI.menus[id]; if (m) { m.inactive = id !== ACT[scr]; paint(id); } } }
 // items: { label, sub, action, left, right, cls, dis, value }
 // menus that lay out as a grid of cards: always 2 columns (Elijah, Dec 30 2026)
-const GRID = { listMenu: 2, safeMenu: 2, pauseMenu: 2 };
+const GRID = { listMenu: 2, safeMenu: 2 };
 const WIDE = /^(BACK|CLOSE|DONE|RESUME|FORGET IT)$/;
 export function menu(id, items, opt = {}) {
   const el = $(id); el.innerHTML = '';

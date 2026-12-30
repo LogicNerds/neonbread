@@ -154,13 +154,7 @@ function titleScreen() {
   items.push({ label: 'NEW GAME', action: () => has ? confirmNew() : pickSide() });
   menu('titleMenu', items);
   // everything else is a small icon on the right (EXIT TO ARCADE is off the title for now)
-  const ic = (svg, cap) => '<span class="ico">' + svg + '</span><em>' + cap + '</em>';
-  const icons = [{ label: () => ic(ICON.account, signedIn() ? 'ACCOUNT' : 'SIGN IN'), action: () => window.NBScores && window.NBScores.account({ game: GAME_ID, onClose: () => titleScreen() }) }];
-  if (fsOK) icons.push({ label: () => ic(fsEl() ? ICON.fsOff : ICON.fs, fsEl() ? 'EXIT FULL' : 'FULL SCREEN'), action: toggleFullscreen });
-  icons.push({ label: () => ic(Snd.muted ? ICON.soundOff : ICON.sound, Snd.muted ? 'SOUND OFF' : 'SOUND ON'), action: toggleSound });
-  icons.push({ label: () => ic(ICON.gore, 'GORE ' + (G.gore === 'low' ? 'LOW' : 'MAX')), cls: 'red', action: toggleGore });
-  menu('titleIcons', icons);
-  setLinks('title', { titleMenu: { r: 'titleIcons' }, titleIcons: { l: 'titleMenu' } }, 'titleMenu');
+  sideIcons('title', 'titleMenu', 'titleIcons', titleScreen, null);
   $('titleNote').innerHTML = signedIn() ? 'SIGNED IN. YOUR GAME SAVES TO YOUR ACCOUNT.' : has ? 'PLAYING AS A GUEST: YOUR SAVE LIVES ON THIS DEVICE ONLY.<br>SIGN IN SO YOU DON\'T LOSE IT.' : 'PLAYING AS A GUEST: SIGN IN TO KEEP YOUR SAVE ON ANY DEVICE.';
 }
 const ICON = (() => {
@@ -177,8 +171,18 @@ const ICON = (() => {
 })();
 const soundLabel = () => 'SOUND: ' + (Snd.muted ? 'OFF' : 'ON');
 const goreLabel = () => 'GORE: ' + (G.gore === 'low' ? 'LOW' : 'MAX');
-function toggleSound() { Snd.setMuted(!Snd.muted); ['titleMenu', 'titleIcons', 'pauseMenu'].forEach(refresh); }
-function toggleGore() { G.gore = G.gore === 'low' ? 'max' : 'low'; lsSet(GORE_KEY, G.gore); ['titleMenu', 'titleIcons', 'pauseMenu'].forEach(refresh); }
+// the column of small icon buttons on the right of the title and pause screens: account, full screen, sound, gore
+function sideIcons(scr, mainId, iconId, reopen, back) {
+  const ic = (svg, cap) => '<span class="ico">' + svg + '</span><em>' + cap + '</em>';
+  const icons = [{ label: () => ic(ICON.account, signedIn() ? 'ACCOUNT' : 'SIGN IN'), action: () => window.NBScores && window.NBScores.account({ game: GAME_ID, onClose: () => reopen() }) }];
+  if (fsOK) icons.push({ label: () => ic(fsEl() ? ICON.fsOff : ICON.fs, fsEl() ? 'EXIT FULL' : 'FULL SCREEN'), action: toggleFullscreen });
+  icons.push({ label: () => ic(Snd.muted ? ICON.soundOff : ICON.sound, Snd.muted ? 'SOUND OFF' : 'SOUND ON'), action: toggleSound });
+  icons.push({ label: () => ic(ICON.gore, 'GORE ' + (G.gore === 'low' ? 'LOW' : 'MAX')), cls: 'red', action: toggleGore });
+  menu(iconId, icons, back ? { back } : undefined);
+  setLinks(scr, { [mainId]: { r: iconId }, [iconId]: { l: mainId } }, mainId);
+}
+function toggleSound() { Snd.setMuted(!Snd.muted); ['titleMenu', 'titleIcons', 'pauseMenu', 'pauseIcons'].forEach(refresh); }
+function toggleGore() { G.gore = G.gore === 'low' ? 'max' : 'low'; lsSet(GORE_KEY, G.gore); ['titleMenu', 'titleIcons', 'pauseMenu', 'pauseIcons'].forEach(refresh); }
 // full screen (hidden where the browser doesn't allow it, e.g. iPhone Safari)
 const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
 const fsOK = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
@@ -190,7 +194,7 @@ function toggleFullscreen() {
     if (p && p.catch) p.catch(() => {});
   } catch (e) { }
 }
-['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => { layout(); ['titleMenu', 'titleIcons', 'pauseMenu'].forEach(refresh); }));
+['fullscreenchange', 'webkitfullscreenchange'].forEach(ev => document.addEventListener(ev, () => { layout(); ['titleMenu', 'titleIcons', 'pauseMenu', 'pauseIcons'].forEach(refresh); }));
 function exitToArcade() { if (window.NBA) NBA.quit(); location.href = location.origin + '/'; }
 function confirmNew() {
   show('confirm');
@@ -779,20 +783,14 @@ function pause() {
   const canSave = !G.mission && heatLevel() === 0 && !G.player.car && !G.inside;
   const items = [
     { label: 'RESUME', action: resume },
-    { label: 'PHONE', cls: 'red', action: phone },
-    { label: 'EAT A SNACK (' + snackCount() + ')', action: () => snackBag(pause) },
     { label: 'SAVE GAME', sub: G.mission ? 'NOT DURING A JOB' : G.inside ? 'NOT INSIDE A STORE' : heatLevel() ? 'LOSE THE HEAT FIRST' : G.player.car ? 'GET OUT OF THE CAR FIRST' : '', dis: !canSave, action: () => { writeSave({ x: G.player.x, z: G.player.z, a: G.player.a }); $('pauseNote').textContent = 'GAME SAVED' + (signedIn() ? '' : ' (THIS DEVICE ONLY. SIGN IN TO KEEP IT)'); } },
   ];
   if (G.mission) items.push({ label: 'QUIT THIS JOB', cls: 'red', action: () => { endJob(); resume(); } });
-  if (fsOK) items.push({ label: fsLabel, cls: 'alt', action: toggleFullscreen });
-  items.push({ label: soundLabel, cls: 'alt', action: toggleSound });
-  items.push({ label: goreLabel, cls: 'red', action: toggleGore });
   // music <-> sound fx balance: arrows / left-right step it, tap or drag the bar to set it
   items.push({ wide: false, cls: 'mixRow', label: () => 'MUSIC <i class="mix noclick"><i class="mixFill" style="width:' + ((Snd.mix + 1) * 50) + '%"></i><i class="mixKnob" style="left:' + ((Snd.mix + 1) * 50) + '%"></i></i> SFX', left: () => Snd.setMix(Snd.mix - 0.1), right: () => Snd.setMix(Snd.mix + 0.1) });
-  items.push({ label: () => signedIn() ? 'ACCOUNT' : 'SIGN IN', cls: 'alt', action: () => window.NBScores && window.NBScores.account({ game: GAME_ID, onClose: () => pause() }) });
   items.push({ label: 'QUIT TO TITLE', cls: 'red', action: () => { if (G.mission) endJob(); titleScreen(); } });
-  items.push({ label: 'EXIT TO ARCADE', cls: 'red', action: exitToArcade });
   menu('pauseMenu', items, { back: resume });
+  sideIcons('pause', 'pauseMenu', 'pauseIcons', pause, resume);   // account, full screen, sound, gore on the right
 
   $('pauseNote').textContent = G.mission ? 'JOB: ' + jobInfo(G.mission.id).name : '';
   $('pauseHelp').innerHTML = helpText();

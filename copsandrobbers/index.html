@@ -209,7 +209,7 @@ h1.red{text-shadow:0 0 30px rgba(255,58,74,.5)}
 #safeMenu,#listMenu,#creatorMenu,#pauseMenu{overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain;max-height:690px;padding:6px 10px 6px 4px;scrollbar-width:thin;scrollbar-color:var(--blue) transparent}
 #listNote,#safeNote,#creatorNote{text-align:left;margin-top:18px}
 #creatorMenu .btn{font-size:32px;padding:14px 22px}
-#pause .menu{width:1200px}
+#pauseMenu{width:640px}
 #titleMenu{width:640px}
 #confirmMenu,#sideMenu{width:900px}
 .screen.side{flex-direction:row;gap:80px;background:rgba(5,7,16,.86);box-shadow:0 0 0 3000px rgba(5,7,16,.86);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
@@ -316,14 +316,14 @@ body.playing #view{cursor:crosshair}
 .menu.tabs .btn{flex:1;min-width:0;padding:12px 20px;border:0;border-radius:15px;background:transparent;font-size:30px;color:#9aa0b8}
 .menu.tabs .btn.on{background:var(--blue);color:#fff}
 .menu.tabs .btn.sel{box-shadow:0 0 0 3px #fff inset}
-#titleIcons{position:absolute;right:56px;top:50%;transform:translateY(-50%);gap:18px}
-#titleIcons .btn{min-width:0;width:128px;height:128px;padding:0;border-radius:28px;background:rgba(8,10,20,.72);gap:6px}
-#titleIcons .btn.sel,#titleIcons .btn:hover{background:rgba(40,70,160,.8)}
-#titleIcons .btn.red.sel,#titleIcons .btn.red:hover{background:rgba(160,30,44,.7)}
-#titleIcons .lab{display:flex;flex-direction:column;align-items:center;gap:6px}
-#titleIcons .ico{width:52px;height:52px;display:block}
-#titleIcons .ico svg{width:100%;height:100%}
-#titleIcons em{font-style:normal;font-size:17px;font-weight:700;letter-spacing:.5px;color:#c8cce0;white-space:nowrap}
+#titleIcons,#pauseIcons{position:absolute;right:56px;top:50%;transform:translateY(-50%);gap:18px}
+#titleIcons .btn,#pauseIcons .btn{min-width:0;width:128px;height:128px;padding:0;border-radius:28px;background:rgba(8,10,20,.72);gap:6px}
+#titleIcons .btn.sel,#titleIcons .btn:hover,#pauseIcons .btn.sel,#pauseIcons .btn:hover{background:rgba(40,70,160,.8)}
+#titleIcons .btn.red.sel,#titleIcons .btn.red:hover,#pauseIcons .btn.red.sel,#pauseIcons .btn.red:hover{background:rgba(160,30,44,.7)}
+#titleIcons .lab,#pauseIcons .lab{display:flex;flex-direction:column;align-items:center;gap:6px}
+#titleIcons .ico,#pauseIcons .ico{width:52px;height:52px;display:block}
+#titleIcons .ico svg,#pauseIcons .ico svg{width:100%;height:100%}
+#titleIcons em,#pauseIcons em{font-style:normal;font-size:17px;font-weight:700;letter-spacing:.5px;color:#c8cce0;white-space:nowrap}
 #title .note{margin-top:16px;font-size:22px;color:#fff;text-shadow:0 2px 8px #000}
 #title .legal{bottom:14px;font-size:18px;text-shadow:0 2px 8px #000}
 </style>
@@ -1941,6 +1941,7 @@ body.playing #view{cursor:crosshair}
     <h1>PAUSED</h1>
     <div class="note" id="pauseNote" style="margin:0 0 26px"></div>
     <div class="menu" id="pauseMenu"></div>
+    <div class="menu" id="pauseIcons"></div>
     <div class="note" id="pauseHelp"></div>
   </div>
   <div class="screen side" id="result">
