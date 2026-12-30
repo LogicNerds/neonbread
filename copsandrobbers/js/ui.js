@@ -17,20 +17,23 @@ const UI = { stack: [], menus: {} };
 export function show(id) { document.querySelectorAll('#stage .screen').forEach(s => s.classList.toggle('on', s.id === id)); UI.cur = id; }
 export function hideScreens() { document.querySelectorAll('#stage .screen').forEach(s => s.classList.remove('on')); UI.cur = null; }
 export const curScreen = () => UI.cur;
+// the focused item of a menu (the creator camera zooms to it) and its focus index
+export const focItem = id => { const m = UI.menus[id]; return m ? m.items[m.foc] : null; };
+export const focOf = id => { const m = UI.menus[id]; return m ? m.foc : 0; };
 // screens with more than one menu (the market): which menu is active and how they connect (l/r/u/d)
 const LINKS = {}, ACT = {};
 export function setLinks(scr, links, first) { LINKS[scr] = links; if (!ACT[scr] || !links[ACT[scr]]) ACT[scr] = first; markActive(scr); }
 function markActive(scr) { const L = LINKS[scr]; if (!L) return; for (const id in L) { const m = UI.menus[id]; if (m) { m.inactive = id !== ACT[scr]; paint(id); } } }
 // items: { label, sub, action, left, right, cls, dis, value }
-// menus that lay out as a grid of cards: 2 columns on a phone, 3 on a computer (never more than the items need)
-const GRID = { listMenu: 3, safeMenu: 2, pauseMenu: 2, sideMenu: 2, mkHomes: 1, mkBiz: 1 };
+// menus that lay out as a grid of cards: always 2 columns (Elijah, Dec 30 2026)
+const GRID = { listMenu: 2, safeMenu: 2, pauseMenu: 2 };
 const WIDE = /^(BACK|CLOSE|DONE|RESUME|FORGET IT)$/;
 export function menu(id, items, opt = {}) {
   const el = $(id); el.innerHTML = '';
   const m = UI.menus[id] = { el, items, foc: 0, back: opt.back || null, born: performance.now(), cols: 1 };
   const max = GRID[id] || 0, rows = items.filter(it => !it.left).length;
-  if (max > 1 && rows >= 4 && !items.some(it => it.left)) {
-    const cols = Math.min(G.dev === 'touch' ? 2 : max, max, Math.ceil(rows / 2));
+  if (max > 1 && rows >= 3 && !items.some(it => it.left)) {
+    const cols = 2;
     m.cols = cols; el.classList.add('grid'); el.style.setProperty('--cols', cols);
   } else { el.classList.remove('grid'); el.style.removeProperty('--cols'); }
   items.forEach((it, i) => {
@@ -42,7 +45,7 @@ export function menu(id, items, opt = {}) {
     b.addEventListener('click', e => {
       e.preventDefault(); Snd.unlock();
       if (performance.now() - (G.tapT || 0) < 500) return;   // a tap on an in-game button that opened this menu must not also press a button in it (phone ghost tap)
-      if (it.left && e.target.dataset.arrow) { (e.target.dataset.arrow === 'l' ? it.left : it.right)(); Snd.sfx('select'); refresh(id); return; }
+      if (it.left && e.target.dataset.arrow) { m.foc = i; (e.target.dataset.arrow === 'l' ? it.left : it.right)(); Snd.sfx('select'); refresh(id); return; }
       if (it.dis) { Snd.sfx('deny'); return; }
       m.foc = i; Snd.sfx('select'); it.action && it.action(); if (it.left && !it.action) { it.right(); refresh(id); }
     });

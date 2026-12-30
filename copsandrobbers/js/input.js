@@ -164,6 +164,7 @@ export function pollInput(dt, inCar) {
   let lxx = In.lookX + T.lookX, lyy = In.lookY + T.lookY;
   if (K.ArrowLeft) lxx -= 2.2 * dt; if (K.ArrowRight) lxx += 2.2 * dt; if (K.ArrowUp) lyy -= 1.4 * dt; if (K.ArrowDown) lyy += 1.4 * dt;
   if (P) { lxx += P.rx * 2.6 * dt; lyy += P.ry * 1.8 * dt; }
+  In.padRX = P ? P.rx : 0;
   In.lookX = 0; In.lookY = 0; T.lookX = 0; T.lookY = 0;
   In.lookDX = lxx; In.lookDY = lyy;
   // buttons

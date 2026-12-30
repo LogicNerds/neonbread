@@ -14,7 +14,7 @@ import { updateOpps, clearOpp, oppActions, oppEnterCar } from './opps.js';
 import { buildRooms, updateRoom, roomAI, roomHit, resetRoom } from './interior.js';
 import { newSave, loadSave, writeSave, hasSave, signedIn } from './save.js';
 import { addXP, addCred, credBand, rankName, pay, canPay, wealth, stashCap, stashCapFor, tickMarkets, tickRaids, homePrice, homeSellPrice, sellPrice, buyPrice, bizEarned, bizRate, collectBiz, bizUpCost } from './economy.js';
-import { show, hideScreens, menu, refresh, navMenus, curScreen, setLinks, say, dialogOn, tickDialog, initDialog, initHud, resizeHud, drawHud, drawBigMap } from './ui.js';
+import { show, hideScreens, menu, refresh, navMenus, curScreen, setLinks, focItem, focOf, say, dialogOn, tickDialog, initDialog, initHud, resizeHud, drawHud, drawBigMap } from './ui.js';
 
 G.stats = {};
 G.gore = lsGet(GORE_KEY) === 'low' ? 'low' : 'max';
@@ -37,6 +37,10 @@ function boot() {
   if (window.NBScores && window.NBScores.acct) window.NBScores.acct.onChange(() => { if (G.mode === 'title') titleScreen(); });
   MX.say = say; MX.complete = completeJob; MX.fail = failJob;
   G.oppActions = oppActions; G.oppEnterCar = oppEnterCar;
+  { let dx0 = null; const cr = $('creator');
+    cr.addEventListener('pointerdown', e => { if (e.target.closest('.panel')) return; dx0 = e.clientX; try { cr.setPointerCapture(e.pointerId); } catch (_) { } });
+    cr.addEventListener('pointermove', e => { if (dx0 == null) return; PV.drag += (e.clientX - dx0) * 0.012; dx0 = e.clientX; });
+    const up = () => { dx0 = null; }; cr.addEventListener('pointerup', up); cr.addEventListener('pointercancel', up); }
   G.onWasted = () => over('wasted'); G.onBusted = () => over('busted');
   G.onEnterSafe = enterHome; G.autosave = autosave;
   G.onCrime = onCrime; G.onCredBand = now => { if (now === 'CROSSED OVER') G.pendingCrossed = true; };
@@ -101,8 +105,26 @@ function touchUi() {
   if (on) { const car = !!G.player.car; $('touch').classList.toggle('car', car); $('tAction').querySelector('span').textContent = car ? 'EXIT' : 'ACTION'; }
   document.body.classList.toggle('playing', G.mode === 'play');
 }
+// the creator / wardrobe camera: the character stands big on the left of the menu, the camera zooms to the part
+// you're on (each row has a zoom), and you turn them by hand (drag, right stick, Q / E)
+const ZOOM = { full: { d: 3.0, y: 0.95 }, head: { d: 1.55, y: 1.7 }, neck: { d: 1.8, y: 1.5 }, torso: { d: 2.0, y: 1.2 }, legs: { d: 2.3, y: 0.6 } };
+const PV = { d: 3.0, y: 0.95, yaw: 0, drag: 0 };
+function creatorCam(dt) {
+  const pl = G.player, P = homePlace(G.save.home), a = P.a, nx = Math.sin(a), nz = Math.cos(a), tx = Math.cos(a), tz = -Math.sin(a);
+  const it = focItem('creatorMenu'), z = ZOOM[(it && it.zoom) || 'full'], k = Math.min(1, dt * 6);
+  PV.d += (z.d - PV.d) * k; PV.y += (z.y - PV.y) * k;
+  PV.yaw += ((In.padRX || 0) + (In.keys.KeyE ? 1 : 0) - (In.keys.KeyQ ? 1 : 0)) * 2.4 * dt + PV.drag; PV.drag = 0;
+  pl.m.root.rotation.y = a + PV.yaw;
+  // put the character in the open space left of the menu panel (about x 380 of the 1920 stage)
+  const sc = Math.min(innerWidth / 1920, innerHeight / 1080), sx = (innerWidth - 1920 * sc) / 2 + 380 * sc;
+  const ndc = sx / innerWidth * 2 - 1, tanH = Math.tan(R.camera.fov * Math.PI / 360) * R.camera.aspect, shift = -ndc * tanH * PV.d;
+  const cy = PV.y + 0.12 + 0.08 * PV.d;
+  R.camera.position.set(pl.x + nx * PV.d + tx * shift, cy, pl.z + nz * PV.d + tz * shift);
+  R.camera.lookAt(pl.x + tx * shift, PV.y + 0.12, pl.z + tz * shift);
+}
 function previewCam(dt) {
   const pl = G.player; if (!pl) return;
+  if (G.mode === 'creator') { creatorCam(dt); return; }
   pl.m.root.rotation.y += dt * 0.6;
   const P = homePlace(G.save.home), a = P.a, nx = Math.sin(a), nz = Math.cos(a), tx = Math.cos(a), tz = -Math.sin(a);
   R.camera.position.set(pl.x + nx * 3.8 + tx * 1.3, 1.45, pl.z + nz * 3.8 + tz * 1.3);
@@ -192,18 +214,19 @@ function creator(wardrobe) {
   const pants = () => owned('colors') ? BASE_PANTS.concat(EXTRA_PANTS) : BASE_PANTS;
   const swatch = col => '<i class="sw" style="background:' + col + '"></i>';
   const rebuild = () => { buildPlayerModel(); pl.m.root.position.set(pl.x, 0.12, pl.z); pl.m.gun.visible = false; };
-  const row = (name, get, set) => ({ label: () => name + ': ' + get(), left: () => { set(-1); rebuild(); }, right: () => { set(1); rebuild(); } });
+  const row = (name, get, set, zoom) => ({ zoom, label: () => name + ': ' + get(), left: () => { set(-1); rebuild(); }, right: () => { set(1); rebuild(); } });
+  PV.yaw = 0; PV.drag = 0;
   const items = [
     row('BODY', () => c.gender === 'f' ? 'FEMALE' : 'MALE', () => { c.gender = c.gender === 'f' ? 'm' : 'f'; c.hair = (c.gender === 'f' ? HAIR_F : HAIR_M)[0]; }),
     row('SKIN', () => swatch(c.skin), d => { c.skin = cyc(SKINS, c.skin, d); }),
-    row('HAIR', () => c.hair.toUpperCase(), d => { c.hair = cyc(c.gender === 'f' ? HAIR_F : HAIR_M, c.hair, d); }),
-    row('HAIR COLOR', () => swatch(c.hairCol), d => { c.hairCol = cyc(HAIR_COLS, c.hairCol, d); }),
-    row('SHIRT', () => swatch(c.shirt), d => { c.shirt = cyc(shirts(), c.shirt, d); }),
-    row('PANTS', () => swatch(c.pants), d => { c.pants = cyc(pants(), c.pants, d); }),
+    row('HAIR', () => c.hair.toUpperCase(), d => { c.hair = cyc(c.gender === 'f' ? HAIR_F : HAIR_M, c.hair, d); }, 'head'),
+    row('HAIR COLOR', () => swatch(c.hairCol), d => { c.hairCol = cyc(HAIR_COLS, c.hairCol, d); }, 'head'),
+    row('SHIRT', () => swatch(c.shirt), d => { c.shirt = cyc(shirts(), c.shirt, d); }, 'torso'),
+    row('PANTS', () => swatch(c.pants), d => { c.pants = cyc(pants(), c.pants, d); }, 'legs'),
   ];
   if (wardrobe) {
-    const slot = (name, key, opts) => { const list = [null].concat(opts.filter(owned)); if (list.length > 1) items.push(row(name, () => c[key] ? CLOTHES.find(x => x.id === c[key]).name : 'NONE', d => { c[key] = cyc(list, c[key] || null, d); })); };
-    slot('TOP', 'top', ['hoodie', 'track', 'leather']); slot('HAT', 'hat', ['cap', 'beanie']); slot('FACE', 'face', ['shades']); slot('NECK', 'neck', ['chain']);
+    const slot = (name, key, opts, zoom) => { const list = [null].concat(opts.filter(owned)); if (list.length > 1) items.push(row(name, () => c[key] ? CLOTHES.find(x => x.id === c[key]).name : 'NONE', d => { c[key] = cyc(list, c[key] || null, d); }, zoom)); };
+    slot('TOP', 'top', ['hoodie', 'track', 'leather'], 'torso'); slot('HAT', 'hat', ['cap', 'beanie'], 'head'); slot('FACE', 'face', ['shades'], 'head'); slot('NECK', 'neck', ['chain'], 'neck');
     items.push({ label: 'BUY CLOTHES', cls: 'alt', action: buyClothes });
     items.push({ label: 'DONE', action: () => { writeSave(); homeMenu(); } });
     $('creatorTitle').textContent = 'WARDROBE';
@@ -233,6 +256,8 @@ function firstStart() {
 // ---------------------------------------------------------------- generic list screen
 let listBack = null;
 function list(title, items, back, info, note, foc, noBack) {
+  // the same menu re-opening (after a purchase, a deposit...) keeps the cursor on what you picked
+  if (foc == null && curScreen() === 'list' && $('listTitle').textContent === title) foc = Math.min(focOf('listMenu'), items.length + (noBack ? -1 : 0));
   show('list'); $('listTitle').textContent = title;
   listBack = back;
   if (!noBack) items.push({ label: 'BACK', cls: 'alt', action: back });
@@ -322,37 +347,37 @@ function stashMenu() {
   const wd = n => { const a = Math.min(n, s.stash); if (a <= 0) { Snd.sfx('deny'); return; } s.stash -= a; s.cash += a; Snd.sfx('cash'); writeSave(); stashMenu(); };
   list('STASH', [
     { label: 'DEPOSIT ALL', action: () => dep(Infinity) },
+    { label: 'WITHDRAW ALL', cls: 'alt', action: () => wd(Infinity) },
     { label: 'DEPOSIT $1,000', action: () => dep(1000) },
     { label: 'WITHDRAW $1,000', cls: 'alt', action: () => wd(1000) },
-    { label: 'WITHDRAW ALL', cls: 'alt', action: () => wd(Infinity) },
   ], homeMenu, 'ON YOU <b>' + fmt$(s.cash) + '</b> &nbsp; STASH <b>' + fmt$(s.stash) + '</b> / ' + (cap === Infinity ? 'NO LIMIT' : fmt$(cap)),
   'ONLY YOU CAN TOUCH YOUR STASH. CASH ON YOU IS 10% GONE IF YOU GET WASTED OR BUSTED. THE LIMIT IS TWICE WHAT THE NEXT HOME UP COSTS, SO IT MOVES WITH THE MARKET. IF IT DROPS BELOW WHAT YOU HAVE, NOTHING IS LOST: YOU JUST CAN\'T PUT MORE IN.');
 }
 function supplier() {
   const s = G.save, items = [];
   if (s.cred < 25) { list('SUPPLIER', [], homeMenu, null, '"I DON\'T SELL TO RATS." BUILD YOUR STREET CRED BACK UP.'); return; }
-  for (const k of ['weed', 'pills']) for (const n of [1, 5, 20]) {
+  for (const n of [1, 5, 20]) for (const k of ['weed', 'pills']) {   // weed in the left column, pills in the right
     const p = buyPrice(k) * n;
     items.push({ label: 'BUY ' + n + ' ' + PRODUCT[k].name + '  ' + fmt$(p), sub: 'YOU HAVE ' + s.product[k] + '. CORNERS PAY ' + HOODS.map(h => HOOD_SHORT[h] + ' ' + fmt$(sellPrice(k, h))).join(' / '), action: () => buy(p, () => { s.product[k] += n; }, supplier) });
   }
   list('SUPPLIER', items, homeMenu, null, credBand().name === 'SOLID' ? 'SOLID CRED: 10% OFF.' : credBand().name === 'SKETCHY' ? 'SKETCHY CRED: THEY CHARGE YOU 20% MORE.' : 'BUYERS HANG OUT ON CORNERS IN DAYLIGHT. PRICES MOVE: CHECK THE MARKET.');
 }
-function gunShop(foc = 0) {
-  const s = G.save, items = [], L = s.level, need = { smg: 6, shotgun: 10 };
+function gunShop(foc) {
+  const s = G.save, L = s.level, need = { smg: 6, shotgun: 10 }, guns = [], gear = [];
   for (const k of ['pistol', 'smg', 'shotgun']) {
-    const W = WEAPONS[k], w = s.weapons[k], lock = L < (need[k] || 1), i = items.length;
-    if (!w.own) items.push({ label: 'BUY ' + W.name + '  ' + fmt$(W.price), sub: lock ? 'UNLOCKS AT LEVEL ' + need[k] : W.ammoPack + ' ROUNDS INCLUDED', dis: lock, action: () => buy(W.price, () => { w.own = true; w.ammo += W.ammoPack; }, () => gunShop(i)) });
+    const W = WEAPONS[k], w = s.weapons[k], lock = L < (need[k] || 1), items = guns;
+    if (!w.own) items.push({ label: 'BUY ' + W.name + '  ' + fmt$(W.price), sub: lock ? 'UNLOCKS AT LEVEL ' + need[k] : W.ammoPack + ' ROUNDS INCLUDED', dis: lock, action: () => buy(W.price, () => { w.own = true; w.ammo += W.ammoPack; }, () => gunShop()) });
     else {
-      items.push({ label: W.name + ' AMMO +' + W.ammoPack + '  ' + fmt$(W.ammoPrice), sub: 'YOU HAVE ' + w.ammo, action: () => buy(W.ammoPrice, () => { w.ammo += W.ammoPack; }, () => gunShop(i)) });
+      items.push({ label: W.name + ' AMMO +' + W.ammoPack + '  ' + fmt$(W.ammoPrice), sub: 'YOU HAVE ' + w.ammo, action: () => buy(W.ammoPrice, () => { w.ammo += W.ammoPack; }, () => gunShop()) });
     }
   }
-  const si = items.length;
+  let items = gear;
   items.push(s.silencer ? { label: 'SILENCER (YOU HAVE IT)', sub: 'ON YOUR PISTOL AND SMG. SHOTS ARE ONLY NOTICED UP CLOSE', dis: true }
-    : { label: 'SILENCER  ' + fmt$(SILENCER_PRICE), sub: 'FITS THE PISTOL AND SMG. QUIET SHOTS; KILLS NOBODY SEES ADD NO STARS', action: () => buy(SILENCER_PRICE, () => { s.silencer = true; }, () => gunShop(si)) });
-  const bi = items.length;
-  items.push({ label: 'BOTTLES x' + BOTTLE_PACK.n + '  ' + fmt$(BOTTLE_PACK.price), sub: 'YOU HAVE ' + (s.bottles || 0) + '. THROW ONE (SWITCH TO BOTTLES, SHOOT) TO LURE GUARDS AWAY FOR A FEW SECONDS', action: () => buy(BOTTLE_PACK.price, () => { s.bottles = (s.bottles || 0) + BOTTLE_PACK.n; }, () => gunShop(bi)) });
-  const ai = items.length;
-  items.push({ label: 'BODY ARMOR  ' + fmt$(ARMOR_PRICE), sub: 'ARMOR ' + Math.round(G.player.armor) + '/100', dis: G.player.armor >= 100, action: () => buy(ARMOR_PRICE, () => { G.player.armor = 100; s.armor = 100; }, () => gunShop(ai)) });
+    : { label: 'SILENCER  ' + fmt$(SILENCER_PRICE), sub: 'FITS THE PISTOL AND SMG. QUIET SHOTS; KILLS NOBODY SEES ADD NO STARS', action: () => buy(SILENCER_PRICE, () => { s.silencer = true; }, () => gunShop()) });
+  items.push({ label: 'BOTTLES x' + BOTTLE_PACK.n + '  ' + fmt$(BOTTLE_PACK.price), sub: 'YOU HAVE ' + (s.bottles || 0) + '. THROW ONE (SWITCH TO BOTTLES, SHOOT) TO LURE GUARDS AWAY FOR A FEW SECONDS', action: () => buy(BOTTLE_PACK.price, () => { s.bottles = (s.bottles || 0) + BOTTLE_PACK.n; }, () => gunShop()) });
+  items.push({ label: 'BODY ARMOR  ' + fmt$(ARMOR_PRICE), sub: 'ARMOR ' + Math.round(G.player.armor) + '/100', dis: G.player.armor >= 100, action: () => buy(ARMOR_PRICE, () => { G.player.armor = 100; s.armor = 100; }, () => gunShop()) });
+  // guns (or their ammo) in the left column, gear in the right
+  items = []; for (let r = 0; r < Math.max(guns.length, gear.length); r++) { if (guns[r]) items.push(guns[r]); if (gear[r]) items.push(gear[r]); }
   list('GUNS + AMMO', items, homeMenu, null, 'TO SELL A GUN (YOURS OR HOT ONES), TAKE IT TO THE FENCE IN THE ALLEY BEHIND ' + NAMES.bar + ' (THE GREEN G ON THE MAP).', foc);
 }
 // the fence in the alley behind the bar buys guns for half what they cost
@@ -543,6 +568,7 @@ function property(back) {
     if (b.up < 2) biz.push({ label: 'UPGRADE ' + B.name + '  ' + fmt$(bizUpCost(id)), sub: 'YOURS · ' + st + ' · +50% EARNINGS', cls: 'alt', action: () => buy(bizUpCost(id), () => { collectFirst(id); b.up++; }, again) });
     else biz.push({ label: B.name, sub: 'YOURS · FULLY UPGRADED · ' + st, dis: true });
   }
+  const wasMk = curScreen() === 'market';
   show('market');
   $('mkInfo').innerHTML = 'CASH <b>' + fmt$(s.cash) + '</b> &nbsp; STASH <b>' + fmt$(s.stash) + '</b> &nbsp; LV <b>' + s.level + '</b>';
   // the ticker: home prices, corner prices per hood, then the news. Written twice so it loops without a seam.
@@ -551,7 +577,8 @@ function property(back) {
     .concat(m.news.slice(0, 4).map(n => '<span><b class="' + (n.up ? 'up' : 'dn') + '">' + (n.up ? '▲' : '▼') + '</b> ' + n.msg + '</span>'));
   const html = parts.join('') + parts.join(''), tk = $('mkTick');
   if (tk.dataset.h !== html) { tk.dataset.h = html; tk.innerHTML = html; tk.style.setProperty('--dur', Math.max(25, Math.round(tk.textContent.length * 0.11)) + 's'); }
-  menu('mkHomes', homes, { back }); menu('mkBiz', biz, { back });
+  const again2 = wasMk, fh = again2 ? Math.min(focOf('mkHomes'), homes.length - 1) : 0, fb = again2 ? Math.min(focOf('mkBiz'), biz.length - 1) : 0;
+  menu('mkHomes', homes, { back, foc: fh }); menu('mkBiz', biz, { back, foc: fb });
   menu('mkMenu', [{ label: 'BACK', cls: 'alt', action: back }], { back });
   setLinks('market', { mkHomes: { r: 'mkBiz', d: 'mkMenu' }, mkBiz: { l: 'mkHomes', d: 'mkMenu' }, mkMenu: { u: 'mkHomes' } }, 'mkHomes');
   $('mkNote').textContent = 'HOME PRICES MOVE WITH THE MARKET. BUY LOW, SELL HIGH. CORNER PRICES ARE WHAT BUYERS PAY IN EACH HOOD.';
