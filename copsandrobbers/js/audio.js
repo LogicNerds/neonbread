@@ -13,6 +13,9 @@ export const Snd = {
   // the background loop is cut beat-to-beat (0:28 -> 2:55 of the original) and looped sample-exact through Web Audio
   TRACKS: { title: { src: 'audio/title.mp3', vol: 1.0 }, game: { src: 'audio/game.mp3', vol: 0.75, buffer: true, loopLen: 146.82425 } },
   tr: {}, want: null, cur: null,
+  // recorded sound effects (Elijah's): decoded once on unlock. vol = level against the synth sounds. Missing = synth fallback.
+  SAMPLES: { pistol: { src: 'audio/sfx/pistol.mp3', vol: 0.35 }, smg: { src: 'audio/sfx/smg.mp3', vol: 0.28 }, shotgun: { src: 'audio/sfx/shotgun.mp3', vol: 0.4 } },
+  smp: {},
   siren: null, engine: null,
   unlock() {
     if (this.unlocked) { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => { }); return; }
@@ -23,6 +26,7 @@ export const Snd = {
       this.musBus = this.ctx.createGain(); this.musBus.gain.value = 0.32 * this.mixK().mus; this.musBus.connect(this.master);
       this.unlocked = true;
       this.applyTrack();
+      this.loadSamples();
     } catch (e) { }
   },
   // switch music: 'title', 'game' or null. Before the first tap it just remembers, and starts on unlock
@@ -43,6 +47,22 @@ export const Snd = {
     if (t.buffer) this.go(t);
     else { if (this.want === 'title' && t.a.paused) t.a.currentTime = 0; t.a.play().catch(() => { }); }
     t.g.gain.setTargetAtTime(t.vol, now, 0.5);
+  },
+  loadSamples() {
+    for (const k in this.SAMPLES) fetch(this.SAMPLES[k].src).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => this.ctx.decodeAudioData(b, ok, no))).then(buf => {
+      const d = buf.getChannelData(0); let lead = 0; const lim = Math.min(d.length, Math.floor(buf.sampleRate * 0.08));
+      while (lead < lim && Math.abs(d[lead]) < 0.003) lead++;   // skip the MP3 encoder's silence so the shot lands on the trigger
+      if (lead >= lim) lead = 0;
+      this.smp[k] = { buf, at: lead / buf.sampleRate };
+    }).catch(() => { });
+  },
+  // play a recorded effect with a touch of pitch variety so rapid fire doesn't sound copy-pasted. false = not loaded
+  sample(name, v) {
+    const S = this.smp[name]; if (!S) return false;
+    const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
+    src.buffer = S.buf; src.playbackRate.value = 0.96 + Math.random() * 0.08; g.gain.value = this.SAMPLES[name].vol * v;
+    src.connect(g); g.connect(this.sfxBus); src.start(0, S.at);
+    return true;
   },
   // buffer tracks: decoded once, then looped exactly between loopStart and loopEnd
   loadBuf(t, src) {
@@ -103,6 +123,7 @@ export const Snd = {
   sfx(name, k = 1) {
     if (!this.ctx || k <= 0.02) return;
     const v = Math.min(1, k);
+    if (this.SAMPLES[name] && this.sample(name, v)) return;
     switch (name) {
       case 'select': this.tone(660, 880, 0.06, 'square', 0.08); break;
       case 'back': this.tone(500, 330, 0.07, 'square', 0.08); break;
