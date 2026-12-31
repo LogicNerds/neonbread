@@ -1,6 +1,6 @@
 // COPS AND ROBBERS — Neon Bread Studios. Open world (Dec 26 2026): no story, no ending.
 // Boot, main loop, screens (title, creator, home, phone, shops, property, market), saving, jobs, penalties.
-import { THREE, R, initRenderer, resize, buildTextures, initFX, updateFX, clearDecals, setTimeOfDay, animMarker, makeMarker, disposeGroup } from './gfx.js';
+import { THREE, R, initRenderer, resize, buildTextures, initFX, updateFX, clearDecals, setDaylight, dayOf, animMarker, makeMarker, disposeGroup } from './gfx.js';
 import { buildCity, CITY } from './city.js';
 import { G, $, fmt$, hpMax, isCoarse, dist2, lsGet, lsSet, pick, irand, rand, dist, angTo } from './state.js';
 import { NAMES, GORE_KEY, GAME_ID, WEAPONS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, BIZ_CAP_HOURS, CRED, xpFor, HOODS, ARSENAL_MAX, HOT_SELL, HOT_CLEAN, PAWN_HOT, SILENCER_PRICE, BOTTLE_PACK, DRILL_PRICE, BANK_COOLDOWN, JOB_CD, BOARD_SIZE, BOARD_SHUFFLE, FOOD, SNACKS, SNACK_MAX, HOSPITAL_PRICE } from './config.js';
@@ -99,6 +99,7 @@ function loop(now) {
       tickRaids(dt, heatLevel());
       hitSquads(dt);
       if (G.coverT > 0) { G.coverT -= dt; if (G.coverT <= 0) endCover(false); }
+      if (!(G.inside && G.inside.home)) tickClock(dt);
       if (G.mission && G.mission.def.update) G.mission.def.update(G.mission, dt);
       updateOpps(dt);
       if (G.pin) { animMarker(G.pin.m, G.t); const pl = G.player, px = pl.car ? pl.car.x : pl.x, pz = pl.car ? pl.car.z : pl.z; G.pin.m.userData.beam.visible = dist2(px, pz, G.pin.x, G.pin.z) > 25; }
@@ -145,6 +146,17 @@ function previewCam(dt) {
   R.camera.lookAt(pl.x + tx * 1.3, 1.0, pl.z + tz * 1.3);
 }
 
+// ---------------------------------------------------------------- the clock: 2 real minutes = 1 game hour (a day is 48 minutes)
+let lastDay = -1;
+function tickClock(dt) {
+  const s = G.save; if (!s) return;
+  s.clock = ((s.clock == null ? 8 : s.clock) + dt / 120) % 24;
+  if (G.inside) return;   // rooms keep their own light
+  const [k, w] = dayOf(s.clock), key = Math.round(k * 200) + Math.round(w * 50) * 1000;
+  if (key !== lastDay) { lastDay = key; setDaylight(k, w); }
+}
+export const clockText = () => { const h = G.save ? G.save.clock || 0 : 0, hh = Math.floor(h), mm = Math.floor((h - hh) * 60 / 10) * 10; return ((hh + 11) % 12 + 1) + ':' + String(mm).padStart(2, '0') + (hh < 12 ? ' AM' : ' PM'); };
+G.clockText = clockText;
 // ---------------------------------------------------------------- XP + Street Cred from crimes
 const CRIME_REWARD = { mug: [5, 0.3], carjack: [3, 0.1], kill: [2, 0], killCop: [10, 1], store: [30, 2], sale: [2, 0.15], hitCop: [1, 0.1], punch: [1, 0], hitrun: [1, 0], explode: [2, 0] };
 function onCrime(type) { const r = CRIME_REWARD[type]; if (!r) return; addXP(r[0]); if (r[1]) addCred(r[1]); }
@@ -219,7 +231,8 @@ function pickSide() {
 function startNew(track) { G.save = newSave(track); G.stats = {}; setupWorld(); creator(false); }
 function setupWorld() {
   resetRoom(); clearWorld(); clearDecals(); clearMarks(); setPin(null);
-  setTimeOfDay(false);
+  if (G.save.clock == null) G.save.clock = 8;   // a new game starts at 8 AM
+  lastDay = -1; tickClock(0);
   G.mission = null; G.heat = 0; G.t = 0; G.heatFloor = 0; G.pendingCrossed = false;
   const P = homePlace(G.save.home);
   if (G.player) { R.scene.remove(G.player.m.root); disposeGroup(G.player.m.root); }

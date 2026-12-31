@@ -302,6 +302,8 @@ export function drawHud(dt) {
   const mr = 78 * S, mx = 14 * S + mr, my = 14 * S + mr;
   drawMinimap(g, mx, my, mr);
   G.hud.mapHit = { x: mx, y: my, r: mr };
+  // the time, under the map
+  if (G.clockText && G.save) { const h = G.save.clock || 0, nite = h >= 20 || h < 5; txt(g, G.clockText(), mx, my + mr + 16 * S, 15 * S, nite ? '#9aaad8' : '#ffffff', 'center', true, 800); }
   // ---- right column: cash / stash, heat badges, health, armor, level, cred, car
   const rx = W - (touch ? 72 : 20 * S);   // leave room for the pause paw on phones
   const bw = 150 * S, bh = 10 * S, sv = G.save;

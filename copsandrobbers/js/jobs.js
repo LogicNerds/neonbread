@@ -1,6 +1,6 @@
 // Street jobs (open world): repeatable, picked from the phone or at home. No story, no ending.
 // Store Stickup, Car Theft, Collections, Pharmacy Break-in, The Buy. Pay scales with your level.
-import { R, makeMarker, setTimeOfDay, burst } from './gfx.js';
+import { R, makeMarker, burst } from './gfx.js';
 import { CITY } from './city.js';
 import { G, dist, dist2, irand, rand, pick, fmt$, angWrap, angTo } from './state.js';
 import { NAMES, NBX, NBZ, JOBS, CARS, hoodAt, HOOD_NAME, roadX, roadZ, BUSINESSES } from './config.js';
@@ -35,6 +35,8 @@ function roadSpotNear(x, z, minD, maxD) {
   return null;
 }
 function forceRival(x, z) { const sp = roadSpotNear(x, z, 30, 60); if (sp && !G.rivalOut) spawnRival(sp); }
+// night jobs: if it isn't dark yet, you wait for it (the clock jumps to 11 PM)
+function waitForDark() { const h = G.save.clock || 8; if (h >= 20 || h < 5) return; G.save.clock = 23; toast('YOU WAIT FOR DARK. 11:00 PM', '#9aaad8'); }
 function own(M, thing) { (M.owned = M.owned || []).push(thing); return thing; }
 function newZone(w) { const a = rand(0.1, 0.9 - w); return [a, a + w]; }
 function meterTick(m, dt) { m.pos += m.dir * dt * m.speed; if (m.pos > 1) { m.pos = 1; m.dir = -1; } if (m.pos < 0) { m.pos = 0; m.dir = 1; } }
@@ -329,7 +331,7 @@ const pharmacy = {
   id: 'pharmacy', giver: 'fixer', night: true,
   brief: () => [['fixer', pick(['Pharmacy downtown, after close. Pills move faster than cash.', 'Same pharmacy, new guard. Bring something louder than a pistol.'])]],
   start(M) {
-    setTimeOfDay(true);
+    waitForDark();
     M.ph = CITY.places.pharmacy; M.mark = addMark(M.ph.x, M.ph.z); M.stage = 0;
     obj(M, 'PICK THE LOCK ON THE PHARMACY DOOR');
     M.pay = payOf(300); M.pills = 8 + Math.floor(G.save.level / 2);
@@ -357,7 +359,7 @@ const pharmacy = {
       if (M.said) getAway(M, M.pay, { product: { pills: M.pills } });
     }
   },
-  cleanup() { G.hud.meter = null; G.actionLock = false; setTimeOfDay(false); },
+  cleanup() { G.hud.meter = null; G.actionLock = false; },
 };
 function enterPharmacy(M) {
   obj(M, 'GRAB THE STOCK AT THE COUNTER. WATCH OUT FOR THE GUARD.');
@@ -1260,7 +1262,7 @@ const mansion = {
   id: 'mansion', giver: 'boss', night: true,
   brief: () => [['boss', pick(['A man in the Hills owes people like me. He keeps it in a wall safe. And he has a dog. Bring a bottle.', 'Big house, big safe, two paintings worth more than your car. In and out before sunrise.'])]],
   start(M) {
-    setTimeOfDay(true);
+    waitForDark();
     M.P = CITY.places.estate; M.mark = addMark(M.P.x, M.P.z); M.stage = 0; M.got = 0;
     M.safe$ = payOf(15000); M.art$ = payOf(3000); M.art = [false, false];
   },
@@ -1300,7 +1302,7 @@ const mansion = {
     obj(M, heatLevel() ? 'LOSE THE HEAT' : 'DONE');
     getAway(M, M.got, { paintings: M.art.filter(Boolean).length, rows: [['SAFE', fmt$(M.safe$)], ['PAINTINGS', M.art.filter(Boolean).length + '/2']], lines: [['boss', 'The paintings too? You have taste. Here.']] });
   },
-  cleanup() { G.hud.meter = null; G.actionLock = false; setTimeOfDay(false); },
+  cleanup() { G.hud.meter = null; G.actionLock = false; },
 };
 function enterMansion(M) {
   M.dog = null;

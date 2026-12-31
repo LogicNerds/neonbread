@@ -215,7 +215,7 @@ export function manageSpawns(dt) {
   const walking = G.peds.filter(p => p.kind === 'ped' && !p.dead).length;
   if (walking < T.pedCount * (G.night ? 0.55 : 1)) spawnPed();
   const traffic = G.cars.filter(c => c.ai === 'traffic' && !c.patrol).length;
-  if (traffic < T.trafficCount * (G.night ? 0.6 : 1)) spawnTraffic();
+  if (traffic < T.trafficCount * (G.night ? 1 : 1.2)) spawnTraffic();   // busier by day; night is the old daytime level
   const patrol = G.cars.filter(c => c.patrol && !c.dead).length;
   // the Hills are watched closely; the Docks barely
   const hood = hoodAt(...lis()), patrolWant = T.patrolCount + (hood === 'hills' ? 2 : hood === 'docks' ? -1 : 0);

@@ -34,18 +34,30 @@ export function resize() {
 }
 
 // ---------------------------------------------------------------- time of day
-export function setTimeOfDay(night) {
-  G.night = night;
-  const fog = night ? 0x0b0f1e : 0x8a8e94;
-  R.scene.fog.color.setHex(fog); R.scene.background.setHex(fog);
-  // night: dark blue, but readable — brighter sky glow and moonlight, fog pushed out down the block
-  R.scene.fog.near = night ? 35 : 40; R.scene.fog.far = night ? 150 : 170;
-  R.hemi.intensity = night ? 0.8 : 1.15; R.hemi.color.setHex(night ? 0x7a8ac0 : 0xd8dce4);
-  R.sun.intensity = night ? 0.5 : 1.25; R.sun.color.setHex(night ? 0x9aaad8 : 0xffe8d0);
-  for (const m of MAT.glow) m.emissiveIntensity = night ? 1 : 0;
-  for (const m of MAT.pools) m.visible = night;
-  for (const m of MAT.lamps) m.color.setHex(night ? 0xfff0b0 : 0x8a8a80);
+// light for the time of day. k: 0 = night, 1 = full day; warm: 0..1 how much dawn / dusk orange to add
+const cA = new THREE.Color(), cB = new THREE.Color(), cW = new THREE.Color();
+const mix = (a, b, k, w, wc) => cA.setHex(a).lerp(cB.setHex(b), k).lerp(cW.setHex(wc), w);
+export function setDaylight(k, warm = 0) {
+  G.dayK = k; G.night = k < 0.35;
+  const f = mix(0x0b0f1e, 0x8a8e94, k, warm * 0.55, 0xd08a62);
+  R.scene.fog.color.copy(f); R.scene.background.copy(f);
+  // night: dark blue, but readable (brighter sky glow and moonlight, fog pushed out down the block)
+  R.scene.fog.near = 35 + 5 * k; R.scene.fog.far = 150 + 20 * k;
+  R.hemi.intensity = 0.8 + 0.35 * k; R.hemi.color.copy(mix(0x7a8ac0, 0xd8dce4, k, warm * 0.35, 0xe8a880));
+  R.sun.intensity = 0.5 + 0.75 * k; R.sun.color.copy(mix(0x9aaad8, 0xffe8d0, k, warm * 0.6, 0xff9a5a));
+  const lit = Math.max(0, Math.min(1, (0.6 - k) / 0.35));   // windows + street lamps come on as it gets dark
+  for (const m of MAT.glow) m.emissiveIntensity = lit;
+  for (const m of MAT.pools) m.visible = lit > 0.5;
+  for (const m of MAT.lamps) m.color.setHex(lit > 0.5 ? 0xfff0b0 : 0x8a8a80);
 }
+// the day / night value for a clock hour (0-24): dawn 5-7, day 7-18, dusk 18-20, night 20-5
+export function dayOf(h) {
+  if (h >= 7 && h < 18) return [1, 0];
+  if (h >= 5 && h < 7) { const k = (h - 5) / 2; return [k, Math.sin(k * Math.PI)]; }
+  if (h >= 18 && h < 20) { const k = 1 - (h - 18) / 2; return [k, Math.sin(k * Math.PI)]; }
+  return [0, 0];
+}
+export function setTimeOfDay(night) { setDaylight(night ? 0 : 1); }   // old callers
 
 // ---------------------------------------------------------------- textures (canvas, tiny, bilinear like an N64)
 function tex(w, h, draw, rep = true) {
@@ -110,7 +122,7 @@ export function buildTextures() {
 }
 // interiors: bright, no city fog
 export function setInside(on, dim) {
-  if (!on) { setTimeOfDay(G.night); return; }
+  if (!on) { const [k, w] = dayOf(G.save ? G.save.clock || 8 : 8); setDaylight(k, w); return; }
   R.scene.fog.color.setHex(0x14120e); R.scene.background.setHex(0x14120e);
   R.scene.fog.near = 30; R.scene.fog.far = 90;
   R.hemi.intensity = dim ? 0.55 : 1.35; R.hemi.color.setHex(0xfff6e8); R.sun.intensity = 0.55; R.sun.color.setHex(0xffffff);
