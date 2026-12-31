@@ -15,7 +15,10 @@ export const Snd = {
   tr: {}, want: null, cur: null,
   // recorded sound effects (Elijah's): decoded once on unlock. vol = level against the synth sounds. Missing = synth fallback.
   SAMPLES: { pistol: { src: 'audio/sfx/pistol.mp3', vol: 0.35 }, smg: { src: 'audio/sfx/smg.mp3', vol: 0.28 }, shotgun: { src: 'audio/sfx/shotgun.mp3', vol: 0.4 },
-    silenced: { src: 'audio/sfx/silenced.mp3', vol: 0.4 }, reload: { src: 'audio/sfx/reload.mp3', vol: 0.4 }, empty: { src: 'audio/sfx/empty.mp3', vol: 0.35 } },
+    silenced: { src: 'audio/sfx/silenced.mp3', vol: 0.4 }, reload: { src: 'audio/sfx/reload.mp3', vol: 0.4 }, empty: { src: 'audio/sfx/empty.mp3', vol: 0.35 },
+    splat: { src: 'audio/sfx/splat.mp3', vol: 0.45 },
+    // loops: loop = exact loop length in seconds (cut to repeat seamlessly; the siren is one full wail + yelp cycle)
+    siren: { src: 'audio/sfx/siren.mp3', vol: 1, loop: 8.002 }, engine: { src: 'audio/sfx/engine.mp3', vol: 1, loop: 0.843333 } },
   smp: {},
   siren: null, engine: null,
   unlock() {
@@ -59,7 +62,7 @@ export const Snd = {
   },
   // play a recorded effect with a touch of pitch variety so rapid fire doesn't sound copy-pasted. false = not loaded
   sample(name, v) {
-    const S = this.smp[name]; if (!S) return false;
+    const S = this.smp[name]; if (!S || this.SAMPLES[name].loop) return false;
     const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
     src.buffer = S.buf; src.playbackRate.value = 0.96 + Math.random() * 0.08; g.gain.value = this.SAMPLES[name].vol * v;
     src.connect(g); g.connect(this.sfxBus); src.start(0, S.at);
@@ -163,9 +166,19 @@ export const Snd = {
   },
 
   // ---- siren: two tones swapping while Heat > 0. level 0 stops it.
+  // a looping recorded sound (siren / engine) on its own gain, silent until set
+  loopSrc(name) {
+    const S = this.smp[name]; if (!S) return null;
+    const src = this.ctx.createBufferSource(), g = this.ctx.createGain();
+    src.buffer = S.buf; src.loop = true; src.loopStart = S.at; src.loopEnd = Math.min(S.buf.duration, S.at + this.SAMPLES[name].loop);
+    g.gain.value = 0; src.connect(g); g.connect(this.sfxBus); src.start(0, S.at);
+    return { src, g };
+  },
   setSiren(level, near) {
     if (!this.ctx) return;
-    if (level <= 0) { if (this.siren) { const s = this.siren; this.siren = null; s.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.3); setTimeout(() => { try { s.o.stop(); s.l.stop(); } catch (e) { } }, 1500); } return; }
+    if (level <= 0) { if (this.siren) { const s = this.siren; this.siren = null; s.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.3); setTimeout(() => { try { if (s.src) s.src.stop(); else { s.o.stop(); s.l.stop(); } } catch (e) { } }, 1500); } return; }
+    if (!this.siren && this.smp.siren) this.siren = this.loopSrc('siren');   // Elijah's siren: starts on the wail each time the cops light you up
+    if (this.siren && this.siren.src) { this.siren.g.gain.setTargetAtTime(0.05 + 0.2 * near, this.ctx.currentTime, 0.2); return; }
     if (!this.siren) {
       const o = this.ctx.createOscillator(), g = this.ctx.createGain(), l = this.ctx.createOscillator(), lg = this.ctx.createGain();
       o.type = 'square'; o.frequency.value = 760; l.type = 'square'; l.frequency.value = 1.6; lg.gain.value = 170;
@@ -178,6 +191,16 @@ export const Snd = {
   setEngine(on, k) {
     if (!this.ctx) return;
     if (!on) { if (this.engine) { this.engine.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.08); } return; }
+    if ((!this.engine || !this.engine.src) && this.smp.engine) {   // the recording replaces the synth hum once it's loaded
+      if (this.engine && !this.engine.src) { const e = this.engine; e.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.05); setTimeout(() => { try { e.o.stop(); } catch (x) { } }, 400); }
+      this.engine = this.loopSrc('engine');
+    }
+    if (this.engine && this.engine.src) {   // idle to redline: pitch up with speed, a bit louder
+      const t = this.ctx.currentTime;
+      this.engine.src.playbackRate.setTargetAtTime(0.8 + k * 1.0, t, 0.1);
+      this.engine.g.gain.setTargetAtTime(0.14 + k * 0.12, t, 0.08);
+      return;
+    }
     if (!this.engine) {
       const o = this.ctx.createOscillator(), g = this.ctx.createGain(), f = this.ctx.createBiquadFilter();
       o.type = 'sawtooth'; o.frequency.value = 40; f.type = 'lowpass'; f.frequency.value = 400; g.gain.value = 0;
