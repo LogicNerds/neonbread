@@ -676,7 +676,9 @@ function property(back) {
   }
   const wasMk = curScreen() === 'market';
   show('market');
-  $('mkInfo').innerHTML = 'CASH <b>' + fmt$(s.cash) + '</b> &nbsp; STASH <b>' + fmt$(s.stash) + '</b> &nbsp; LV <b>' + s.level + '</b>';
+  // hourly earnings across your businesses, on the right of the same line
+  const perHr = Object.keys(s.biz || {}).filter(id => BUSINESSES[id] && !(s.biz[id].raidUntil > Date.now())).reduce((n, id) => n + bizRate(id), 0);   // a raided place earns nothing while it's closed
+  $('mkInfo').innerHTML = '<span>CASH <b>' + fmt$(s.cash) + '</b> &nbsp; STASH <b>' + fmt$(s.stash) + '</b> &nbsp; LV <b>' + s.level + '</b></span><span>BUSINESSES <b>' + fmt$(perHr) + '/HR</b></span>';
   // the ticker: home prices, corner prices per hood, then the news. Written twice so it loops without a seam.
   const up = v => v >= 0 ? '<b class="up">▲ +' + v + '%</b>' : '<b class="dn">▼ ' + v + '%</b>';
   const parts = HOODS.map(h => '<span>' + HOOD_SHORT[h] + ' <i class="k">HOMES</i> ' + up(trendP(h)) + ' <i class="k">WEED</i> ' + fmt$(sellPrice('weed', h)) + ' <i class="k">PILLS</i> ' + fmt$(sellPrice('pills', h)) + '</span>')
