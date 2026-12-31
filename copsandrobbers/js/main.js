@@ -514,7 +514,7 @@ function gunShop(foc) {
     }
   }
   let items = gear;
-  items.push(s.silencer ? { label: 'SILENCER (YOU HAVE IT)', sub: 'ON YOUR PISTOL AND SMG. SHOTS ARE ONLY NOTICED UP CLOSE', dis: true }
+  items.push(s.silencer ? { label: 'SILENCER: ' + (s.silOff ? 'OFF' : 'ON'), sub: (s.silOff ? 'OFF: PISTOL + SMG ARE LOUD AND DRAW HEAT LIKE NORMAL' : 'ON YOUR PISTOL AND SMG. SHOTS ARE ONLY NOTICED UP CLOSE') + '. TAP TO TURN IT ' + (s.silOff ? 'ON' : 'OFF') + ' (ALSO IN YOUR PHONE)', action: () => { toggleSilencer(); gunShop(); } }
     : { label: 'SILENCER  ' + fmt$(SILENCER_PRICE), sub: 'FITS THE PISTOL AND SMG. QUIET SHOTS; KILLS NOBODY SEES ADD NO STARS', action: () => buy(SILENCER_PRICE, () => { s.silencer = true; }, () => gunShop()) });
   items.push({ label: 'BOTTLES x' + BOTTLE_PACK.n + '  ' + fmt$(BOTTLE_PACK.price), sub: 'YOU HAVE ' + (s.bottles || 0) + '. THROW ONE (SWITCH TO BOTTLES, SHOOT) TO LURE GUARDS AWAY FOR A FEW SECONDS', action: () => buy(BOTTLE_PACK.price, () => { s.bottles = (s.bottles || 0) + BOTTLE_PACK.n; }, () => gunShop()) });
   items.push({ label: 'BODY ARMOR  ' + fmt$(ARMOR_PRICE), sub: 'ARMOR ' + Math.round(G.player.armor) + '/100', dis: G.player.armor >= 100, action: () => buy(ARMOR_PRICE, () => { G.player.armor = 100; s.armor = 100; }, () => gunShop()) });
@@ -814,6 +814,12 @@ function handler(back) {
 }
 
 // ---------------------------------------------------------------- phone (in the streets)
+// one switch for the silencer on every gun it fits (you keep it either way)
+function toggleSilencer() {
+  const s = G.save; s.silOff = !s.silOff; Snd.sfx('click');
+  toast(s.silOff ? 'SILENCER OFF: PISTOL + SMG ARE LOUD' : 'SILENCER ON: PISTOL + SMG ARE QUIET', s.silOff ? '#ffb866' : '#7dff8a');
+  writeSave();
+}
 function phone() {
   G.mode = 'paused'; releaseLock(); hideTouch(); resetTouchSticks(); Snd.setEngine(false); Snd.setSiren(0, 0);
   const s = G.save;
@@ -822,6 +828,7 @@ function phone() {
     { label: 'MAP', action: () => mapScreen(phone) },
     { label: 'EAT A SNACK (' + snackCount() + ')', action: () => snackBag(phone) },
     { label: 'PROPERTY + MARKET', action: () => property(phone) },
+    ...(s.silencer ? [{ label: 'SILENCER: ' + (s.silOff ? 'OFF' : 'ON'), sub: 'PISTOL + SMG. TAP TO TURN IT ' + (s.silOff ? 'ON' : 'OFF'), action: () => { toggleSilencer(); phone(); } }] : []),
     { label: 'CLOSE', cls: 'alt', action: resume },
   ], resume,
   'LV <b>' + s.level + ' ' + rankName() + '</b> (' + s.xp + '/' + xpFor(s.level) + ' XP) &nbsp; CASH <b>' + fmt$(s.cash) + '</b> &nbsp; STASH <b>' + fmt$(s.stash) + '</b><br>STREET CRED <b style="color:' + credBand().col + '">' + Math.round(s.cred) + ' ' + credBand().name + '</b>' + (soldText() ? '<br>LIFETIME SOLD <b>' + soldText() + '</b>' : ''),

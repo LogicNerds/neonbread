@@ -232,7 +232,7 @@ export function witnessed(x, z, except, r = 12) {
   return G.peds.some(p => p !== except && !p.dead && !p.car && p !== G.player && dist2(p.x, p.z, x, z) < r * r) ||
     G.cars.some(c => c.cop && !c.dead && c.driver && dist2(c.x, c.z, x, z) < r * r * 2.5);
 }
-export const silenced = wk => !!(G.save && G.save.silencer && SILENCED[wk]);
+export const silenced = wk => !!(G.save && G.save.silencer && !G.save.silOff && SILENCED[wk]);   // silOff = taken off, still owned
 export function crime(type, x, z, extra = 0, quiet = null) {
   if (G.mission && G.mission.noHeat) return;
   if (G.onCrime) G.onCrime(type);   // XP + Street Cred (main.js)

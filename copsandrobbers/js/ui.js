@@ -333,7 +333,7 @@ export function drawHud(dt) {
   // ---- top bar: gun, hot guns, product on hand (between the minimap/phone button and the right column)
   const L = touch ? 170 * S + 12 + 48 + 10 : mx + mr + 16 * S, Rr = rx - bw - 16 * S, bx = (L + Rr) / 2;
   const wk = pl.weapon, a = ammo(wk), top = [];
-  top.push([(sv.silencer && (wk === 'pistol' || wk === 'smg') ? 'SILENCED ' : '') + WEAPONS[wk].name + (wk === 'fists' ? '' : '  ' + a), '#ffffff']);
+  top.push([(sv.silencer && !sv.silOff && (wk === 'pistol' || wk === 'smg') ? 'SILENCED ' : '') + WEAPONS[wk].name + (wk === 'fists' ? '' : '  ' + a), '#ffffff']);
   if ((sv.arsenal || []).length) top.push(['HOT GUNS ' + sv.arsenal.length + '/10', '#ffd23a']);
   for (const [k, col] of [['weed', '#a8e0a0'], ['pills', '#d0b8ff'], ['coke', '#f4f4ff'], ['meth', '#9ae8ff']]) if (sv.product[k] > 0) top.push([PRODUCT[k].name + ' ' + sv.product[k] + PRODUCT[k].short, col]);
   let fs = 12 * S; const gap = 22 * S, pad = 14 * S;
