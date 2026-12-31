@@ -5,7 +5,7 @@
 import { THREE, R, MB, VC, TEX, tileTex, setInside, setHandsUp } from './gfx.js';
 import { addCol, pushOut, rayHit } from './city.js';
 import { G, rand, irand, pick, clamp, dist, dist2, angWrap, angTo, fmt$ } from './state.js';
-import { NAMES, SKINS, HAIR_COLS, BUSINESSES, FOOD, HOSPITAL_PRICE } from './config.js';
+import { NAMES, SKINS, HAIR_COLS, BUSINESSES, FOOD, HOSPITAL_PRICE, ROB_BIZ } from './config.js';
 import { level } from './economy.js';
 import { clearHomeRoom } from './home.js';
 import { In } from './input.js';
@@ -182,6 +182,125 @@ export const ROOMS = {
     walk: [[-4.5, 1], [4.5, 1], [0, 1.4], [0, 4.4], [-4.5, 4.4], [4.5, 4.4]],
     guardSpots: [[7, -4.4], [-7, -4.4]],
   },
+  // ---- businesses you can only rob / shake down (a second row of rooms at oz 300)
+  barber: {
+    ox: 700, oz: 300, w: 14, d: 10, name: 'BARBER SHOP', wall: '#e8e0d8', shirt: '#1a1a1a', back: 'shelf', backCols: ['#3a7ad8', '#e8e8e8', '#c81e1e', '#2a2a2e'],
+    clerk: [3, -3.8], counter: [1, -3.2, 5, -2.4], register: [3, -2.4],
+    shelves: [],
+    fixtures: [[-6.4, -3.4, -5.4, -2.4, 'barber'], [-6.4, -0.9, -5.4, 0.1, 'barber'], [-6.4, 1.6, -5.4, 2.6, 'barber'], [6.2, -1, 6.9, 3.6, 'chairs'], [-6.9, -4.9, -2, -4.85, 'mirror']],
+    loot: [[-4.4, -2.9, 'GRAB THE CLIPPERS'], [5.6, 0.4, 'GRAB A WALLET OFF A CHAIR'], [0.6, -1.8, 'GRAB THE TIP JAR']],
+    walk: [[-3, -1], [-3, 2], [2, 0], [3.5, 2.5], [0, 3.4], [-1, -1.2], [4, -1]],
+    guardSpots: [[5.5, 3.8]],
+  },
+  nails: {
+    ox: 800, oz: 300, w: 14, d: 10, name: 'NAIL SALON', wall: '#f8e0ec', shirt: '#ff6ab8', back: 'shelf', backCols: ['#ff3a6a', '#ff8ac8', '#c83ad8', '#e8e8e8', '#ff8a3a'],
+    clerk: [-3, -3.8], counter: [-6, -3.2, -0.5, -2.4], register: [-3, -2.4],
+    shelves: [],
+    fixtures: [[1, -3.6, 3, -2.6, 'table'], [4.5, -3.6, 6.5, -2.6, 'table'], [1, -0.6, 3, 0.4, 'table'], [4.5, -0.6, 6.5, 0.4, 'table'], [-6.9, 0.5, -6.2, 4.5, 'chairs']],
+    loot: [[2, -1.7, 'GRAB A PURSE'], [5.5, 1.3, 'GRAB A PURSE'], [-1.1, -1.8, 'GRAB THE TIP JAR']],
+    walk: [[-4, -1], [-3, 2], [0, 1], [2, 2.2], [5.5, 2.4], [0, 3.4], [3.8, -1.6]],
+    guardSpots: [[6, 3.6]],
+  },
+  phones: {
+    ox: 900, oz: 300, w: 12, d: 10, name: 'PHONE REPAIR', wall: '#e4e8f0', shirt: '#1a2a4a', back: 'shelf', backCols: ['#1a1a1e', '#e8e8f0', '#3a3a40', '#3ad8ff'],
+    clerk: [0, -3.8], counter: [-3, -3.2, 3, -2.4], register: [1, -2.4],
+    shelves: [[-5.9, -1.5, -5.3, 3.5], [5.3, -1.5, 5.9, 3.5]],
+    fixtures: [[-1.5, 0.3, 1.5, 1.1, 'case']],
+    loot: [[-4.6, 1, 'GRAB PHONES OFF THE WALL'], [4.6, 1, 'GRAB PHONES OFF THE WALL'], [0, 1.8, 'SMASH THE CASE, GRAB A PHONE']],
+    walk: [[-3, -1.4], [3, -1.4], [-3, 2.6], [3, 2.6], [0, 3.4]],
+    guardSpots: [[4.4, -1.6]],
+  },
+  liquor: {
+    ox: 1000, oz: 300, w: 14, d: 10, name: 'LIQUOR STORE', wall: '#d8d0c0', shirt: '#4a3a2a', back: 'shelf', backCols: ['#7a4a1a', '#2a6a2a', '#c8a040', '#e8e8e8', '#5a1a1a'],
+    clerk: [-1, -3.8], counter: [-4, -3.2, 2, -2.4], register: [-1, -2.4],
+    shelves: [[-3.6, -0.5, -2.8, 3], [2.8, -0.5, 3.6, 3], [-6.9, -2, -6.3, 4], [6.3, -2, 6.9, 4]],
+    loot: [[-2.1, 1.2, 'GRAB A BOTTLE OF THE GOOD STUFF'], [2.1, 1.2, 'GRAB A BOTTLE OF THE GOOD STUFF'], [-5.6, 2, 'GRAB A CASE OF BEER']],
+    walk: [[-5, 0], [-1, 1.8], [1, 1.8], [5, 0], [0, -1.5], [5, -1.6], [0, 3.6]],
+    guardSpots: [[5.2, -3.8]],
+  },
+  tattoo: {
+    ox: 1100, oz: 300, w: 14, d: 10, name: 'TATTOO SHOP', wall: '#3a3438', shirt: '#0a0a0a', back: 'shelf', backCols: ['#c81e1e', '#1a1a1a', '#3a7ad8', '#2a8a3a', '#e8c030'], dark: true,
+    clerk: [3, -3.8], counter: [0.5, -3.2, 5.5, -2.4], register: [3, -2.4],
+    shelves: [],
+    fixtures: [[-6.6, -3.4, -4.6, -2.4, 'table'], [-6.6, 0, -4.6, 1, 'table'], [6.2, 0, 6.9, 4, 'chairs'], [-6.9, 2.4, -6.85, 4.4, 'art'], [-3.4, -4.9, -1.2, -4.85, 'art']],
+    loot: [[-3.8, -2.9, 'GRAB THE TATTOO GUN'], [-3.8, 0.5, 'GRAB A WALLET OFF THE CHAIR'], [1.1, -1.8, 'GRAB THE TIP JAR']],
+    walk: [[-2, -1], [-2, 2.5], [2, 0], [4, 2], [0, 3.4], [-5.5, 3]],
+    guardSpots: [[5, 3.8]],
+  },
+  gas: {
+    ox: 1200, oz: 300, w: 14, d: 10, name: 'GAS STATION', wall: '#eceae0', shirt: '#c81e1e', hat: 'cap', back: 'shelf', backCols: ['#e8e8e8', '#c81e1e', '#2a2a2e', '#e8c030'],
+    clerk: [2, -3.8], counter: [-1, -3.2, 5, -2.4], register: [2, -2.4],
+    shelves: [[-4.5, -0.5, -3.7, 3], [-1.7, -0.5, -0.9, 3], [-6.9, -3, -6.3, 4]],
+    fixtures: [[6.1, -1, 6.9, 0.2, 'vending'], [6.1, 0.8, 6.9, 2, 'vending']],
+    loot: [[-2.6, 1.2, 'GRAB STUFF OFF THE SHELF'], [5.4, -0.4, 'BREAK INTO THE DRINK MACHINE'], [-5.6, 1, 'GRAB A CASE OF ENERGY DRINKS']],
+    walk: [[-5.4, -1.6], [-2.2, -1.4], [1, 1], [3.5, 0.5], [3, 3], [0, 3.6], [-5.4, 3.6]],
+    guardSpots: [[4.8, 3.6]],
+  },
+  motel: {
+    ox: 1300, oz: 300, w: 16, d: 10, name: 'MOTEL OFFICE', wall: '#d8c8a0', shirt: '#6a5a3a', back: 'shelf', backCols: ['#c8a040', '#7a4a1a', '#c8a040', '#3a3a3a'],
+    clerk: [-3, -3.8], counter: [-6, -3.2, 0, -2.4], register: [-3, -2.4],
+    shelves: [],
+    fixtures: [[3, 3.3, 7, 4.2, 'couch'], [7.3, -4.6, 7.9, -3, 'vending'], [3.4, -1.2, 5.4, 0, 'table'], [-7.9, -0.5, -7.2, 3.5, 'chairs']],
+    loot: [[4.4, 0.6, 'GRAB A WALLET OFF THE TABLE'], [6.6, -3.8, 'BREAK INTO THE VENDING MACHINE'], [1.2, -1.8, 'GRAB THE ROOM KEYS (AND THE PETTY CASH)']],
+    walk: [[-4, -1], [-1, 1.4], [2, 1.6], [6, 1.4], [0, 3.6], [-5, 3.4], [2.4, -2]],
+    guardSpots: [[6, -1.6]],
+  },
+  speedwash: {
+    ox: 1400, oz: 300, w: 16, d: 12, name: 'SPEED WASH', wall: '#f4eeb0', shirt: '#e8c030', back: 'window',
+    clerk: [0, -4.8], counter: [-3, -4.2, 3, -3.4], register: [1.5, -3.4],
+    shelves: [[3.8, 1, 4.6, 4.4]],
+    fixtures: [[-7.9, -1.5, -7.1, 4.6, 'chairs'], [6.9, -3, 7.9, -1.8, 'vending'], [6.9, -0.6, 7.9, 0.6, 'vending']],
+    loot: [[6.2, -2.4, 'BREAK INTO THE VENDING MACHINE'], [6.2, 0, 'BREAK INTO THE VENDING MACHINE'], [3.1, 2.6, 'GRAB STUFF OFF THE SHELF']],
+    walk: [[-5.5, 2], [-1, 1.5], [1.5, -1.8], [-1.5, -2], [5.5, 3], [0, 4.2], [-5.5, -2.5]],
+    guardSpots: [[-5.8, -4.6]],
+  },
+  checks: {
+    ox: 1500, oz: 300, w: 14, d: 10, name: 'CHECK CASHING', wall: '#e0e8d8', shirt: '#1a6a2a', back: 'none',
+    clerk: [-1, -3.8], counter: [-6, -3.2, 4, -2.4], register: [-1, -2.4],
+    shelves: [],
+    fixtures: [[-6.9, 0.5, -6.2, 4.5, 'chairs'], [3, 0.5, 5.6, 1.3, 'table']],
+    safe: [5.6, -4.4],
+    loot: [[4.3, 1.9, 'GRAB SOMEBODY\'S PAYCHECK'], [-3.6, -1.8, 'BREAK OPEN THE CASH DRAWER'], [2.2, -1.8, 'BREAK OPEN THE CASH DRAWER']],
+    walk: [[-4, -1.2], [0, -1.2], [-3, 2], [1, 2.5], [0, 3.6], [5.6, 3.6]],
+    guardSpots: [[5.4, 3.4]],
+  },
+  sneakers: {
+    ox: 1600, oz: 300, w: 18, d: 12, name: 'SNEAKER STORE', wall: '#f4f4f4', shirt: '#1a1a1a', back: 'shelf', backCols: ['#e8e8e8', '#c81e1e', '#1a1a1a', '#3a7ad8', '#e8c030', '#ff8a2a'],
+    clerk: [-4, -4.8], counter: [-7, -4.2, -1, -3.4], register: [-4, -3.4],
+    shelves: [[-8.9, -2, -8.3, 4.8], [8.3, -4.5, 8.9, 4.8], [2, -5.9, 7.6, -5.3]],
+    fixtures: [[-3.4, 0, -1.4, 1, 'table'], [1.4, 0, 3.4, 1, 'table'], [-1, -1.9, 1, -1.1, 'couch']],
+    loot: [[-7.6, 1.4, 'GRAB A PAIR OF JORDANS'], [7.6, 1.4, 'GRAB A PAIR OF JORDANS'], [4.8, -4.6, 'GRAB THE LIMITED EDITIONS'], [2.4, 1.7, 'GRAB A PAIR OFF THE TABLE']],
+    walk: [[-6, -1.5], [5, -2], [-5.5, 3], [5.5, 3], [0, 1.6], [-3, 4.4], [3, 4.4]],
+    guardSpots: [[6.8, 4.4], [-6.8, 4.4]],
+  },
+  sportsbar: {
+    ox: 1700, oz: 300, w: 20, d: 14, name: 'SPORTS BAR', wall: '#5a4234', shirt: '#0a2a5a', back: 'shelf', backCols: ['#7a4a1a', '#2a6a2a', '#c8a040', '#e8e8e8'], dark: true,
+    clerk: [0, -5.8], counter: [-6, -5.2, 6, -4.4], register: [-2, -4.4],
+    shelves: [],
+    fixtures: [[-9, -2.4, -7, -0.8, 'table'], [-9, 1.4, -7, 3, 'table'], [7, -2.4, 9, -0.8, 'table'], [7, 1.4, 9, 3, 'table'], [-2.5, -0.6, -0.5, 0.8, 'table'], [0.5, 2.2, 2.5, 3.6, 'table'], [-9.9, -6.2, -9.85, -3.2, 'tv'], [9.85, -6.2, 9.9, -3.2, 'tv'], [-6.2, 6.2, -4.2, 6.9, 'vending']],
+    loot: [[-6.4, -1.6, 'GRAB A WALLET OFF A TABLE'], [6.4, 2.2, 'GRAB A WALLET OFF A TABLE'], [4.8, -3.8, 'GRAB THE TIP JAR'], [-5.2, 5.3, 'BREAK OPEN THE JUKEBOX']],
+    walk: [[-5, -2.6], [5, -2.6], [-4.5, 2.4], [4.5, 0], [0, 1.4], [-3, 5.2], [3.5, 5.2], [0, -2.8]],
+    guardSpots: [[-8.4, 5.4], [8.4, 5.4]],
+  },
+  dispensary: {
+    ox: 1800, oz: 300, w: 16, d: 12, name: 'DISPENSARY', wall: '#f0f6ec', shirt: '#1a5a2a', back: 'shelf', backCols: ['#4aa84a', '#2a6a2a', '#e8e8e8', '#8ad86a'],
+    clerk: [0, -4.8], counter: [-4, -4.2, 4, -3.4], register: [1.5, -3.4],
+    shelves: [],
+    fixtures: [[-7.6, -2, -6.6, 1, 'case'], [6.6, -2, 7.6, 1, 'case'], [-2.4, -0.4, 2.4, 0.6, 'case'], [-7.9, 2.4, -7.2, 5.4, 'chairs']],
+    loot: [[-5.9, -0.5, 'SMASH A CASE, GRAB THE JARS'], [5.9, -0.5, 'SMASH A CASE, GRAB THE JARS'], [0, 1.3, 'GRAB THE EDIBLES']],
+    walk: [[-4.5, -2], [4.5, -2], [-4, 2.6], [4, 2.6], [0, 4.2], [5.6, 4.4]],
+    guardSpots: [[-5.6, -4.4], [5.6, 4.4]],
+  },
+  gold: {
+    ox: 1900, oz: 300, w: 12, d: 10, name: 'WE BUY GOLD', wall: '#efe6cc', shirt: '#2a2a2e', back: 'shelf', backCols: ['#e8c030', '#c8c8d0', '#c8a040', '#2a2a2e'],
+    clerk: [0, -3.8], counter: [-3, -3.2, 3, -2.4], register: [-1, -2.4],
+    shelves: [],
+    fixtures: [[-5.8, -1.5, -4.8, 1.5, 'case'], [4.8, -1.5, 5.8, 1.5, 'case'], [-1.2, 0.4, 1.2, 1.2, 'case']],
+    safe: [4.4, -4.2],
+    loot: [[-4.2, 0, 'SMASH A CASE, GRAB THE CHAINS'], [4.2, 0, 'SMASH A CASE, GRAB THE RINGS'], [0, 1.8, 'SMASH THE CASE, GRAB THE WATCHES']],
+    walk: [[-3, -1.4], [3, -1.4], [-3, 2.6], [3, 2.6], [0, 3.4]],
+    guardSpots: [[4.6, 3.4]],
+  },
   // the corner store's back office (THE BACK ROOM job): a desk and the safe
   office: {
     ox: 1800, oz: 0, w: 9, d: 8, name: 'BACK OFFICE', wall: '#d8c8a8', back: 'none', noRob: true,
@@ -196,6 +315,7 @@ export const ROOMS = {
 };
 // what each robbable kind pays out of the register
 export const ROB_PAY = { store: [200, 480], pharmacy: [600, 1100], laundromat: [300, 650], carwash: [500, 950], pizza: [400, 800], taco: [250, 550], diner: [450, 900], bank: [3000, 6000], pawn: [1200, 2500], autobody: [1500, 3000], golf: [2500, 5000], nightclub: [4000, 8000] };
+for (const k in ROB_BIZ) ROB_PAY[k] = ROB_BIZ[k].rob;
 const WALL_H = 4;
 export function buildRooms() {
   const floor = new THREE.MeshLambertMaterial({ map: tileTex(), vertexColors: true });
@@ -306,6 +426,20 @@ function fixture(pb, ox, oz, x0, z0, x1, z1, type) {
   } else if (type === 'couch') {
     pb.box(X0, 0, Z0, X1, 0.5, Z1, '#7a2a2a'); pb.box(X0, 0.5, alongX ? Z1 - 0.25 : Z0, X1, 1.0, Z1, '#6a2222');
     addCol(X0, Z0, X1, Z1, 0.6);
+  } else if (type === 'barber') {   // a barber chair: chrome base, red seat, a back
+    const cx = (X0 + X1) / 2, cz = (Z0 + Z1) / 2;
+    pb.box(cx - 0.25, 0, cz - 0.25, cx + 0.25, 0.45, cz + 0.25, '#c8ccd4'); pb.box(X0 + 0.1, 0.45, Z0 + 0.1, X1 - 0.1, 0.7, Z1 - 0.1, '#c81e1e');
+    pb.box(X0 + 0.1, 0.7, Z0 + 0.1, X0 + 0.25, 1.5, Z1 - 0.1, '#a81818');
+    addCol(X0 + 0.1, Z0 + 0.1, X1 - 0.1, Z1 - 0.1, 0.7);
+  } else if (type === 'mirror') {   // wall mirror (no collider)
+    pb.box(X0, 1.1, Z0, X1, 2.4, Z1 + 0.04, '#bfd6e6');
+  } else if (type === 'art') {   // flash art on the wall (no collider)
+    pb.box(X0, 1.2, Z0, X1, 2.6, Z1 + 0.04, pick(['#e8dcc0', '#f0e8d0']));
+    for (let i = 0; i < 6; i++) { const u = Math.random(), v = Math.random(); const x = X0 + (X1 - X0) * u, z = Z0 + (Z1 - Z0) * u, y = 1.35 + v * 1.05; pb.box(x - 0.12, y, z - 0.12, x + 0.12, y + 0.24, z + 0.12, pick(['#c81e1e', '#1a1a1a', '#3a7ad8', '#2a8a3a'])); }
+  } else if (type === 'tv') {   // a wall TV with the game on (no collider)
+    pb.box(X0, 2, Z0, X1, 3.3, Z1 + 0.04, '#1a1a1e');
+    const hx = (X1 - X0) > (Z1 - Z0);
+    if (hx) pb.box(X0 + 0.1, 2.1, Z1 + 0.04, X1 - 0.1, 3.2, Z1 + 0.06, '#3a9a3a'); else pb.box(X0 - 0.02, 2.1, Z0 + 0.1, X1 + 0.02, 3.2, Z1 - 0.1, '#3a9a3a');
   } else if (type === 'vending') {
     pb.box(X0, 0, Z0, X1, 2, Z1, '#c82a2a'); pb.box(X0 - 0.03, 0.8, Z0 + 0.15, X0, 1.85, Z1 - 0.15, '#9ad8ff');
     addCol(X0, Z0, X1, Z1, 2);

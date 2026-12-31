@@ -5,7 +5,8 @@
 // Five kinds: keys in it (deliver to [CHOP] +50%), high roller, ATM refill, deal gone bad, dropped package.
 import { CITY } from './city.js';
 import { G, dist, dist2, irand, rand, pick, fmt$ } from './state.js';
-import { NAMES, HOOD_NAME, hoodAt, WEAPONS } from './config.js';
+import { NAMES, HOOD_NAME, hoodAt, WEAPONS, DRUG_KEYS, PRODUCT } from './config.js';
+import { drugOpen } from './economy.js';
 import { Snd } from './audio.js';
 import { addPerson, addCar, removePerson, removeCar, setHeat, toast, randomLook, GANG_LOOK, dropCash, lis, fire } from './world.js';
 import { addMark, moveMark, dropMark } from './jobs.js';
@@ -137,7 +138,7 @@ const KINDS = {
     }
     for (const g of O.a.concat(O.b)) { g.enemy = true; g.home = null; g.hp *= 0.6; }
     const n = irand(4, 8);
-    O.bag = dropCash(S.x, S.z, 0, { env: true, label: 'GOT THE PRODUCT (' + n + ')', onPick: () => { const k = Math.random() < 0.5 ? 'weed' : 'pills'; G.save.product[k] += n; O.got = '+' + n + ' ' + k.toUpperCase(); O.bagged = true; } });
+    O.bag = dropCash(S.x, S.z, 0, { env: true, label: 'GOT THE PRODUCT (' + n + ')', onPick: () => { const ks = DRUG_KEYS.filter(drugOpen), k = ks[Math.floor(Math.random() * ks.length)]; G.save.product[k] += n; O.got = '+' + n + ' ' + PRODUCT[k].name; O.bagged = true; } });
     O.msg = 'A DEAL WENT BAD IN ' + HOOD_NAME[hoodAt(S.x, S.z)] + '. THERE\'S A BAG OF PRODUCT ON THE GROUND';
     O.t = 0;
     return true;

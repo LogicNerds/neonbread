@@ -18,7 +18,8 @@ export function newSave(track = 'criminal') {
     garages: { crashpad: [] },         // home id -> [{id,type,color,owned}] (garage.js)
     out: [], lost: [],                 // cars taken out / lost with nowhere to go
     arsenal: [],                       // hot guns picked up off people: [{type}]
-    product: { weed: 0, pills: 0 },
+    product: { weed: 0, pills: 0, coke: 0, meth: 0 },   // weed in eighths, pills, coke + meth in grams
+    soldLife: { weed: 0, pills: 0, coke: 0, meth: 0 },   // lifetime sales, same units
     snacks: { chips: 0, energy: 0, jerky: 0 },
     xp: 0, level: 1,
     cred: 50,                          // Street Cred 0..100
@@ -58,6 +59,7 @@ function fill(s) {
   for (const k in d) if (s[k] == null) s[k] = d[k];
   for (const k in d.weapons) if (!s.weapons[k]) s.weapons[k] = d.weapons[k];
   for (const k in d.product) if (s.product[k] == null) s.product[k] = 0;
+  for (const k in d.soldLife) if (s.soldLife[k] == null) s.soldLife[k] = 0;
   for (const k in d.char) if (s.char[k] === undefined) s.char[k] = d.char[k];
   initMarket(s);
   return s;

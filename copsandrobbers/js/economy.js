@@ -1,7 +1,7 @@
 // Open-world economy: XP + levels, Street Cred, paying (cash on hand first, then the stash),
 // the housing market, drug prices that drift, and businesses that earn in real time.
 import { G, rand, clamp, fmt$ } from './state.js';
-import { RANKS, xpFor, CRED_BANDS, HOMES, BUSINESSES, BIZ_CAP_HOURS, PRODUCT, HOODS } from './config.js';
+import { RANKS, xpFor, CRED_BANDS, HOMES, BUSINESSES, BIZ_CAP_HOURS, PRODUCT, HOODS, DRUG_KEYS, DEMAND } from './config.js';
 import { Snd } from './audio.js';
 
 const toast = (msg, col) => { G.hud.toast.push({ msg, col: col || '#ffffff', t: 2.8 }); if (G.hud.toast.length > 4) G.hud.toast.shift(); };
@@ -60,7 +60,8 @@ export function initMarket(s) {
   if (!s.drugs) s.drugs = { mul: {}, t: Date.now() };
   for (const h of HOODS) {   // older saves only had Downtown and The Flats
     if (s.market.idx[h] == null) { s.market.idx[h] = 1; s.market.hist[h] = [1]; }
-    if (!s.drugs.mul[h]) s.drugs.mul[h] = { weed: 1, pills: 1 };
+    if (!s.drugs.mul[h]) s.drugs.mul[h] = {};
+    for (const k of DRUG_KEYS) if (s.drugs.mul[h][k] == null) s.drugs.mul[h][k] = 1;   // coke + meth came later
   }
 }
 export function tickMarkets() {
@@ -88,7 +89,7 @@ export function tickMarkets() {
   let ds = Math.min(60, Math.floor((now - d.t) / DRUG_STEP));
   if (ds > 0) {
     d.t += ds * DRUG_STEP;
-    while (ds-- > 0) for (const h of HOODS) for (const p of ['weed', 'pills']) d.mul[h][p] = clamp(d.mul[h][p] * (1 + (Math.random() - 0.5) * 0.18) + (1 - d.mul[h][p]) * 0.05, 0.6, 1.6);
+    while (ds-- > 0) for (const h of HOODS) for (const p of DRUG_KEYS) d.mul[h][p] = clamp(d.mul[h][p] * (1 + (Math.random() - 0.5) * 0.18) + (1 - d.mul[h][p]) * 0.05, 0.6, 1.6);
   }
 }
 export function homePrice(id) { const H = HOMES[id]; return Math.round(H.base * G.save.market.idx[H.hood] / 100) * 100; }
@@ -96,6 +97,31 @@ export function homeSellPrice(id) { return Math.round(homePrice(id) * 0.95 / 100
 // buyers on corners: product's sell range x neighborhood drift
 export function sellPrice(k, hood) { const P = PRODUCT[k], m = G.save.drugs.mul[hood][k]; return Math.round(P.sell[hood] * m); }
 export function buyPrice(k) { return Math.round(PRODUCT[k].buy * credPriceMul()); }
+// ---- drugs: what's unlocked, what you're carrying, what buyers want, lifetime totals
+export const drugOpen = k => G.save.level >= PRODUCT[k].lvl;
+export const carrying = () => DRUG_KEYS.reduce((n, k) => n + (G.save.product[k] || 0), 0);
+// a buyer in this hood wants one drug, weighted by the hood (only drugs you've unlocked)
+export function wantFor(hood) {
+  const w = DEMAND[hood] || DEMAND.flats, ks = DRUG_KEYS.filter(k => drugOpen(k) && w[k] > 0);
+  if (!ks.length) return 'weed';
+  let r = Math.random() * ks.reduce((t, k) => t + w[k], 0);
+  for (const k of ks) { r -= w[k]; if (r <= 0) return k; }
+  return ks[ks.length - 1];
+}
+export function recordSale(k) { const s = G.save; s.soldLife = s.soldLife || {}; s.soldLife[k] = (s.soldLife[k] || 0) + 1; }
+const dec = (n, d = 1) => n.toFixed(d).replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '');
+// lifetime amounts the way dealers count them
+export function fmtAmount(k, n) {
+  if (k === 'pills') return n + (n === 1 ? ' PILL' : ' PILLS');
+  if (k === 'weed') return n < 8 ? n + (n === 1 ? ' EIGHTH' : ' EIGHTHS') : n < 128 ? dec(n / 8) + ' OZ' : dec(n / 128) + ' LBS';
+  if (n < 28) return n + ' G';
+  if (k === 'coke') return n < 1000 ? dec(n / 28.35) + ' OZ' : dec(n / 1000, 2) + ' KILOS';
+  return n < 454 ? dec(n / 28.35) + ' OZ' : dec(n / 453.6) + ' LBS';
+}
+export function soldText(sep = ' · ') {
+  const L = G.save.soldLife || {};
+  return DRUG_KEYS.filter(k => L[k] > 0).map(k => k === 'pills' ? fmtAmount(k, L[k]) : PRODUCT[k].name + ' ' + fmtAmount(k, L[k])).join(sep);
+}
 
 // ---------------------------------------------------------------- businesses (earn per real hour, capped)
 export function bizRate(id) { const b = G.save.biz[id]; return BUSINESSES[id].rate * (1 + 0.5 * (b ? b.up : 0)); }

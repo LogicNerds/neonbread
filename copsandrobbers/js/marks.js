@@ -5,7 +5,7 @@
 // A business you don't own is blue with a red edge: it's for sale AND you can rob it.
 import { CITY } from './city.js';
 import { G, fmt$ } from './state.js';
-import { HOMES, BUSINESSES, NAMES, HOSPITAL_PRICE } from './config.js';
+import { HOMES, BUSINESSES, NAMES, HOSPITAL_PRICE, ROB_BIZ } from './config.js';
 import { homePrice } from './economy.js';
 
 export const MC = { rob: '#ff3a3a', sale: '#3a7aff', mine: '#ffd23a', sell: '#3adf5a', off: '#6a6a70', care: '#ffffff' };
@@ -28,6 +28,12 @@ export function mapPlaces() {
     const B = BUSINESSES[id], mine = !!s.biz[id], shut = P.cool > G.t;
     out.push(mine ? { id, P, fill: MC.mine, letter: BIZ_LETTER[id], label: 'YOUR ' + B.name, sub: 'COLLECT HERE' + (EATS[id] ? ' OR EAT' : '') + (id === 'pawn' ? ' / SELL GUNS' : id === 'autobody' ? ' / RESPRAY' : '') }
       : { id, P, fill: MC.sale, edge: shut ? MC.off : MC.rob, letter: BIZ_LETTER[id], label: B.name, sub: (EATS[id] && !shut ? 'EAT, ' : '') + 'FOR SALE ' + short$(B.price) + (shut ? '' : ' OR ROB IT') });
+  }
+  // businesses you can't buy: red $ (rob the register, or shake them down on a Protection Racket)
+  for (const id in ROB_BIZ) {
+    const P = CITY.places[id]; if (!P) continue;
+    const B = ROB_BIZ[id], shut = P.cool > G.t, job = G.mission && (G.mission.bid === id || (G.mission.list || []).some(b => b.id === id && !b.done));
+    out.push({ id, P, fill: shut ? MC.off : MC.rob, letter: '$', label: B.name, sub: job ? 'YOUR JOB' : shut ? 'CLOSED FOR NOW' : 'ROB IT' + (B.guards ? ' (' + B.guards + ' GUARD)' : '') });
   }
   for (const id in HOMES) {
     const P = CITY.places[id === 'crashpad' ? 'safehouse' : id]; if (!P) continue;

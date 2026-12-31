@@ -1,7 +1,7 @@
 // The city: a 10x6 grid of blocks (Docks | Downtown/Flats | Hills). Builds the meshes (merged by material), the colliders,
 // the road graph for traffic, sidewalk loops for pedestrians, parking spots and the named places.
 import { THREE, R, MB, TEX, MAT, VC, signTex } from './gfx.js';
-import { NBX, NBZ, BLK, ROAD, PITCH, HALFX, HALFZ, WALK, roadX, roadZ, blkMinX, blkMinZ, blkCenterX, blkCenterZ, WORLDX, WORLDZ, SPOTS, NAMES, hoodOf, hoodAt, HOOD_NAME } from './config.js';
+import { NBX, NBZ, BLK, ROAD, PITCH, HALFX, HALFZ, WALK, roadX, roadZ, blkMinX, blkMinZ, blkCenterX, blkCenterZ, WORLDX, WORLDZ, SPOTS, NAMES, hoodOf, hoodAt, HOOD_NAME, ROB_BIZ } from './config.js';
 import { G, rand, irand, pick } from './state.js';
 
 export const CITY = {
@@ -138,7 +138,7 @@ export function buildCity() {
   tag(SPOTS.safehouse.b, 'safehouse'); tag(SPOTS.chop.b, 'chop'); tag(SPOTS.bar.b, 'bar'); tag(SPOTS.pharmacy.b, 'pharmacy');
   tag(SPOTS.warehouse.b, 'warehouse'); tag(SPOTS.precinct.b, 'precinct'); tag(SPOTS.park.b, 'park'); tag(SPOTS.gym.b, 'gym');
   SPOTS.stores.forEach((s, i) => tag(s.b, 'store' + i));
-  for (const k of ['studio', 'rowhouse', 'penthouse', 'laundromat', 'carwash', 'pizza', 'diner', 'taco', 'hospital', 'loft', 'autobody', 'depot', 'pawn', 'nightclub', 'bank', 'mansion', 'golf', 'jewelry', 'estate']) tag(SPOTS[k].b, k);
+  for (const k of ['studio', 'rowhouse', 'penthouse', 'laundromat', 'carwash', 'pizza', 'diner', 'taco', 'hospital', 'loft', 'autobody', 'depot', 'pawn', 'nightclub', 'bank', 'mansion', 'golf', 'jewelry', 'estate'].concat(Object.keys(ROB_BIZ))) tag(SPOTS[k].b, k);
 
   for (let bx = 0; bx < NBX; bx++) {
     CITY.blockKind[bx] = [];
@@ -331,6 +331,20 @@ function buildSpecial(name, bx, bz, ix0, iz0, ix1, iz1, mb, signs) {
     golf: { w: 22, d: 14, h: 8, mat: 'brick', tint: '#f0e8d8', sign: ['GOLF CLUB', '#1a4a2a', '#ffffff'] },
     jewelry: { w: 16, d: 10, h: 8, mat: 'glass', tint: '#f4f4f8', sign: ['JEWELRY', '#0a0a14', '#e8c030'] },
     estate: { w: 26, d: 18, h: 10, mat: 'stucco', tint: '#f8f0e0', sign: null },
+    // rob-only businesses
+    barber: { w: 12, d: 10, h: 6, mat: 'brick', tint: '#e0c8c0', sign: ['BARBER', '#f4f4f4', '#c81e1e'] },
+    nails: { w: 12, d: 10, h: 7, mat: 'glass', tint: '#fff0f8', sign: ['NAILS', '#ff6ab8', '#ffffff'] },
+    phones: { w: 12, d: 10, h: 8, mat: 'tower', tint: '#e0e4ec', sign: ['PHONE REPAIR', '#1a2a4a', '#3ad8ff'] },
+    liquor: { w: 12, d: 10, h: 6, mat: 'stucco', tint: '#b8b0a0', sign: ['LIQUOR', '#1a1a1a', '#ffd23a'] },
+    tattoo: { w: 12, d: 10, h: 6, mat: 'brick', tint: '#a89890', sign: ['TATTOO', '#0a0a0a', '#ff3a3a'] },
+    gas: { w: 14, d: 10, h: 5, mat: 'stucco', tint: '#e8e8e0', sign: ['GAS + GO', '#e81e1e', '#ffffff'] },
+    motel: { w: 22, d: 10, h: 7, mat: 'stucco', tint: '#d8c8a0', sign: ['MOTEL · VACANCY', '#1a3a5a', '#ff8a3a'] },
+    speedwash: { w: 18, d: 12, h: 6, mat: 'stucco', tint: '#f0e8a0', sign: ['SPEED WASH', '#e8c030', '#1a1a1a'] },
+    checks: { w: 12, d: 10, h: 7, mat: 'stucco', tint: '#e8e8d8', sign: ['CHECKS CASHED', '#1a6a2a', '#ffffff'] },
+    sneakers: { w: 16, d: 12, h: 9, mat: 'glass', tint: '#f4f4f4', sign: ['KICKS', '#0a0a0a', '#ffffff'] },
+    sportsbar: { w: 18, d: 14, h: 7, mat: 'brick', tint: '#b89888', sign: ['SPORTS BAR', '#0a2a5a', '#ffd23a'] },
+    dispensary: { w: 16, d: 12, h: 7, mat: 'stucco', tint: '#f4f8f0', sign: ['DISPENSARY', '#1a5a2a', '#c8ff8a'] },
+    gold: { w: 12, d: 10, h: 8, mat: 'tower', tint: '#e8e0c8', sign: ['WE BUY GOLD', '#1a1a1a', '#e8c030'] },
   }[name] || { w: 12, d: 10, h: 6, mat: bz < 3 ? 'stucco' : 'brick', tint: '#e0d8d0', sign: ['CORNER STORE', '#c81e1e', '#ffffff'] };
   const cxm = (ix0 + ix1) / 2, czm = (iz0 + iz1) / 2;
   let L, door, out, a;

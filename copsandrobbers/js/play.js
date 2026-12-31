@@ -5,12 +5,12 @@ import { CITY, pushOut, rayHit, groundY, areaName } from './city.js';
 import { hpMax, G, clamp, dist, dist2, angWrap, angTo, rand, irand, pick, fmt$ } from './state.js';
 import { In } from './input.js';
 import { Snd } from './audio.js';
-import { WEAPONS, WEAPON_ORDER, CARS, PRODUCT, T, NAMES, SPOTS, hoodAt } from './config.js';
+import { WEAPONS, WEAPON_ORDER, CARS, PRODUCT, T, NAMES, SPOTS, hoodAt, DRUG_KEYS, SETTLE, SETTLE_PAY } from './config.js';
 import { ownedHomes, gar, capOf, hasRoom, newRec, stored } from './garage.js';
 import { roomActions, enterRoom } from './interior.js';
 import { homeActions } from './home.js';
-import { sellPrice, homePrice, bizEarned, canPay, pay, level } from './economy.js';
-import { HOMES, BUSINESSES } from './config.js';
+import { sellPrice, homePrice, bizEarned, canPay, pay, level, carrying, wantFor, recordSale } from './economy.js';
+import { HOMES, BUSINESSES, ROB_BIZ } from './config.js';
 import { setHeat, fire, hurtPlayer, hitPerson, crime, heatLevel, scare, toast, ejectDriver, moveCar, addPerson, randomLook, vol, damageCar, onHeatClear, HEAT, lure } from './world.js';
 
 const fwd = a => [Math.sin(a), Math.cos(a)];
@@ -131,10 +131,14 @@ function interactions() {
   for (const p of G.peds) {
     if (p.dead || p.car || p.knock > 0) continue;
     const d = dist(pl.x, pl.z, p.x, p.z); if (d > 2.2) continue;
-    if (p.kind === 'buyer' && sellable()) out.push({ label: 'SELL ' + PRODUCT[sellable()].name + ' (' + fmt$(salePrice(sellable(), p)) + ')', fn: () => sellTo(p), pri: 2 });
+    if (p.kind === 'buyer' && carrying()) {
+      const d = dealFor(p);
+      if (d.k) out.push({ label: 'SELL ' + PRODUCT[d.k].one + ' (' + fmt$(d.price) + ')' + (d.settle ? ': WANTS ' + PRODUCT[p.want].name + ', TAKES IT' : ''), fn: () => sellTo(p), pri: 2 });
+      else out.push({ label: 'HE WANTS ' + PRODUCT[d.want].name + '. YOU HAVE NONE', fn: () => { Snd.sfx('deny'); toast('"YOU GOT ' + PRODUCT[d.want].name + ' OR NOT?"', '#ffd23a'); }, pri: 2 });
+    }
     else if (p.kind === 'ped' && p.state !== 'handsup' && p.state !== 'flee') {
       // anyone might buy: offer first; if they say no you can mug them or walk away
-      if (sellable() && !p.asked && !p.noOffer) out.push({ label: 'OFFER ' + PRODUCT[sellable()].name + ' (' + fmt$(offerPrice(sellable(), p)) + ')', fn: () => offer(p), pri: 0.5 });
+      if (carrying() && !p.asked && !p.noOffer) { const o = offerFor(p); out.push({ label: 'OFFER ' + PRODUCT[o.k].name + ' (' + fmt$(o.price) + ')', fn: () => offer(p), pri: 0.5 }); }
       else out.push({ label: p.asked === 'no' ? 'MUG THEM (OR WALK AWAY)' : 'MUG', fn: () => mug(p), pri: 0 });
     }
   }
@@ -187,6 +191,11 @@ export function robTargets() {
     const P = CITY.places[id]; if (!P || G.save.biz[id]) continue;
     out.push({ place: P, kind: id, biz: id, guards: BUSINESSES[id].guards || 0, closed: P.cool > G.t ? 'CLOSED. COME BACK LATER' : null });
   }
+  // businesses nobody sells: rob them any time
+  for (const id in ROB_BIZ) {
+    const P = CITY.places[id]; if (!P) continue;
+    out.push({ place: P, kind: id, guards: ROB_BIZ[id].guards || 0, closed: P.cool > G.t ? 'CLOSED. COME BACK LATER' : null });
+  }
   return out;
 }
 export const homePlace = id => CITY.places[id === 'crashpad' ? 'safehouse' : id];
@@ -238,33 +247,50 @@ function mug(p) {
     G.save.cash += amt; toast('MUGGED +' + fmt$(amt), '#7dff8a'); Snd.sfx('cash'); G.stats.mugs = (G.stats.mugs || 0) + 1;
   }, 900);
 }
-function sellable() { const pr = G.save.product; return pr.pills > 0 ? 'pills' : pr.weed > 0 ? 'weed' : null; }
-function salePrice(k, p) { return sellPrice(k, p.hood || hoodAt(p.x, p.z)); }
+// what a corner buyer takes from you: the drug he wants, or (if he's the settling kind) your best other one for less
+function dealFor(p) {
+  const pr = G.save.product, hood = p.hood || hoodAt(p.x, p.z), mul = p.priceMul || 1;
+  if (!p.want) { p.want = wantFor(hood); p.settles = Math.random() < SETTLE; }
+  if (pr[p.want] > 0) return { k: p.want, price: Math.round(sellPrice(p.want, hood) * mul) };
+  if (p.settles) {
+    const k = DRUG_KEYS.filter(k => pr[k] > 0).sort((a, b) => sellPrice(b, hood) - sellPrice(a, hood))[0];
+    if (k) return { k, price: Math.round(sellPrice(k, hood) * SETTLE_PAY * mul), settle: true };
+  }
+  return { want: p.want };
+}
 function sellTo(p) {
-  const k = sellable(); if (!k) return;
+  const d = dealFor(p), k = d.k; if (!k) return;
   if (G.save.cred < 25) { toast('"I DON\'T DEAL WITH RATS."', '#ff6a6a'); Snd.sfx('deny'); scare(p, G.player.x, G.player.z); return; }
-  const price = p.price || (p.price = salePrice(k, p));
-  G.save.product[k]--; G.save.cash += price; p.sold = (p.sold || 0) + 1; p.price = 0;
-  toast('SOLD ' + PRODUCT[k].name + ' +' + fmt$(price), '#7dff8a'); Snd.sfx('cash');
+  const price = d.price;
+  G.save.product[k]--; G.save.cash += price; p.sold = (p.sold || 0) + 1; recordSale(k);
+  toast('SOLD ' + PRODUCT[k].one + ' +' + fmt$(price), '#7dff8a'); Snd.sfx('cash');
   crime('sale', p.x, p.z);
   G.stats.sales = (G.stats.sales || 0) + 1;
   if (p.sold >= 3) { p.kind = 'ped'; p.state = 'walk'; p.home = null; const b = p.spot; if (b) b.cool = G.t + 150; toast('THAT BUYER\'S DONE FOR NOW', '#bbbbbb'); }
   if (G.onSale) G.onSale();
 }
 // random people pay a bit less than corner buyers, and saying no can go badly for you
-function offerPrice(k, p) { return Math.round(sellPrice(k, hoodAt(p.x, p.z)) * 0.8); }
+// a random person: offer what they'd want if you have it, else your best. Something they don't want is a harder sell.
+function offerFor(p) {
+  const pr = G.save.product, hood = hoodAt(p.x, p.z);
+  if (!p.want) p.want = wantFor(hood);
+  const k = pr[p.want] > 0 ? p.want : DRUG_KEYS.filter(k => pr[k] > 0).sort((a, b) => sellPrice(b, hood) - sellPrice(a, hood))[0];
+  return { k, price: Math.round(sellPrice(k, hood) * 0.8 * (k === p.want ? 1 : SETTLE_PAY)), off: k !== p.want };
+}
 function offer(p) {
-  const k = sellable(), pl = G.player; if (!k) return;
+  const pl = G.player; if (!carrying()) return;
+  const o = offerFor(p), k = o.k;
   p.asked = 'no'; p.a = angTo(p.x, p.z, pl.x, pl.z); p.state = 'stand'; p.spd = 0; p.faceP = true;
   const back = ms => setTimeout(() => { if (!p.dead && p.kind === 'ped' && p.state === 'stand' && !p.home) { p.state = 'walk'; p.faceP = false; } }, ms);
   const hood = hoodAt(p.x, p.z);
   let yes = 0.35 + (hood === 'flats' || hood === 'docks' ? 0.15 : hood === 'hills' ? -0.15 : 0) + (G.night ? 0.1 : 0);
+  if (o.off) yes *= 0.6;   // not what they're into
   if (G.save.cred < 25) yes = 0.1;
   if (Math.random() < yes) {
     p.asked = 'yes';
-    const price = offerPrice(k, p);
-    G.save.product[k]--; G.save.cash += price;
-    toast(pick(['"YEAH, ALRIGHT."', '"FINALLY. YES."', '"KEEP IT QUIET."']) + ' SOLD ' + PRODUCT[k].name + ' +' + fmt$(price), '#7dff8a'); Snd.sfx('cash');
+    const price = o.price;
+    G.save.product[k]--; G.save.cash += price; recordSale(k);
+    toast(pick(['"YEAH, ALRIGHT."', '"FINALLY. YES."', '"KEEP IT QUIET."']) + ' SOLD ' + PRODUCT[k].one + ' +' + fmt$(price), '#7dff8a'); Snd.sfx('cash');
     crime('sale', p.x, p.z); G.stats.sales = (G.stats.sales || 0) + 1;
     if (G.onSale) G.onSale();
     back(1200);

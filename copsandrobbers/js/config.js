@@ -82,6 +82,20 @@ export const SPOTS = {
   // big-job places (Dec 29 2026)
   jewelry: { b: [5, 2], side: 'n' },
   estate: { b: [9, 3], side: 'w' },
+  // businesses you can only rob / shake down (Dec 31 2026)
+  barber: { b: [2, 3], side: 'n' },
+  nails: { b: [2, 1], side: 'e' },
+  phones: { b: [6, 0], side: 's' },
+  liquor: { b: [1, 1], side: 'e' },
+  tattoo: { b: [4, 4], side: 'e' },
+  gas: { b: [0, 4], side: 'e' },
+  motel: { b: [1, 5], side: 'n' },
+  speedwash: { b: [7, 5], side: 'n' },
+  checks: { b: [6, 4], side: 'w' },
+  sneakers: { b: [3, 2], side: 'e' },
+  sportsbar: { b: [1, 3], side: 'e' },
+  dispensary: { b: [8, 1], side: 'w' },
+  gold: { b: [4, 2], side: 's' },
 };
 
 // ---------------------------------------------------------------- tuning
@@ -145,10 +159,23 @@ export const CLOTHES = [
 ];
 
 // ---------------------------------------------------------------- product (bought at the safe house, sold on corners)
+// product: one unit = an eighth of weed, a pill, a gram of coke or meth. lvl = when the supplier starts selling it.
 export const PRODUCT = {
-  weed: { name: 'WEED', buy: 20, sell: { flats: 35, down: 55, docks: 30, hills: 80 } },
-  pills: { name: 'PILLS', buy: 40, sell: { flats: 70, down: 110, docks: 60, hills: 160 } },
+  weed: { name: 'WEED', one: 'AN EIGHTH OF WEED', short: ' × 1/8', unit: 'EIGHTH', units: 'EIGHTHS', lvl: 1, buy: 18, sell: { flats: 35, down: 50, docks: 30, hills: 60 } },
+  pills: { name: 'PILLS', one: 'A PILL', short: '', unit: 'PILL', units: 'PILLS', lvl: 1, buy: 28, sell: { flats: 55, down: 85, docks: 45, hills: 120 } },
+  coke: { name: 'COKE', one: 'A GRAM OF COKE', short: 'G', unit: 'GRAM', units: 'GRAMS', lvl: 8, buy: 45, sell: { flats: 75, down: 110, docks: 70, hills: 140 } },
+  meth: { name: 'METH', one: 'A GRAM OF METH', short: 'G', unit: 'GRAM', units: 'GRAMS', lvl: 12, buy: 30, sell: { flats: 85, down: 60, docks: 90, hills: 50 } },
 };
+export const DRUG_KEYS = ['weed', 'pills', 'coke', 'meth'];
+// what buyers want, by neighborhood (only drugs you've unlocked count). A buyer who wants something you don't have
+// settles for something else SETTLE of the time, and pays SETTLE_PAY of that drug's price.
+export const DEMAND = {
+  hills: { coke: 0.45, pills: 0.35, weed: 0.2, meth: 0 },
+  down: { coke: 0.35, weed: 0.35, pills: 0.3, meth: 0 },
+  flats: { weed: 0.45, meth: 0.35, pills: 0.2, coke: 0 },
+  docks: { meth: 0.45, pills: 0.35, weed: 0.2, coke: 0 },
+};
+export const SETTLE = 0.4, SETTLE_PAY = 0.85;
 export const ARMOR_PRICE = 250;
 
 // ---------------------------------------------------------------- crimes: base Heat added (doubled + 0.5 when a cop sees it)
@@ -196,9 +223,8 @@ export const JOBS = [
   { id: 'cards', name: 'THE CARD GAME', lvl: 27, cred: 50, xp: 650, tier: 'b', desc: 'High-stakes poker in the golf club\'s back room. Stick up the table and take the pot. Their bodyguards are armed.' },
   { id: 'bank', name: 'THE BANK JOB', lvl: 25, cred: 50, xp: 1000, tier: 'b', desc: 'Hit the bank in ' + NAMES.hills + '. Stick up the lobby, drill the vault, lose 5 stars.' },
 ];
-// job cool-offs (real seconds) and the job board: 5 random available jobs, reshuffled every 10 minutes
+// job cool-offs (real seconds)
 export const JOB_CD = { s: 150, m: 450, b: 900 };
-export const BOARD_SIZE = 5, BOARD_SHUFFLE = 10 * 60 * 1000;
 // hot guns picked up off people you kill
 export const ARSENAL_MAX = 10;
 export const HOT_SELL = 0.25, HOT_CLEAN = 0.5, PAWN_HOT = 0.15;   // fence pays 25% of shop price, cleans one for 50%; your pawn shop pays 15%
@@ -246,3 +272,20 @@ export const SNACKS = { chips: { name: 'CHIPS', hp: 10, price: 5 }, energy: { na
 export const SNACK_MAX = 5;
 export const HOSPITAL_PRICE = 100;
 export const BIZ_CAP_HOURS = 8;
+// businesses you can't buy: rob the register, shake them down (Protection Racket), torch them (Insurance Job).
+// tier s = small, m = mid. rob = register range. racket = what the owner pays a week (before level scaling).
+export const ROB_BIZ = {
+  barber: { name: 'BARBER SHOP', tier: 's', rob: [150, 350], racket: 1000, guards: 0 },
+  nails: { name: 'NAIL SALON', tier: 's', rob: [180, 380], racket: 1000, guards: 0 },
+  phones: { name: 'PHONE REPAIR', tier: 's', rob: [200, 400], racket: 1000, guards: 0 },
+  liquor: { name: 'LIQUOR STORE', tier: 's', rob: [220, 400], racket: 1100, guards: 0 },
+  tattoo: { name: 'TATTOO SHOP', tier: 's', rob: [180, 380], racket: 1000, guards: 0 },
+  gas: { name: 'GAS STATION', tier: 's', rob: [200, 400], racket: 1100, guards: 0 },
+  motel: { name: 'MOTEL', tier: 's', rob: [150, 350], racket: 1000, guards: 0 },
+  speedwash: { name: 'SPEED WASH', tier: 's', rob: [180, 380], racket: 1000, guards: 0 },
+  checks: { name: 'CHECK CASHING', tier: 'm', rob: [900, 1500], racket: 2600, guards: 1 },
+  sneakers: { name: 'SNEAKER STORE', tier: 'm', rob: [600, 1200], racket: 2400, guards: 1 },
+  sportsbar: { name: 'SPORTS BAR', tier: 'm', rob: [700, 1300], racket: 2500, guards: 1 },
+  dispensary: { name: 'DISPENSARY', tier: 'm', rob: [900, 1500], racket: 2600, guards: 1 },
+  gold: { name: 'WE BUY GOLD', tier: 'm', rob: [800, 1500], racket: 2500, guards: 1 },
+};

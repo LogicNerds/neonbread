@@ -3,7 +3,7 @@
 import { THREE, R, initRenderer, resize, buildTextures, initFX, updateFX, clearDecals, setDaylight, dayOf, animMarker, makeMarker, disposeGroup } from './gfx.js';
 import { buildCity, CITY } from './city.js';
 import { G, $, fmt$, hpMax, isCoarse, dist2, lsGet, lsSet, pick, irand, rand, dist, angTo } from './state.js';
-import { NAMES, GORE_KEY, GAME_ID, WEAPONS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, BIZ_CAP_HOURS, CRED, xpFor, HOODS, ARSENAL_MAX, HOT_SELL, HOT_CLEAN, PAWN_HOT, SILENCER_PRICE, BOTTLE_PACK, DRILL_PRICE, BANK_COOLDOWN, JOB_CD, BOARD_SIZE, BOARD_SHUFFLE, FOOD, SNACKS, SNACK_MAX, HOSPITAL_PRICE, HALFX, HALFZ } from './config.js';
+import { NAMES, GORE_KEY, GAME_ID, WEAPONS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, DRUG_KEYS, BIZ_CAP_HOURS, CRED, xpFor, HOODS, ARSENAL_MAX, HOT_SELL, HOT_CLEAN, PAWN_HOT, SILENCER_PRICE, BOTTLE_PACK, DRILL_PRICE, BANK_COOLDOWN, JOB_CD, FOOD, SNACKS, SNACK_MAX, HOSPITAL_PRICE, HALFX, HALFZ } from './config.js';
 import { Snd } from './audio.js';
 import { In, initInput, pollInput, releaseLock, requestLock, resetTouchSticks, takeMenu } from './input.js';
 import { updateWorld, manageSpawns, clearWorld, clearHeat, heatLevel, addCar, addPerson, toast, GANG_LOOK, startCover, endCover } from './world.js';
@@ -15,7 +15,7 @@ import { buildRooms, updateRoom, roomAI, roomHit, resetRoom } from './interior.j
 import { buildHomes, enterHomeRoom, clearHomeRoom, updateHome, swimIn } from './home.js';
 import { playPool, playGolf } from './minigames.js';
 import { newSave, loadSave, writeSave, hasSave, signedIn } from './save.js';
-import { addXP, addCred, credBand, rankName, pay, canPay, wealth, stashCap, stashCapFor, tickMarkets, tickRaids, homePrice, homeSellPrice, sellPrice, buyPrice, bizEarned, bizRate, collectBiz, bizUpCost } from './economy.js';
+import { addXP, addCred, credBand, rankName, pay, canPay, wealth, stashCap, stashCapFor, tickMarkets, tickRaids, homePrice, homeSellPrice, sellPrice, buyPrice, drugOpen, soldText, bizEarned, bizRate, collectBiz, bizUpCost } from './economy.js';
 import { show, hideScreens, menu, refresh, navMenus, curScreen, setLinks, focItem, focOf, say, dialogOn, tickDialog, initDialog, initHud, resizeHud, drawHud, drawBigMap, bigMapToWorld } from './ui.js';
 
 G.stats = {};
@@ -438,6 +438,7 @@ function trophyList() {
     ['JOBS DONE', total], ['FAVORITE JOB', top ? jobInfo(top[0]).name + ' (' + top[1] + 'x)' : '-'], ['BANK JOBS', jobs.bank || 0],
     ['MONEY (CASH + STASH)', fmt$(s.cash + s.stash)], ['HOMES', ownedHomes().length + ' / ' + Object.keys(HOMES).length], ['BUSINESSES', Object.keys(s.biz || {}).length + ' / ' + Object.keys(BUSINESSES).length],
     ['CARS IN YOUR GARAGES', ownedHomes().reduce((n, id) => n + gar(id).length, 0)], ['PAINTINGS STOLEN', s.paintings || 0], ['POOL: BEST CLEAR', s.poolBest ? s.poolBest + ' SHOTS' : '-'], ['MAX HEALTH', hpMax()],
+    ['DRUGS SOLD (LIFETIME)', soldText() || '-'],
   ];
   list('TROPHIES', rows.map(([a, b]) => ({ label: a + '  ' , sub: String(b), dis: true })), homeMenu, 'LV <b>' + s.level + ' ' + rankName() + '</b>', 'PLAQUES GO UP AT 1, 10, 25, 50 AND 100 JOBS, AND AT $10K, $100K, $1M AND $10M. STOLEN PAINTINGS HANG HERE TOO.', 0, false, true);
 }
@@ -492,9 +493,13 @@ const jobTabs = tab => listTabs([['street', 'STREET JOBS', () => jobsMenu(homeMe
 function supplier(foc) {
   const s = G.save, items = [];
   if (s.cred < 25) { list('SHOP', [], homeMenu, null, '"I DON\'T SELL TO RATS." BUILD YOUR STREET CRED BACK UP.', foc); shopTabs('drugs'); return; }
-  for (const n of [1, 5, 20]) for (const k of ['weed', 'pills']) {   // weed in the left column, pills in the right
-    const p = buyPrice(k) * n;
-    items.push({ label: 'BUY ' + n + ' ' + PRODUCT[k].name + '  ' + fmt$(p), sub: 'YOU HAVE ' + s.product[k] + '. CORNERS PAY ' + HOODS.map(h => HOOD_SHORT[h] + ' ' + fmt$(sellPrice(k, h))).join(' / '), action: () => buy(p, () => { s.product[k] += n; }, () => supplier()) });
+  // two drugs side by side (weed | pills, then coke | meth), 1 / 5 / 20 units each
+  const U = (k, n) => n + ' ' + (n === 1 ? PRODUCT[k].unit : PRODUCT[k].units);
+  for (const pair of [['weed', 'pills'], ['coke', 'meth']]) for (const n of [1, 5, 20]) for (const k of pair) {
+    const p = buyPrice(k) * n, open = drugOpen(k);
+    items.push({ label: 'BUY ' + U(k, n) + (k === 'pills' ? '' : ' OF ' + PRODUCT[k].name) + '  ' + fmt$(p), dis: !open,
+      sub: !open ? 'THE SUPPLIER STARTS SELLING ' + PRODUCT[k].name + ' AT LEVEL ' + PRODUCT[k].lvl : 'YOU HAVE ' + U(k, s.product[k]) + '. CORNERS PAY ' + HOODS.map(h => HOOD_SHORT[h] + ' ' + fmt$(sellPrice(k, h))).join(' / '),
+      action: () => buy(p, () => { s.product[k] += n; }, () => supplier()) });
   }
   list('SHOP', items, homeMenu, null, credBand().name === 'SOLID' ? 'SOLID CRED: 10% OFF.' : credBand().name === 'SKETCHY' ? 'SKETCHY CRED: THEY CHARGE YOU 20% MORE.' : 'BUYERS HANG OUT ON CORNERS IN DAYLIGHT. PRICES MOVE: CHECK THE MARKET.', foc);
   shopTabs('drugs');
@@ -564,39 +569,49 @@ function garage() {
 }
 
 // ---------------------------------------------------------------- street jobs
-// ---------------------------------------------------------------- the job board: 5 random available jobs, reshuffled every 10 min
+// ---------------------------------------------------------------- the job board: every job your level has unlocked.
+// Jobs cooling off (and crew jobs you don't have the Street Cred for) stay on the list, greyed out with a live countdown.
 const jobWait = j => j.id === 'bank' ? Math.max(0, BANK_COOLDOWN - (Date.now() - (G.save.bankT || 0))) : Math.max(0, ((G.save.jobCd || {})[j.id] || 0) - Date.now());
 const jobOpen = j => G.save.level >= j.lvl && G.save.cred >= j.cred && jobAvail(j.id);   // racket / insurance need a business you don't own
 const mmss = ms => { const t = Math.ceil(ms / 1000); return Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'); };
-const TIER_NAME = { s: 'SMALL JOB', m: 'MID JOB', b: 'BIG JOB' };
-function jobBoard() {
-  const s = G.save, now = Date.now(), shuffle = () => JOBS.filter(j => jobOpen(j) && !jobWait(j)).sort(() => Math.random() - 0.5);
-  if (!s.board || !s.board.ids || now >= s.board.t || s.board.ids.some(id => !jobInfo(id))) s.board = { ids: shuffle().slice(0, BOARD_SIZE).map(j => j.id), t: now + BOARD_SHUFFLE };
-  // jobs that are cooling off (or no longer open to you) rotate off the board
-  s.board.ids = s.board.ids.filter(id => { const j = jobInfo(id); return jobOpen(j) && !jobWait(j); });
-  // empty spots fill right away from everything else that's open (new unlocks, jobs done cooling off)
-  const add = shuffle().filter(j => !s.board.ids.includes(j.id));
-  while (s.board.ids.length < BOARD_SIZE && add.length) s.board.ids.push(add.pop().id);
-  return s.board;
+const TIER_NAME = { s: 'SMALL JOB', m: 'MID JOB', b: 'BIG JOB' }, TIER_ORDER = { s: 0, m: 1, b: 2 };
+// why a job can't be started right now ('' = it can)
+function jobLock(j) {
+  const s = G.save, wait = jobWait(j);
+  if (s.cred < j.cred) return 'CREW JOB: NEEDS ' + j.cred + ' STREET CRED (YOU HAVE ' + Math.round(s.cred) + ')';
+  if (!jobAvail(j.id)) return 'NO BUSINESS LEFT TO HIT';
+  if (j.id === 'bank' && !s.drill) return 'YOU NEED THE DRILL';
+  if (wait) return 'COOLING OFF · READY IN ' + mmss(wait);
+  return '';
 }
-function jobsMenu(back, foc = 0) {
-  const s = G.save, items = [], B = jobBoard();
-  for (const id of B.ids) {
-    const j = jobInfo(id), wait = jobWait(j);
-    const lock = s.cred < j.cred ? 'CREW JOB: NEEDS ' + j.cred + ' STREET CRED' : id === 'bank' && !s.drill ? 'YOU NEED THE DRILL' : wait ? 'COOLING OFF · READY IN ' + mmss(wait) : '';
-    items.push({ label: j.name, sub: lock || TIER_NAME[j.tier] + ' · ' + j.desc + ' (DONE ' + (s.jobs[j.id] || 0) + 'x)', dis: !!lock || !!G.mission, action: () => startJob(j.id) });
+let jobsTick = null, jobsBack = null;
+function jobsMenu(back, foc) {
+  const s = G.save, items = [];
+  jobsBack = back;
+  const mine = JOBS.filter(j => s.level >= j.lvl).sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier] || a.lvl - b.lvl);
+  for (const j of mine) {
+    const it = { label: j.name, dis: !!jobLock(j) || !!G.mission, action: () => startJob(j.id), sub: () => jobLock(j) || TIER_NAME[j.tier] + ' · ' + j.desc + ' (DONE ' + (s.jobs[j.id] || 0) + 'x)' };
+    items.push(it);
   }
   const bank = jobInfo('bank');
-  if (jobOpen(bank) && !s.drill) items.push({ label: 'BUY THE DRILL FROM ' + NAMES.fixer + '  ' + fmt$(DRILL_PRICE), sub: 'YOU NEED IT FOR THE BANK JOB. YOU KEEP IT.', cls: 'alt', action: () => buy(DRILL_PRICE, () => { s.drill = true; }, () => jobsMenu(back, items.length)) });
+  if (s.level >= bank.lvl && s.cred >= bank.cred && !s.drill) items.push({ label: 'BUY THE DRILL FROM ' + NAMES.fixer + '  ' + fmt$(DRILL_PRICE), sub: 'YOU NEED IT FOR THE BANK JOB. YOU KEEP IT.', cls: 'alt', action: () => buy(DRILL_PRICE, () => { s.drill = true; }, () => jobsMenu(back, items.length)) });
   items.push({ label: 'CALL ' + NAMES.rival, sub: 'TIP HIM OFF FOR CASH, OR PAY HIM TO MAKE YOUR HEAT GO AWAY', cls: 'alt', action: () => handler(() => jobsMenu(back)) });
   const next = JOBS.filter(j => j.lvl > s.level).sort((a, b) => a.lvl - b.lvl)[0];
-  // jobs that are cooling off right now, and when the first one is back
-  const cool = JOBS.filter(j => jobOpen(j) && jobWait(j)), soon = cool.length ? Math.min(...cool.map(jobWait)) : 0;
-  const coolLine = !cool.length ? '' : !B.ids.length ? '<br><b style="color:#ffb866">ALL JOBS ARE COOLING OFF · CHECK BACK IN ' + mmss(soon) + '</b>'
-    : B.ids.length < BOARD_SIZE ? '<br><b style="color:#ffb866">' + cool.length + (cool.length === 1 ? ' JOB' : ' JOBS') + ' COOLING OFF · NEXT ONE READY IN ' + mmss(soon) + '</b>' : '';
-  list(back === homeMenu ? 'JOBS' : 'STREET JOBS', items, back, 'NEW JOBS IN <b>' + mmss(B.t - Date.now()) + '</b> &nbsp; CASH <b>' + fmt$(s.cash) + '</b>' + coolLine,
+  const ready = mine.filter(j => !jobLock(j)).length;
+  const info = () => { const cool = mine.filter(j => s.cred >= j.cred && jobWait(j)).length; return '<b>' + ready + '</b> OF <b>' + mine.length + '</b> JOBS READY' + (cool ? ' &nbsp; <b style="color:#ffb866">' + cool + ' COOLING OFF</b>' : '') + ' &nbsp; CASH <b>' + fmt$(s.cash) + '</b>'; };
+  list(back === homeMenu ? 'JOBS' : 'STREET JOBS', items, back, info(),
     G.mission ? 'YOU\'RE ALREADY ON A JOB: ' + jobInfo(G.mission.def.id).name : (next ? 'NEXT UNLOCK: ' + next.name + ' AT LEVEL ' + next.lvl + '. ' : '') + 'JOBS PAY MORE AS YOU LEVEL UP. DONE JOBS COOL OFF FOR A FEW MINUTES.', foc);
-  if (back === homeMenu) jobTabs('street');}
+  if (back === homeMenu) jobTabs('street');
+  // live countdowns: repaint every second; rebuild when a job comes off cool-off (or a new one goes on)
+  const sig = () => mine.map(j => jobLock(j) ? 1 : 0).join('');
+  const was = sig(), title = $('listTitle').textContent;
+  clearInterval(jobsTick);
+  jobsTick = setInterval(() => {
+    if (curScreen() !== 'list' || $('listTitle').textContent !== title || jobsBack !== back) { clearInterval(jobsTick); jobsTick = null; return; }
+    if (sig() !== was) { G.keepTabs = false; jobsMenu(back); return; }
+    refresh('listMenu'); $('listInfo').innerHTML = info();
+  }, 1000);
+}
 function startJob(id) {
   const def = JOB_DEFS[id]; if (!def || G.mission) return;
   clearOpp();
@@ -725,7 +740,7 @@ function property(back) {
   $('mkInfo').innerHTML = '<span>CASH <b>' + fmt$(s.cash) + '</b> &nbsp; STASH <b>' + fmt$(s.stash) + '</b> &nbsp; LV <b>' + s.level + '</b></span><span>BUSINESSES <b>' + fmt$(perHr) + '/HR</b></span>';
   // the ticker: home prices, corner prices per hood, then the news. Written twice so it loops without a seam.
   const up = v => v >= 0 ? '<b class="up">▲ +' + v + '%</b>' : '<b class="dn">▼ ' + v + '%</b>';
-  const parts = HOODS.map(h => '<span>' + HOOD_SHORT[h] + ' <i class="k">HOMES</i> ' + up(trendP(h)) + ' <i class="k">WEED</i> ' + fmt$(sellPrice('weed', h)) + ' <i class="k">PILLS</i> ' + fmt$(sellPrice('pills', h)) + '</span>')
+  const parts = HOODS.map(h => '<span>' + HOOD_SHORT[h] + ' <i class="k">HOMES</i> ' + up(trendP(h)) + DRUG_KEYS.filter(drugOpen).map(k => ' <i class="k">' + PRODUCT[k].name + '</i> ' + fmt$(sellPrice(k, h))).join('') + '</span>')
     .concat(m.news.slice(0, 4).map(n => '<span><b class="' + (n.up ? 'up' : 'dn') + '">' + (n.up ? '▲' : '▼') + '</b> ' + n.msg + '</span>'));
   const html = parts.join('') + parts.join(''), tk = $('mkTick');
   if (tk.dataset.h !== html) { tk.dataset.h = html; tk.innerHTML = html; tk.style.setProperty('--dur', Math.max(25, Math.round(tk.textContent.length * 0.11)) + 's'); }
@@ -809,7 +824,7 @@ function phone() {
     { label: 'PROPERTY + MARKET', action: () => property(phone) },
     { label: 'CLOSE', cls: 'alt', action: resume },
   ], resume,
-  'LV <b>' + s.level + ' ' + rankName() + '</b> (' + s.xp + '/' + xpFor(s.level) + ' XP) &nbsp; CASH <b>' + fmt$(s.cash) + '</b> &nbsp; STASH <b>' + fmt$(s.stash) + '</b><br>STREET CRED <b style="color:' + credBand().col + '">' + Math.round(s.cred) + ' ' + credBand().name + '</b>',
+  'LV <b>' + s.level + ' ' + rankName() + '</b> (' + s.xp + '/' + xpFor(s.level) + ' XP) &nbsp; CASH <b>' + fmt$(s.cash) + '</b> &nbsp; STASH <b>' + fmt$(s.stash) + '</b><br>STREET CRED <b style="color:' + credBand().col + '">' + Math.round(s.cred) + ' ' + credBand().name + '</b>' + (soldText() ? '<br>LIFETIME SOLD <b>' + soldText() + '</b>' : ''),
   'ONLINE JOBS, STASH AND THE SHOP ARE AT HOME. CALL ' + NAMES.rival + ' FROM STREET JOBS.', 0, true, true);
 }
 
@@ -982,7 +997,8 @@ function over(kind) {
       s.cash -= lose;
       let lost = row(kind === 'wasted' ? 'HOSPITAL BILL' : 'COPS TOOK', '-' + fmt$(lose));
       if (kind === 'busted' && (s.arsenal || []).length) { lost += row('HOT GUNS', 'TAKEN AS EVIDENCE (' + s.arsenal.length + ')'); s.arsenal = []; }
-      if (kind === 'busted' && s.product.weed + s.product.pills > 0) { lost += row('PRODUCT', 'TAKEN (' + s.product.weed + ' WEED, ' + s.product.pills + ' PILLS)'); s.product.weed = 0; s.product.pills = 0; }
+      const held = DRUG_KEYS.filter(k => s.product[k] > 0);
+      if (kind === 'busted' && held.length) { lost += row('PRODUCT', 'TAKEN (' + held.map(k => s.product[k] + PRODUCT[k].short + ' ' + PRODUCT[k].name).join(', ') + ')'); for (const k of held) s.product[k] = 0; }
       return lost;
     };
     const bailout = kind === 'busted' && s.copTrust >= 20;

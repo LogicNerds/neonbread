@@ -8,8 +8,8 @@ import { Snd } from './audio.js';
 import { NAMES, NBX, NBZ, BLK, ROAD, roadX, roadZ, blkMinX, blkMinZ, HALFX, HALFZ, WEAPONS, CORE0, CORE1 } from './config.js';
 import { heatLevel, HEAT } from './world.js';
 import { ammo } from './play.js';
-import { rankName, credBand } from './economy.js';
-import { xpFor } from './config.js';
+import { rankName, credBand, carrying } from './economy.js';
+import { xpFor, PRODUCT } from './config.js';
 import { mapPlaces, drawIcon, MC } from './marks.js';
 
 // ---------------------------------------------------------------- screens + menus
@@ -335,8 +335,7 @@ export function drawHud(dt) {
   const wk = pl.weapon, a = ammo(wk), top = [];
   top.push([(sv.silencer && (wk === 'pistol' || wk === 'smg') ? 'SILENCED ' : '') + WEAPONS[wk].name + (wk === 'fists' ? '' : '  ' + a), '#ffffff']);
   if ((sv.arsenal || []).length) top.push(['HOT GUNS ' + sv.arsenal.length + '/10', '#ffd23a']);
-  if (sv.product.weed > 0) top.push(['WEED ' + sv.product.weed, '#a8e0a0']);
-  if (sv.product.pills > 0) top.push(['PILLS ' + sv.product.pills, '#d0b8ff']);
+  for (const [k, col] of [['weed', '#a8e0a0'], ['pills', '#d0b8ff'], ['coke', '#f4f4ff'], ['meth', '#9ae8ff']]) if (sv.product[k] > 0) top.push([PRODUCT[k].name + ' ' + sv.product[k] + PRODUCT[k].short, col]);
   let fs = 12 * S; const gap = 22 * S, pad = 14 * S;
   const meas = () => { setFont(g, fs); return top.reduce((t, it) => t + g.measureText(it[0]).width, 0) + gap * (top.length - 1) + pad * 2; };
   let tw = meas(); if (tw > Rr - L) { fs *= (Rr - L) / tw; tw = meas(); }
@@ -484,7 +483,7 @@ function drawMinimap(g, cx, cy, r) {
     if (d > r - isz * 0.7) { if (!m.big) continue; mx *= (r - isz * 0.7) / d; mz *= (r - isz * 0.7) / d; }
     drawIcon(g, cx + mx, cy + mz, isz, m);
   }
-  for (const b of CITY.buyers) if (b.p && b.p.kind === 'buyer' && (G.save.product.weed + G.save.product.pills > 0)) dot(b.x, b.z, '#a8e0a0', 5);
+  for (const b of CITY.buyers) if (b.p && b.p.kind === 'buyer' && carrying()) dot(b.x, b.z, '#a8e0a0', 5);
   for (const c of G.cars) if (c.responder && !c.dead && !c.leaving) dot(c.x, c.z, Math.floor(G.t * 6) % 2 ? '#ff2a2a' : '#3a6aff', 6);
   for (const p of G.peds) if (!p.dead && !p.car && (p.kind === 'cop' || p.kind === 'rival' || p.kind === 'gang')) dot(p.x, p.z, p.kind === 'gang' ? '#ff8a2a' : '#6a9aff', 4);
   for (const k of G.markers) dot(k.x, k.z, k.col === 0x3ae0ff ? (Math.floor(G.t * 3) % 2 ? '#3ae0ff' : '#ffffff') : Math.floor(G.t * 3) % 2 ? '#ffd23a' : '#ffffff', 9, true);
@@ -536,7 +535,7 @@ export function drawBigMap(cv) {
   g.fillText(NAMES.downtown, mid(CORE0, CORE1 + 1), 14); g.fillText(NAMES.flats, mid(CORE0, CORE1 + 1), hud.map.height * k - 14);
   g.fillText(NAMES.docks, mid(0, CORE0), 14); g.fillText(NAMES.hills, mid(CORE1 + 1, NBX), 14);
   // corner buyers (when you have product)
-  if (G.save.product.weed + G.save.product.pills > 0) for (const b of CITY.buyers) { const [x, y] = P(b.x, b.z); g.fillStyle = '#a8e0a0'; g.fillRect(x - 5, y - 5, 10, 10); }
+  if (carrying()) for (const b of CITY.buyers) { const [x, y] = P(b.x, b.z); g.fillStyle = '#a8e0a0'; g.fillRect(x - 5, y - 5, 10, 10); }
   for (const m of mapPlaces()) { const [x, y] = P(m.P.x, m.P.z); drawIcon(g, x, y, m.big ? 48 : 40, m); }
   // job + opportunity markers: big pulsing pins on top of everything, with a label
   const pulse = 1 + Math.sin(performance.now() / 180) * 0.15;
