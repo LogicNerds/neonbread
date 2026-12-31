@@ -14,7 +14,8 @@ export const Snd = {
   TRACKS: { title: { src: 'audio/title.mp3', vol: 1.0 }, game: { src: 'audio/game.mp3', vol: 0.75, buffer: true, loopLen: 146.82425 } },
   tr: {}, want: null, cur: null,
   // recorded sound effects (Elijah's): decoded once on unlock. vol = level against the synth sounds. Missing = synth fallback.
-  SAMPLES: { pistol: { src: 'audio/sfx/pistol.mp3', vol: 0.35 }, smg: { src: 'audio/sfx/smg.mp3', vol: 0.28 }, shotgun: { src: 'audio/sfx/shotgun.mp3', vol: 0.4 } },
+  SAMPLES: { pistol: { src: 'audio/sfx/pistol.mp3', vol: 0.35 }, smg: { src: 'audio/sfx/smg.mp3', vol: 0.28 }, shotgun: { src: 'audio/sfx/shotgun.mp3', vol: 0.4 },
+    silenced: { src: 'audio/sfx/silenced.mp3', vol: 0.4 }, reload: { src: 'audio/sfx/reload.mp3', vol: 0.4 }, empty: { src: 'audio/sfx/empty.mp3', vol: 0.35 } },
   smp: {},
   siren: null, engine: null,
   unlock() {
@@ -134,6 +135,7 @@ export const Snd = {
       case 'copgun': this.noise(0.16, 0.3 * v, 1600); this.tone(380, 110, 0.1, 'square', 0.1 * v); break;
       case 'punch': this.noise(0.08, 0.35 * v, 600); this.tone(140, 60, 0.08, 'square', 0.15 * v); break;
       case 'whiff': this.noise(0.12, 0.12 * v, 900, 0, 'bandpass'); break;
+      case 'silenced': this.noise(0.12, 0.12 * v, 900, 0, 'bandpass'); break;   // until the recording loads
       case 'hit': this.noise(0.1, 0.3 * v, 500); this.tone(180, 70, 0.1, 'square', 0.1 * v); break;
       case 'hurt': this.tone(300, 80, 0.2, 'sawtooth', 0.2); this.noise(0.12, 0.2, 500); break;
       case 'splat': this.noise(0.25, 0.35 * v, 380); this.tone(170, 50, 0.18, 'square', 0.12 * v); break;
