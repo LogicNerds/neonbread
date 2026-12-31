@@ -3,7 +3,7 @@
 import { THREE, R, initRenderer, resize, buildTextures, initFX, updateFX, clearDecals, setDaylight, dayOf, animMarker, makeMarker, disposeGroup } from './gfx.js';
 import { buildCity, CITY } from './city.js';
 import { G, $, fmt$, hpMax, isCoarse, dist2, lsGet, lsSet, pick, irand, rand, dist, angTo } from './state.js';
-import { NAMES, GORE_KEY, GAME_ID, WEAPONS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, BIZ_CAP_HOURS, CRED, xpFor, HOODS, ARSENAL_MAX, HOT_SELL, HOT_CLEAN, PAWN_HOT, SILENCER_PRICE, BOTTLE_PACK, DRILL_PRICE, BANK_COOLDOWN, JOB_CD, BOARD_SIZE, BOARD_SHUFFLE, FOOD, SNACKS, SNACK_MAX, HOSPITAL_PRICE } from './config.js';
+import { NAMES, GORE_KEY, GAME_ID, WEAPONS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, BIZ_CAP_HOURS, CRED, xpFor, HOODS, ARSENAL_MAX, HOT_SELL, HOT_CLEAN, PAWN_HOT, SILENCER_PRICE, BOTTLE_PACK, DRILL_PRICE, BANK_COOLDOWN, JOB_CD, BOARD_SIZE, BOARD_SHUFFLE, FOOD, SNACKS, SNACK_MAX, HOSPITAL_PRICE, HALFX, HALFZ } from './config.js';
 import { Snd } from './audio.js';
 import { In, initInput, pollInput, releaseLock, requestLock, resetTouchSticks, takeMenu } from './input.js';
 import { updateWorld, manageSpawns, clearWorld, clearHeat, heatLevel, addCar, addPerson, toast, GANG_LOOK, startCover, endCover } from './world.js';
@@ -244,7 +244,8 @@ function continueGame() {
   G.save = loadSave(); G.stats = G.save.stats || {};
   returnAllOut();   // cars left out on the street last time are back in their garages
   setupWorld();
-  const pos = G.save.pos;
+  let pos = G.save.pos;
+  if (pos && (Math.abs(pos.x) > HALFX + 80 || Math.abs(pos.z) > HALFZ + 80)) pos = G.save.pos = null;
   if (pos) { const pl = G.player; pl.x = pos.x; pl.z = pos.z; pl.a = pos.a || 0; G.camYaw = pl.a; startPlay(); toast('WELCOME BACK', '#ffffff'); }
   else homeMenu();
 }
@@ -911,7 +912,7 @@ function pause() {
   const canSave = !G.mission && heatLevel() === 0 && !G.player.car && (!G.inside || atHome());
   const items = [
     { label: 'RESUME', action: resume },
-    { label: 'SAVE GAME', sub: G.mission ? 'NOT DURING A JOB' : G.inside ? 'NOT INSIDE A STORE' : heatLevel() ? 'LOSE THE HEAT FIRST' : G.player.car ? 'GET OUT OF THE CAR FIRST' : '', dis: !canSave, action: () => { writeSave({ x: G.player.x, z: G.player.z, a: G.player.a }); $('pauseNote').textContent = 'GAME SAVED' + (signedIn() ? '' : ' (THIS DEVICE ONLY. SIGN IN TO KEEP IT)'); } },
+    { label: 'SAVE GAME', sub: G.mission ? 'NOT DURING A JOB' : G.inside && !atHome() ? 'NOT INSIDE A STORE' : heatLevel() ? 'LOSE THE HEAT FIRST' : G.player.car ? 'GET OUT OF THE CAR FIRST' : '', dis: !canSave, action: () => { writeSave(G.inside ? null : { x: G.player.x, z: G.player.z, a: G.player.a }); $('pauseNote').textContent = 'GAME SAVED' + (signedIn() ? '' : ' (THIS DEVICE ONLY. SIGN IN TO KEEP IT)'); } },
     { label: 'PHONE', action: phone },
   ];
   if (G.mission) items.push({ label: 'QUIT THIS JOB', cls: 'red', action: () => { endJob(); resume(); } });
