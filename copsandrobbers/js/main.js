@@ -6,7 +6,7 @@ import { G, $, fmt$, hpMax, isCoarse, dist2, lsGet, lsSet, pick, irand, rand, di
 import { NAMES, GORE_KEY, GAME_ID, WEAPONS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, DRUG_KEYS, BIZ_CAP_HOURS, CRED, xpFor, HOODS, ARSENAL_MAX, HOT_SELL, HOT_CLEAN, PAWN_HOT, SILENCER_PRICE, BOTTLE_PACK, DRILL_PRICE, BANK_COOLDOWN, JOB_CD, FOOD, SNACKS, SNACK_MAX, HOSPITAL_PRICE, HALFX, HALFZ } from './config.js';
 import { Snd } from './audio.js';
 import { In, initInput, pollInput, releaseLock, requestLock, resetTouchSticks, takeMenu } from './input.js';
-import { updateWorld, manageSpawns, clearWorld, clearHeat, heatLevel, addCar, addPerson, toast, GANG_LOOK, startCover, endCover } from './world.js';
+import { updateWorld, manageSpawns, clearWorld, clearHeat, heatLevel, addCar, addPerson, toast, GANG_LOOK, startCover, endCover, stopAlarms } from './world.js';
 import { ownedHomes, gar, capOf, hasRoom, newRec, takeOut, returnCar, returnAllOut, evictGarage, allParked, scrapValue } from './garage.js';
 import { makePlayer, buildPlayerModel, updatePlayer, updateCamera, garageSpot, updateBuyers, updateFence, exitCar, enterCar, homePlace } from './play.js';
 import { JOB_DEFS, MX, cleanupJob, clearMarks, jobInfo, jobAvail } from './jobs.js';
@@ -167,7 +167,7 @@ function onCrime(type) { const r = CRIME_REWARD[type]; if (!r) return; addXP(r[0
 function titleScreen() {
   G.mode = 'title'; releaseLock(); if (G.opp) clearOpp(); resetRoom();
   if (window.NBA) NBA.quit();
-  Snd.setSiren(0, 0); Snd.setEngine(false); Snd.playTrack('title');
+  Snd.setSiren(0, 0); Snd.setEngine(false); stopAlarms(); Snd.playTrack('title');
   hideTouch();
   show('title');
   const has = hasSave(), items = [];
