@@ -6,7 +6,7 @@ import { G, dist, dist2, irand, rand, pick, fmt$, angWrap, angTo } from './state
 import { NAMES, NBX, NBZ, JOBS, CARS, hoodAt, HOOD_NAME, roadX, roadZ, BUSINESSES, ROB_BIZ, DRUG_KEYS } from './config.js';
 import { In } from './input.js';
 import { Snd } from './audio.js';
-import { driveTraffic, addPerson, addCar, removePerson, removeCar, setHeat, heatLevel, spawnRival, toast, laneSpot, randomLook, GANG_LOOK, COP_LOOK, dropCash, lis, crime, chaseScript, goScript, ejectDriver } from './world.js';
+import { driveTraffic, addPerson, addCar, removePerson, removeCar, setHeat, heatLevel, spawnRival, toast, laneSpot, randomLook, GANG_LOOK, COP_LOOK, dropCash, lis, crime, chaseScript, goScript, ejectDriver, buildingAlarm, carAlarm } from './world.js';
 import { pay, wantFor } from './economy.js';
 import { chopSpot, exitCar } from './play.js';
 import { enterRoom, leaveRoom, ROOMS, aggroGuards } from './interior.js';
@@ -189,7 +189,7 @@ const cartheft = {
   },
   onEnterCar(M, c) {
     const E = M.list[M.i]; if (!E || c !== E.car) return;
-    if (!E.taken) { E.taken = true; if (E.S.onEnter) E.S.onEnter(M, E); else { Snd.sfx('alarm'); toast('CAR ALARM!', '#ff6a6a'); setHeat(Math.max(G.heat, 1)); } }
+    if (!E.taken) { E.taken = true; if (E.S.onEnter) E.S.onEnter(M, E); else { carAlarm(c); toast('CAR ALARM!', '#ff6a6a'); setHeat(Math.max(G.heat, 1)); } }
     dropMark(M.mark); const sp = chopSpot(); M.mark = addMark(sp.x, sp.z);
   },
   onExitCar(M, c) { const E = M.list[M.i]; if (E && c === E.car && !c.dead) { dropMark(M.mark); M.mark = addMark(c.x, c.z); } },
@@ -366,7 +366,7 @@ function enterPharmacy(M) {
   const rm = ROOMS.pharmacy; dropMark(M.inMark); M.inMark = addMark(rm.ox + rm.stock[0], rm.oz + rm.stock[1]);
   enterRoom('pharmacy', M.ph, { closed: true, dim: true, guards: 2, stock: { label: 'GRAB THE STOCK', hold: 'CLEANING OUT THE SHELVES', dur: 5, done: () => grabbed(M) }, onExit: () => { dropMark(M.inMark); M.inMark = null; } });
 }
-function grabbed(M) { dropMark(M.mark); dropMark(M.inMark); M.inMark = null; M.stage = 2; M.t = 0; Snd.sfx('alarm'); toast('GOT THE STOCK', '#7dff8a'); setHeat(3); obj(M, 'GET OUT. LOSE THE HEAT.'); }
+function grabbed(M) { dropMark(M.mark); dropMark(M.inMark); M.inMark = null; M.stage = 2; M.t = 0; buildingAlarm(); toast('GOT THE STOCK', '#7dff8a'); setHeat(3); obj(M, 'GET OUT. LOSE THE HEAT.'); }
 
 // ---------------------------------------------------------------- THE BUY (crew job: it's a setup)
 const deal = {
@@ -500,7 +500,7 @@ const bank = {
       if (close) M.drill += dt;
       G.hud.progress = { label: close ? 'DRILLING THE VAULT' : 'DRILL STOPPED: GET BACK TO IT', k: M.drill / DRILL_TIME };
       setHeat(Math.max(G.heat, 3 + 2 * M.drill / DRILL_TIME));
-      if (M.drill >= DRILL_TIME) { M.stage = 3; G.hud.progress = null; Snd.sfx('alarm'); toast('THE VAULT IS OPEN', '#7dff8a'); obj(M, 'GRAB THE CASH FROM THE VAULT'); }
+      if (M.drill >= DRILL_TIME) { M.stage = 3; G.hud.progress = null; buildingAlarm(); toast('THE VAULT IS OPEN', '#7dff8a'); obj(M, 'GRAB THE CASH FROM THE VAULT'); }
     }
     if (M.stage === 4) getAway(M, M.pay);
   },
@@ -1055,7 +1055,7 @@ const insurance = {
     if (M.stage === 0) { obj(M, 'GET TO THE ' + bizName(M.bid) + '. IT\'S AFTER HOURS'); return; }
     if (M.stage === 1 && G.inside) {
       M.clock -= dt;
-      if (M.clock <= 0 && !M.late) { M.late = true; Snd.sfx('alarm'); setHeat(Math.max(G.heat, 3)); toast('THE ALARM COMPANY CALLED IT IN', '#ff6a6a'); }
+      if (M.clock <= 0 && !M.late) { M.late = true; buildingAlarm(); setHeat(Math.max(G.heat, 3)); toast('THE ALARM COMPANY CALLED IT IN', '#ff6a6a'); }
       obj(M, 'WRECK IT (' + M.smash.filter(q => q.done).length + '/6)' + (M.late ? ' · ALARM\'S GOING' : ' · ' + Math.ceil(M.clock) + 'S'));
       return;
     }
@@ -1245,7 +1245,7 @@ const jewelry = {
     if (!M.cases) { const rm = ROOMS.jewelry; M.cases = rm.fixtures.filter(f => f[4] === 'case').map(f => ({ x: rm.ox + (f[0] + f[2]) / 2, z: rm.oz + (f[1] + f[3]) / 2, done: false })); }
     for (const q of M.cases) if (!q.done && dist2(pl.x, pl.z, q.x, q.z) < 4.4) return [{ label: 'SMASH THE CASE', pri: 6, fn: () => hold('GRABBING EVERYTHING', 0.9, q.x, q.z, 2.4, () => {
       q.done = true; M.n++; M.got += M.case$; Snd.sfx('glass'); burst(q.x, 1, q.z, 'spark', 12); G.shake = 0.2; toast('+' + fmt$(M.case$) + ' IN JEWELRY', '#7dff8a');
-      if (!M.alarm) { M.alarm = true; Snd.sfx('alarm'); setHeat(Math.max(G.heat, 3)); G.inside.panic = true; aggroGuards(); toast('ALARM! THE COPS ARE ON THE WAY', '#ff6a6a'); }
+      if (!M.alarm) { M.alarm = true; buildingAlarm(); setHeat(Math.max(G.heat, 3)); G.inside.panic = true; aggroGuards(); toast('ALARM! THE COPS ARE ON THE WAY', '#ff6a6a'); }
     }) }];
     return [];
   },
@@ -1291,7 +1291,7 @@ const mansion = {
       if (m.wait > 0) m.wait -= dt;
       else if (In.actionE) {
         if (m.pos >= m.zone[0] && m.pos <= m.zone[1]) { m.hits++; Snd.sfx('pin'); m.zone = newZone(0.14); m.speed += 0.2; if (m.hits >= 3) { G.hud.meter = null; G.actionLock = false; M.stage = 1; toast('ALARM\'S OFF', '#7dff8a'); } }
-        else { G.hud.meter = null; G.actionLock = false; M.stage = 1; M.alarm = true; Snd.sfx('alarm'); setHeat(Math.max(G.heat, 2)); toast('YOU TRIPPED THE ALARM', '#ff6a6a'); }
+        else { G.hud.meter = null; G.actionLock = false; M.stage = 1; M.alarm = true; buildingAlarm(M.P); setHeat(Math.max(G.heat, 2)); toast('YOU TRIPPED THE ALARM', '#ff6a6a'); }
       }
       if (!near(M.P.x, M.P.z, 3.5)) { G.hud.meter = null; G.actionLock = false; }
     }

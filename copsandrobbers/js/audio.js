@@ -19,6 +19,7 @@ export const Snd = {
     splat: { src: 'audio/sfx/splat.mp3', vol: 0.45 },
     horn1: { src: 'audio/sfx/horn1.mp3', vol: 0.35 }, horn2: { src: 'audio/sfx/horn2.mp3', vol: 0.35 }, horn3: { src: 'audio/sfx/horn3.mp3', vol: 0.35 },
     // loops: loop = exact loop length in seconds (cut to repeat seamlessly; the siren is one full wail + yelp cycle)
+    caralarm: { src: 'audio/sfx/caralarm.mp3', vol: 1, loop: 14.90425 }, bellalarm: { src: 'audio/sfx/bellalarm.mp3', vol: 1, loop: 4.48 },
     siren: { src: 'audio/sfx/siren.mp3', vol: 1, loop: 8.002 }, engine: { src: 'audio/sfx/engine.mp3', vol: 1, loop: 0.843333 } },
   smp: {},
   siren: null, engine: null,
@@ -176,6 +177,19 @@ export const Snd = {
     g.gain.value = 0; src.connect(g); g.connect(this.sfxBus); src.start(0, S.at);
     return { src, g };
   },
+  // ---- other looping recordings (alarms): on, volume, off. Volume is set every frame by whoever owns the loop.
+  loops: {},
+  loopOn(name) {
+    if (!this.ctx || this.loops[name]) return !!this.loops[name];
+    const L = this.loopSrc(name); if (!L) return false;
+    this.loops[name] = L; return true;
+  },
+  loopVol(name, v) { const L = this.loops[name]; if (L) L.g.gain.setTargetAtTime(Math.max(0, v), this.ctx.currentTime, 0.15); },
+  loopOff(name) {
+    const L = this.loops[name]; if (!L) return; delete this.loops[name];
+    L.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.25); setTimeout(() => { try { L.src.stop(); } catch (e) { } }, 1500);
+  },
+  quietLoops() { for (const k in this.loops) this.loopVol(k, 0); },   // menus / pause: silent until play sets them again
   setSiren(level, near) {
     if (!this.ctx) return;
     if (level <= 0) { if (this.siren) { const s = this.siren; this.siren = null; s.g.gain.setTargetAtTime(0, this.ctx.currentTime, 0.3); setTimeout(() => { try { if (s.src) s.src.stop(); else { s.o.stop(); s.l.stop(); } } catch (e) { } }, 1500); } return; }

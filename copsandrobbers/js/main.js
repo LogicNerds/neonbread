@@ -109,7 +109,7 @@ function loop(now) {
     }
     if (G.player) updateCamera(dt);
   }
-  if (!playing) Snd.setEngine(false);
+  if (!playing) { Snd.setEngine(false); Snd.quietLoops(); }
   updateFX(playing && !G.frozen ? dt : 0);
   drawHud(dt);
   R.renderer.render(R.scene, R.camera);

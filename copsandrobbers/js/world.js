@@ -532,7 +532,38 @@ function updatePickups(dt) {
 export function clearPickups() { for (const p of G.pickups) R.scene.remove(p.m); G.pickups.length = 0; }
 
 // ---------------------------------------------------------------- per-frame update of everyone but the player
+// ---- alarms (Elijah's recordings, looping)
+// A building alarm rings while you're in that building, then fades with distance once you're out (gone after a minute).
+export function buildingAlarm(place) {
+  const P = place || (G.inside && G.inside.place); if (!P) return;
+  if (!Snd.loopOn('bellalarm')) { Snd.sfx('alarm'); return; }   // recording not loaded yet: the old beep
+  G.alarmB = { P, out: 0 };
+}
+// a car alarm loops from the car for about 20 seconds
+export function carAlarm(c) {
+  if (!Snd.loopOn('caralarm')) { Snd.sfx('alarm'); return; }
+  G.alarmC = { c, t: 20 };
+}
+function updateAlarms(dt) {
+  const B = G.alarmB;
+  if (B) {
+    const here = G.inside && G.inside.place === B.P;
+    if (!here) B.out += dt;
+    const [lx, lz] = lis(), k = here ? 1 : G.inside ? 0 : clamp(1 - dist(B.P.x, B.P.z, lx, lz) / 110, 0, 1);
+    if (!here && (B.out > 60 || (k <= 0 && B.out > 2))) { Snd.loopOff('bellalarm'); G.alarmB = null; }
+    else Snd.loopVol('bellalarm', 0.3 * k);
+  }
+  const C = G.alarmC;
+  if (C) {
+    C.t -= dt;
+    const [lx, lz] = lis(), k = G.inside ? 0 : clamp(1 - dist(C.c.x, C.c.z, lx, lz) / 90, 0, 1);
+    if (C.t <= 0 || C.c.dead || (k <= 0 && C.t < 18)) { Snd.loopOff('caralarm'); G.alarmC = null; }
+    else Snd.loopVol('caralarm', 0.28 * k);
+  }
+}
+export function stopAlarms() { Snd.loopOff('bellalarm'); Snd.loopOff('caralarm'); G.alarmB = null; G.alarmC = null; }
 export function updateWorld(dt) {
+  updateAlarms(dt);
   // inside a store the city waits: only the people in the room move
   if (G.inside) { for (const p of G.peds.slice()) if (p.room) updatePerson(p, dt); }
   else {
@@ -978,6 +1009,7 @@ function collideCars() {
 }
 // clear everything (new game / back to title)
 export function clearWorld() {
+  stopAlarms();
   for (const p of G.peds.slice()) removePerson(p);
   for (const c of G.cars.slice()) removeCar(c);
   clearPickups();
