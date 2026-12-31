@@ -53,6 +53,8 @@ export function removePerson(p) {
 
 // ---------------------------------------------------------------- cars
 let carSeq = 0;
+// which of Elijah's horns a car has: short beep for the small cars, a longer blast for the big ones
+const HORN = { hatch: 'horn1', sedan: 'horn2', unmarked: 'horn2', cruiser: 'horn2' };
 export function addCar(type, x, z, a, opt = {}) {
   const color = opt.color || (type === 'cruiser' ? '#e8e8e8' : type === 'unmarked' ? '#1e2228' : pick(CAR_COLORS));
   const m = makeCar(type, color);
@@ -817,7 +819,7 @@ function aiTraffic(c, dt) {
   const pl = G.player;
   if (!block) { if (pl.car) { if (pl.car !== c) chk(pl.car.x, pl.car.z, 1.9); } else chk(pl.x, pl.z, 1.4); }
   if (!block) for (const p of G.peds) if (!p.dead && !p.car && dist2(p.x, p.z, c.x, c.z) < 100) chk(p.x, p.z, 1.3);
-  if (block && c.flee <= 0) { target = 0; c.honkT -= dt; if (c.honkT <= 0 && c.v < 1 && Math.random() < 0.02) { Snd.sfx('horn', vol(c.x, c.z) * 0.6); c.honkT = 4; } }
+  if (block && c.flee <= 0) { target = 0; c.honkT -= dt; if (c.honkT <= 0 && c.v < 1 && Math.random() < 0.02) { Snd.sfx(HORN[c.type] || 'horn3', vol(c.x, c.z) * 0.6); c.honkT = 4; } }
   stuck(c, dt, target);
   if (c.revT > 0) { c.revT -= dt; drive(c, -Math.sign(da) || 1, -4, dt); return; }
   drive(c, clamp(da * 2.2, -1, 1), target, dt);

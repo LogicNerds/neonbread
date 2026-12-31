@@ -17,6 +17,7 @@ export const Snd = {
   SAMPLES: { pistol: { src: 'audio/sfx/pistol.mp3', vol: 0.35 }, smg: { src: 'audio/sfx/smg.mp3', vol: 0.28 }, shotgun: { src: 'audio/sfx/shotgun.mp3', vol: 0.4 },
     silenced: { src: 'audio/sfx/silenced.mp3', vol: 0.4 }, reload: { src: 'audio/sfx/reload.mp3', vol: 0.4 }, empty: { src: 'audio/sfx/empty.mp3', vol: 0.35 },
     splat: { src: 'audio/sfx/splat.mp3', vol: 0.45 },
+    horn1: { src: 'audio/sfx/horn1.mp3', vol: 0.35 }, horn2: { src: 'audio/sfx/horn2.mp3', vol: 0.35 }, horn3: { src: 'audio/sfx/horn3.mp3', vol: 0.35 },
     // loops: loop = exact loop length in seconds (cut to repeat seamlessly; the siren is one full wail + yelp cycle)
     siren: { src: 'audio/sfx/siren.mp3', vol: 1, loop: 8.002 }, engine: { src: 'audio/sfx/engine.mp3', vol: 1, loop: 0.843333 } },
   smp: {},
@@ -160,6 +161,7 @@ export const Snd = {
       case 'clear': [523, 659, 784, 1047].forEach((f, i) => this.tone(f, f, 0.12, 'square', 0.12, i * 0.09)); break;
       case 'fail': [392, 330, 262, 196].forEach((f, i) => this.tone(f, f * 0.97, 0.26, 'square', 0.13, i * 0.22)); break;
       case 'type': this.tone(900 + Math.random() * 200, 900, 0.02, 'square', 0.025); break;
+      case 'horn1': case 'horn2': case 'horn3':
       case 'horn': this.tone(233, 233, 0.5, 'sawtooth', 0.1 * v); this.tone(294, 294, 0.5, 'sawtooth', 0.08 * v); break;
       case 'scream': this.tone(900, 1300, 0.25, 'sawtooth', 0.05 * v); this.tone(1300, 700, 0.3, 'sawtooth', 0.05 * v, 0.25); break;
     }
