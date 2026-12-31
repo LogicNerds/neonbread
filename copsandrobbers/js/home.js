@@ -77,10 +77,10 @@ export const HOME3D = {
     rooms: [RM(-8, 0, 8, 8, '#7a5a3a', '#d8c8a0'), RM(0, -8, 8, 0, '#c8c4b8', '#e8e8d8', { ft: 'tile' }), RM(-8, -8, 0, 0, '#5a4a6a', '#a8b8c8', { ft: 'carpet' }), RM(-20, -8, -8, 4, '#4a4a4e', '#8a8a90', { garage: true })],
     doors: [[0, 8, 2, 'front'], [-4, 0, 1.6], [4, 0, 1.6], [-8, 2, 2]],
     furn: [['couch', -6.8, 5.6, -2.8, 6.6, '#6a3a2a'], ['tv', -5.8, 1.2, -3.8, 1.6], ['rug', -7, 2.4, -2.6, 5, '#8a6a3a'], ['pooltable', 2.6, 3.2, 6.2, 5.2], ['trophy', 7.85, 2, 7.95, 6],
-      ['board', -1.8, 7.85, -0.6, 7.95], ['crate', 6.4, 6.6, 7.6, 7.6], ['duffel', 6.5, 6.7, 7.5, 7.5], ['plant', -7.6, 7, -7, 7.6],
+      ['board', 1.4, 7.85, 2.6, 7.95], ['crate', 6.4, 6.6, 7.6, 7.6], ['duffel', 6.5, 6.7, 7.5, 7.5], ['plant', -7.6, 7, -7, 7.6],
       ['counter', 1, -7.8, 7.8, -7], ['fridge', 7, -6.8, 7.8, -5.8], ['table', 2.6, -4, 5.4, -2.2], ['papers', 3.4, -3.4, 4.4, -2.8],
       ['bed', -7.6, -7.6, -4.6, -4.2, '#8a2a3a'], ['closet', -7.8, -2.8, -7.2, -0.4], ['desk', -3, -7.8, -0.4, -7], ['laptop', -2, -7.7, -1.2, -7.2], ['safe', -1.2, -2, -0.4, -1.2]],
-    obj: [['stash', -1.9, -1.6], ['closet', -6.4, -1.6, Math.PI / 2], ['laptop', -1.6, -6], ['property', 3.9, -1.4, 'PAPERS ON THE TABLE (PROPERTY + MARKET)'], ['board', -1.2, 7, 'CORKBOARD (STREET JOBS)'], ['shop', 6.2, 6.2, 'SUPPLIER\'S BAG (SHOP)'], ['bed', -4, -5.8], ['tv', -4.8, 4.8], ['pool', 4.4, 2.4], ['trophy', 7, 4], ['garage', -19.2, -7.2]],
+    obj: [['stash', -1.9, -1.6], ['closet', -6.4, -1.6, Math.PI / 2], ['laptop', -1.6, -6], ['property', 3.9, -1.4, 'PAPERS ON THE TABLE (PROPERTY + MARKET)'], ['board', 2, 7, 'CORKBOARD (STREET JOBS)'], ['shop', 6.2, 6.2, 'SUPPLIER\'S BAG (SHOP)'], ['bed', -4, -5.8], ['tv', -4.8, 4.8], ['pool', 4.4, 2.4], ['trophy', 7, 4], ['garage', -19.2, -7.2]],
   },
   // a downtown penthouse: a huge glass-walled great room, a balcony over the city, bedroom and gym
   penthouse: {
@@ -89,12 +89,12 @@ export const HOME3D = {
       RM(-13, -15, 5, -9, '#8a6a4a', null, { open: true }), RM(-25.2, -9, -13, 7, '#3a3a40', '#6a6a74', { garage: true })],
     doors: [[0, 9, 2.4, 'front'], [5, -4, 1.8], [5, 5, 1.8], [-4, -9, 3], [-13, 0, 2.6]],
     furn: [['couch', -10, -2, -5, -1, '#e8e8f0'], ['couch', -11.4, -6, -10.4, -2.4, '#e8e8f0'], ['tv', -8.6, -7.4, -6, -7], ['rug', -10.6, -6.6, -4.6, -2.4, '#2a2a3a'],
-      ['pooltable', -3, 3, 0.6, 5], ['bar', 1, -2, 4.4, -1.2], ['counter', -12.8, 6.6, -6, 7.4], ['fridge', -12.8, 5.4, -11.8, 6.4], ['table', -10, 2.6, -6.6, 4.4], ['papers', -9, 3.2, -7.8, 3.8], ['trophy', 4.85, 2, 4.95, 7],
+      ['pooltable', -3, 3, 0.6, 5], ['bar', 1, -2, 4.4, -1.2], ['counter', -12.8, 6.6, -6, 7.4], ['fridge', -12.8, 5.4, -11.8, 6.4], ['table', -10, 2.6, -6.6, 4.4], ['papers', -9, 3.2, -7.8, 3.8], ['trophy', 4.85, -2.6, 4.95, 3.8],
       ['board', 1.6, 8.85, 3.4, 8.95], ['crate', -12.6, 7.8, -11.4, 8.8], ['duffel', -12.5, 7.9, -11.5, 8.7], ['plant', 3.8, 7.8, 4.6, 8.6], ['plant', -12.6, -8.6, -11.8, -7.8],
       ['bed', 9, -8.6, 12.6, -5, '#1a1a24'], ['closet', 12.2, -3.6, 12.8, -0.6], ['desk', 5.6, -8.8, 8.4, -8], ['laptop', 6.4, -8.7, 7.2, -8.2], ['safe', 5.4, 0, 6.2, 0.8],
       ['gym', 7, 5.6, 10, 7], ['treadmill', 11, 2, 12.6, 4.6], ['weights', 6, 2, 7.6, 2.8],
       ['loungers', -10, -14, -6, -12], ['plant', 2.6, -14.4, 3.6, -13.4], ['skyline', 0, 0, 0, 0]],
-    obj: [['stash', 6.6, 0.4], ['closet', 11, -2.1, -Math.PI / 2], ['laptop', 6.8, -7], ['property', -8.4, 1.8, 'PAPERS ON THE TABLE (PROPERTY + MARKET)'], ['board', 2.5, 8, 'CORKBOARD (STREET JOBS)'], ['shop', -11, 8, 'SUPPLIER\'S BAG (SHOP)'], ['bed', 9, -4.2], ['tv', -7.4, -0.2], ['pool', -1.2, 2.2], ['trophy', 4, 4.5], ['gym', 8.5, 4.8], ['garage', -24.4, -8.2]],
+    obj: [['stash', 6.6, 0.4], ['closet', 11, -2.1, -Math.PI / 2], ['laptop', 6.8, -7], ['property', -8.4, 1.8, 'PAPERS ON THE TABLE (PROPERTY + MARKET)'], ['board', 2.5, 8, 'CORKBOARD (STREET JOBS)'], ['shop', -11, 8, 'SUPPLIER\'S BAG (SHOP)'], ['bed', 9, -4.2], ['tv', -7.4, -0.2], ['pool', -1.2, 2.2], ['trophy', 4, 0.6], ['gym', 8.5, 4.8], ['garage', -24.4, -8.2]],
   },
   // a hills mansion: nine rooms around a foyer, an indoor pool, a gym, a game room and a ten-car garage
   mansion: {
@@ -114,7 +114,7 @@ export const HOME3D = {
       // game room
       ['pooltable', -17, -2, -12.6, 0.4], ['bar', -20.6, -4.6, -19.6, 2], ['tv', -11, 4.4, -8.6, 4.8], ['couch', -11, 0.6, -8, 1.6, '#5a2a6a'],
       // atrium: the trophy wall
-      ['trophy', -5, -4.95, -1, -4.85], ['trophy', 1, -4.95, 5, -4.85], ['plant', -6.4, -4.4, -5.6, -3.6], ['plant', 5.6, -4.4, 6.4, -3.6], ['art', -6.95, 1.6, -6.85, 4], ['art', 6.85, -4, 6.95, -1.6],
+      ['trophy', -5.4, -4.95, -1.8, -4.85], ['trophy', 1.8, -4.95, 5.4, -4.85], ['plant', -6.4, -4.4, -5.6, -3.6], ['plant', 5.6, -4.4, 6.4, -3.6], ['art', -6.95, 1.6, -6.85, 4], ['art', 6.85, -4, 6.95, -1.6],
       // master bedroom
       ['bed', 16, -4.4, 20.4, -0.4, '#c8a040'], ['closet', 20.2, 1, 20.8, 4.6], ['safe', 8, 3.8, 9, 4.6], ['rug', 13, -3, 17, 2, '#e8e0d0'], ['plant', 7.6, -4.6, 8.4, -3.8],
       // gym
@@ -219,7 +219,15 @@ function furniture(pb, ox, oz, H, [type, a0, b0, a1, b1, col]) {
       for (let z = Z0 + 0.2, i = 0; z < Z1 - 0.2; z += 0.32, i++) box(X0 - 0.2, 0.7, z, X0 + 0.26, 1.6, z + 0.22, ['#c81e1e', '#2a2a30', '#e8e8e8', '#2a6ab8', '#e8c030'][i % 5]); col1(1.7); break;
     case 'closet': box(X0, 0, Z0, X1, 2.3, Z1, '#6a4a2e'); box(alongX ? X0 : X1, 0.1, Z0 + 0.05, alongX ? X1 : X1 + 0.02, 2.2, Z1 - 0.05, '#7a5a3a'); box(alongX ? cx - 0.02 : X1 + 0.02, 1, alongX ? Z1 : cz - 0.15, alongX ? cx + 0.02 : X1 + 0.06, 1.3, alongX ? Z1 + 0.04 : cz + 0.15, '#c8a040'); col1(2.3); break;
     case 'lockbox': box(X0, 0, Z0, X1, 0.35, Z1, '#3a3a40'); box(cx - 0.05, 0.15, Z1, cx + 0.05, 0.25, Z1 + 0.03, '#c8c8d0'); col1(0.35); break;
-    case 'safe': box(X0, 0, Z0, X1, 1.1, Z1, '#3a3e46'); box(X0 + 0.08, 0.08, Z1, X1 - 0.08, 1.02, Z1 + 0.03, '#4a4e56'); box(cx - 0.1, 0.5, Z1 + 0.03, cx + 0.1, 0.7, Z1 + 0.07, '#c8c8d0'); col1(1.1); break;
+    case 'safe': {   // the door faces where you stand to use it (the stash spot), not whichever side happens to be +z
+      box(X0, 0, Z0, X1, 1.1, Z1, '#3a3e46');
+      const st = H.obj.find(o => o[0] === 'stash'), dx = st ? ox + st[1] - cx : 0, dz = st ? oz + st[2] - cz : 1;
+      if (Math.abs(dx) > Math.abs(dz)) { const F = dx > 0 ? X1 : X0, s1 = dx > 0 ? 1 : -1;
+        box(Math.min(F, F + 0.03 * s1), 0.08, Z0 + 0.08, Math.max(F, F + 0.03 * s1), 1.02, Z1 - 0.08, '#4a4e56'); box(Math.min(F + 0.03 * s1, F + 0.07 * s1), 0.5, cz - 0.1, Math.max(F + 0.03 * s1, F + 0.07 * s1), 0.7, cz + 0.1, '#c8c8d0');
+      } else { const F = dz > 0 ? Z1 : Z0, s1 = dz > 0 ? 1 : -1;
+        box(X0 + 0.08, 0.08, Math.min(F, F + 0.03 * s1), X1 - 0.08, 1.02, Math.max(F, F + 0.03 * s1), '#4a4e56'); box(cx - 0.1, 0.5, Math.min(F + 0.03 * s1, F + 0.07 * s1), cx + 0.1, 0.7, Math.max(F + 0.03 * s1, F + 0.07 * s1), '#c8c8d0');
+      }
+      col1(1.1); break; }
     case 'papers': { const y = H.furn.some(f => (f[0] === 'desk' || f[0] === 'table') && f[1] <= a0 && f[3] >= a1 && f[2] <= b0 && f[4] >= b1) ? 0.8 : 0; box(X0, y, Z0, X1, y + 0.08, Z1, '#e8e4d8'); box(X0 + 0.1, y + 0.08, Z0 + 0.1, cx, y + 0.09, Z1 - 0.1, '#3a3a3a'); break; }
     case 'duffel': box(X0, 0.7, Z0, X1, 1.1, Z1, '#2a3a2a'); box(X0 + 0.1, 1.1, cz - 0.05, X1 - 0.1, 1.16, cz + 0.05, '#1a1a1a'); break;
     case 'rug': box(X0, 0.006, Z0, X1, 0.02, Z1, col || '#7a3a3a'); break;
@@ -273,10 +281,11 @@ function trophies(H) {
   if ((s.jobs || {}).bank) list.push({ kind: 'plaque', col: '#e8e8f0' });
   let k = 0;
   for (const w of H.trophyWalls) {
-    const len = w.horiz ? w.x1 - w.x0 : w.z1 - w.z0, n = Math.floor(len / 0.9) * 2;
+    const len = w.horiz ? w.x1 - w.x0 : w.z1 - w.z0, cols = Math.floor(len / 0.9), n = cols * 2, lead = (len - cols * 0.9) / 2;
     for (let i = 0; i < n && k < list.length; i++, k++) {
-      const it = list[k], u = (Math.floor(i / 2) + 0.5) * 0.9 - 0.3, y = i % 2 ? 1.25 : 2.1, sz = it.kind === 'art' ? 0.36 : 0.3;
-      const p = w.horiz ? [w.x0 + u, (w.z0 + w.z1) / 2] : [(w.x0 + w.x1) / 2, w.z0 + u], face = w.horiz ? (w.z0 > 0 ? -1 : 1) : (w.x0 > 0 ? -1 : 1);
+      const it = list[k], u = lead + (Math.floor(i / 2) + 0.5) * 0.9, y = i % 2 ? 1.25 : 2.1, sz = it.kind === 'art' ? 0.36 : 0.3;
+      // which way the board faces: into the room (room coords are centered on the home, so the side of 0 tells us)
+      const p = w.horiz ? [w.x0 + u, (w.z0 + w.z1) / 2] : [(w.x0 + w.x1) / 2, w.z0 + u], face = w.horiz ? (w.z0 > 0 ? -1 : 1) : (w.x0 - H.ox > 0 ? -1 : 1);
       const d0 = 0.06 * face, d1 = 0.12 * face;
       if (w.horiz) { pb.box(p[0] - sz, y, p[1] + Math.min(d0, d1), p[0] + sz, y + sz * 1.6, p[1] + Math.max(d0, d1), it.kind === 'art' ? '#c8a040' : '#3a2a1e'); pb.box(p[0] - sz * 0.7, y + 0.1, p[1] + Math.min(d1, d1 + 0.02 * face), p[0] + sz * 0.7, y + sz * 1.4, p[1] + Math.max(d1, d1 + 0.02 * face), it.col); }
       else { pb.box(p[0] + Math.min(d0, d1), y, p[1] - sz, p[0] + Math.max(d0, d1), y + sz * 1.6, p[1] + sz, it.kind === 'art' ? '#c8a040' : '#3a2a1e'); pb.box(p[0] + Math.min(d1, d1 + 0.02 * face), y + 0.1, p[1] - sz * 0.7, p[0] + Math.max(d1, d1 + 0.02 * face), y + sz * 1.4, p[1] + sz * 0.7, it.col); }
