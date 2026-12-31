@@ -139,12 +139,26 @@ export function buildHomes() {
     H.slots = [];
     // a wall along one side of a room, with gaps wherever a door sits on that line
     const onLine = (d, horiz, v, a, b) => horiz ? Math.abs(d[1] - v) < 0.01 && d[0] > a && d[0] < b : Math.abs(d[0] - v) < 0.01 && d[1] > a && d[1] < b;
-    const wall = (horiz, v, a, b, col, hh, glass) => {
-      const gaps = H.doors.filter(d => onLine(d, horiz, v, a, b)).map(d => [(horiz ? d[0] : d[1]) - d[2] / 2, (horiz ? d[0] : d[1]) + d[2] / 2]).sort((p, q) => p[0] - q[0]);
+    // Each room builds only the half of a wall on its own side (side +1 = the room is past the line, -1 = before it), in its
+    // own color. Two rooms sharing a wall used to draw the same box twice in two colors, which flickered (z-fighting).
+    // A room tucked inside another (the studio bathroom) claims its stretch first; the bigger room skips what's taken.
+    const taken = {};
+    const wall = (horiz, v, a, b, col, hh, glass, side) => {
+      const key = (horiz ? 'h' : 'v') + v.toFixed(2) + side;
+      // cut out what a smaller room already built on this line, this side
+      let parts = [[a, b]];
+      for (const [c0, c1] of (taken[key] || [])) parts = parts.flatMap(([p0, p1]) => c1 <= p0 || c0 >= p1 ? [[p0, p1]] : [[p0, c0], [c1, p1]].filter(([u, w]) => w - u > 0.01));
+      (taken[key] = taken[key] || []).push([a, b]);
+      for (const [pa, pb2] of parts) wallRun(horiz, v, pa, pb2, col, hh, glass, side);
+    };
+    const wallRun = (horiz, v, a, b, col, hh, glass, side) => {
+      const gaps = H.doors.filter(d => onLine(d, horiz, v, a - 0.5, b + 0.5)).map(d => [(horiz ? d[0] : d[1]) - d[2] / 2, (horiz ? d[0] : d[1]) + d[2] / 2]).sort((p, q) => p[0] - q[0]);
+      const w0 = side > 0 ? v : v - t / 2, w1 = side > 0 ? v + t / 2 : v;
       let s = a;
       for (const [g0, g1] of gaps.concat([[b, b]])) {
-        if (g0 > s + 0.01) {
-          const [x0, z0, x1, z1] = horiz ? [s, v - t / 2, g0, v + t / 2] : [v - t / 2, s, v + t / 2, g0];
+        if (Math.min(g0, b) > s + 0.01) {
+          const e = Math.min(g0, b);
+          const [x0, z0, x1, z1] = horiz ? [s, w0, e, w1] : [w0, s, w1, e];
           if (glass) { pb.box(ox + x0, 0, oz + z0, ox + x1, 0.5, oz + z1, '#2a2a30'); pb.box(ox + x0, 0.5, oz + z0, ox + x1, hh, oz + z1, H.sky ? '#1a2a48' : '#7aa8d0'); for (let q = (horiz ? x0 : z0) + 2; q < (horiz ? x1 : z1); q += 2.5) pb.box(ox + (horiz ? q - 0.06 : x0 - 0.02), 0.5, oz + (horiz ? z0 - 0.02 : q - 0.06), ox + (horiz ? q + 0.06 : x1 + 0.02), hh, oz + (horiz ? z1 + 0.02 : q + 0.06), '#d8d8e0'); }
           else wb.box(ox + x0, 0, oz + z0, ox + x1, hh, oz + z1, col, 4);
           addCol(ox + x0, oz + z0, ox + x1, oz + z1, hh);
@@ -152,15 +166,18 @@ export function buildHomes() {
         s = Math.max(s, g1);
       }
     };
-    H.rooms.forEach((r, ri) => {
-      fbOf(r.ft || (r.garage ? 'concrete' : r.open ? 'wood' : FLOOR[id])).flat(ox + r.x0, oz + r.z0, ox + r.x1, oz + r.z1, 0.002 + ri * 0.002, r.floor, r.garage ? 4 : r.ft === 'carpet' ? 1 : 2);
+    // walls: smallest rooms first, so a room inside another keeps its own walls
+    H.rooms.map((r, ri) => [r, ri]).sort((p, q) => (p[0].x1 - p[0].x0) * (p[0].z1 - p[0].z0) - (q[0].x1 - q[0].x0) * (q[0].z1 - q[0].z0)).forEach(([r]) => {
       const hh = r.open ? 1.1 : h, col = r.wall || '#c8c8d0', win = r.windows || '';
-      wall(true, r.z0, r.x0 - t / 2, r.x1 + t / 2, col, hh, win.includes('n'));
-      wall(true, r.z1, r.x0 - t / 2, r.x1 + t / 2, col, hh, false);
-      wall(false, r.x0, r.z0, r.z1, col, hh, win.includes('w'));
-      wall(false, r.x1, r.z0, r.z1, col, hh, false);
+      wall(true, r.z0, r.x0, r.x1, col, hh, win.includes('n'), 1);
+      wall(true, r.z1, r.x0, r.x1, col, hh, false, -1);
+      wall(false, r.x0, r.z0, r.z1, col, hh, win.includes('w'), 1);
+      wall(false, r.x1, r.z0, r.z1, col, hh, false, -1);
+    });
+    H.rooms.forEach((r, ri) => {
+      fbOf(r.ft || (r.garage ? 'concrete' : r.open ? 'wood' : FLOOR[id])).flat(ox + r.x0, oz + r.z0, ox + r.x1, oz + r.z1, 0.002 + ri * 0.005, r.floor, r.garage ? 4 : r.ft === 'carpet' ? 1 : 2);
       if (!r.open) {
-        pb.box(ox + r.x0, h - ri * 0.002, oz + r.z0, ox + r.x1, h + 0.15, oz + r.z1, '#d8d4c8', 0, 'b');
+        pb.box(ox + r.x0, h - ri * 0.005, oz + r.z0, ox + r.x1, h + 0.15, oz + r.z1, '#d8d4c8', 0, 'b');
         if (!H.dim) for (let x = r.x0 + 2.5; x < r.x1 - 1; x += 5) for (let z = r.z0 + 2; z < r.z1 - 1; z += 4) pb.box(ox + x - 0.7, h - 0.05, oz + z - 0.25, ox + x + 0.7, h - 0.01, oz + z + 0.25, '#fffbe8', 0, 'b');
       }
       if (r.garage) garageSlots(H, r);
