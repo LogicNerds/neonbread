@@ -10,7 +10,8 @@ export const Snd = {
   mix: Math.max(-1, Math.min(1, parseFloat(lsGet('copsrobbers_mix')) || 0)),
   music: { on: false, next: 0, step: 0, timer: 0 },
   // the real music: mp3s streamed through the music bus (so the mute and mix apply on phones too)
-  TRACKS: { title: { src: 'audio/title.mp3', vol: 1.0 }, game: { src: 'audio/game.mp3', vol: 0.75 } },
+  // the background loop is cut beat-to-beat (0:28 -> 2:55 of the original) and looped sample-exact through Web Audio
+  TRACKS: { title: { src: 'audio/title.mp3', vol: 1.0 }, game: { src: 'audio/game.mp3', vol: 0.75, buffer: true, loopLen: 146.82425 } },
   tr: {}, want: null, cur: null,
   siren: null, engine: null,
   unlock() {
@@ -29,22 +30,45 @@ export const Snd = {
   applyTrack() {
     if (!this.ctx || this.cur === this.want) return;
     const now = this.ctx.currentTime;
-    for (const k in this.tr) if (k !== this.want) { const t = this.tr[k]; t.g.gain.setTargetAtTime(0, now, 0.35); clearTimeout(t.stop); t.stop = setTimeout(() => { if (this.cur !== k) t.a.pause(); }, 1800); }
+    for (const k in this.tr) if (k !== this.want) { const t = this.tr[k]; t.g.gain.setTargetAtTime(0, now, 0.35); clearTimeout(t.stop); t.stop = setTimeout(() => { if (this.cur !== k) this.halt(t); }, 1800); }
     this.cur = this.want; if (!this.want) return;
     let t = this.tr[this.want];
     if (!t) {
-      const T = this.TRACKS[this.want], a = new Audio(T.src); a.loop = true; a.preload = 'auto';
-      const g = this.ctx.createGain(); g.gain.value = 0;
-      try { this.ctx.createMediaElementSource(a).connect(g); g.connect(this.musBus); } catch (e) { }
-      t = this.tr[this.want] = { a, g, vol: T.vol, stop: 0 };
+      const T = this.TRACKS[this.want], g = this.ctx.createGain(); g.gain.value = 0; g.connect(this.musBus);
+      t = this.tr[this.want] = { g, vol: T.vol, stop: 0, buffer: !!T.buffer, loopLen: T.loopLen, name: this.want, offset: 0 };
+      if (T.buffer) this.loadBuf(t, T.src);
+      else { const a = t.a = new Audio(T.src); a.loop = true; a.preload = 'auto'; try { this.ctx.createMediaElementSource(a).connect(g); } catch (e) { } }
     }
     clearTimeout(t.stop);
-    if (this.want === 'title' && t.a.paused) t.a.currentTime = 0;
-    t.a.play().catch(() => { });
+    if (t.buffer) this.go(t);
+    else { if (this.want === 'title' && t.a.paused) t.a.currentTime = 0; t.a.play().catch(() => { }); }
     t.g.gain.setTargetAtTime(t.vol, now, 0.5);
   },
+  // buffer tracks: decoded once, then looped exactly between loopStart and loopEnd
+  loadBuf(t, src) {
+    fetch(src).then(r => r.arrayBuffer()).then(b => new Promise((ok, no) => this.ctx.decodeAudioData(b, ok, no))).then(buf => {
+      // some browsers keep the MP3 encoder's little silence at the front: start the loop where the music starts
+      const d = buf.getChannelData(0); let lead = 0; const lim = Math.min(d.length, Math.floor(buf.sampleRate * 0.15));
+      while (lead < lim && Math.abs(d[lead]) < 0.0015) lead++;
+      if (lead >= lim) lead = 0;
+      t.buf = buf; t.ls = lead / buf.sampleRate; t.le = Math.min(buf.duration, t.ls + (t.loopLen || buf.duration));
+      if (this.cur === t.name) this.go(t);
+    }).catch(() => { });
+  },
+  go(t) {
+    if (!t.buffer) { t.a.play().catch(() => { }); return; }
+    if (!t.buf || t.src) return;
+    const s = this.ctx.createBufferSource(); s.buffer = t.buf; s.loop = true; s.loopStart = t.ls; s.loopEnd = t.le; s.connect(t.g);
+    const len = t.le - t.ls; s.start(0, t.ls + (t.offset % len)); t.src = s; t.startAt = this.ctx.currentTime - (t.offset % len);
+  },
+  halt(t) {
+    if (!t.buffer) { t.a.pause(); return; }
+    if (!t.src) return;
+    const len = t.le - t.ls; t.offset = (this.ctx.currentTime - t.startAt) % len;
+    try { t.src.stop(); } catch (e) { } t.src.disconnect(); t.src = null;
+  },
   // the tab went to the background: pause the music (phones keep <audio> playing otherwise)
-  pauseAll(on) { for (const k in this.tr) { const t = this.tr[k]; if (on) t.a.pause(); else if (k === this.cur) t.a.play().catch(() => { }); } },
+  pauseAll(on) { for (const k in this.tr) { const t = this.tr[k]; if (on) this.halt(t); else if (k === this.cur) this.go(t); } },
   mixK() { const m = this.mix; return { mus: m > 0 ? 1 - m : 1, sfx: m < 0 ? 1 + m : 1 }; },
   setMix(v) {
     this.mix = Math.max(-1, Math.min(1, Math.round(v * 20) / 20)); lsSet('copsrobbers_mix', String(this.mix));

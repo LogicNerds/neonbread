@@ -6,7 +6,7 @@ import { G, $, fmt$, hpMax, isCoarse, dist2, lsGet, lsSet, pick, irand, rand, di
 import { NAMES, GORE_KEY, GAME_ID, WEAPONS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, BIZ_CAP_HOURS, CRED, xpFor, HOODS, ARSENAL_MAX, HOT_SELL, HOT_CLEAN, PAWN_HOT, SILENCER_PRICE, BOTTLE_PACK, DRILL_PRICE, BANK_COOLDOWN, JOB_CD, BOARD_SIZE, BOARD_SHUFFLE, FOOD, SNACKS, SNACK_MAX, HOSPITAL_PRICE } from './config.js';
 import { Snd } from './audio.js';
 import { In, initInput, pollInput, releaseLock, requestLock, resetTouchSticks, takeMenu } from './input.js';
-import { updateWorld, manageSpawns, clearWorld, clearHeat, heatLevel, addCar, addPerson, toast, GANG_LOOK } from './world.js';
+import { updateWorld, manageSpawns, clearWorld, clearHeat, heatLevel, addCar, addPerson, toast, GANG_LOOK, startCover, endCover } from './world.js';
 import { ownedHomes, gar, capOf, hasRoom, newRec, takeOut, returnCar, returnAllOut, evictGarage, allParked, scrapValue } from './garage.js';
 import { makePlayer, buildPlayerModel, updatePlayer, updateCamera, garageSpot, updateBuyers, updateFence, exitCar, enterCar, homePlace } from './play.js';
 import { JOB_DEFS, MX, cleanupJob, clearMarks, jobInfo, jobAvail } from './jobs.js';
@@ -98,6 +98,7 @@ function loop(now) {
       updateBuyers(dt); updateFence();
       tickRaids(dt, heatLevel());
       hitSquads(dt);
+      if (G.coverT > 0) { G.coverT -= dt; if (G.coverT <= 0) endCover(false); }
       if (G.mission && G.mission.def.update) G.mission.def.update(G.mission, dt);
       updateOpps(dt);
       if (G.pin) { animMarker(G.pin.m, G.t); const pl = G.player, px = pl.car ? pl.car.x : pl.x, pz = pl.car ? pl.car.z : pl.z; G.pin.m.userData.beam.visible = dist2(px, pz, G.pin.x, G.pin.z) > 25; }
@@ -735,10 +736,18 @@ function handler(back) {
       Snd.sfx('cash'); writeSave();
       say([['rival', pick(['Good. Keep your head down.', 'That\'ll do. For now.', 'You\'re useful. Don\'t get cocky.'])]], () => handler(back));
     } },
-    { label: 'MAKE MY HEAT GO AWAY', sub: heatLevel() === 0 ? 'YOU\'RE NOT HOT RIGHT NOW' : s.copTrust < 10 ? 'HE DOESN\'T TRUST YOU ENOUGH YET' : fixWait ? 'NOT AGAIN SO SOON. ' + Math.ceil(fixWait / 60000) + ' MIN' : 'STREET CRED ' + CRED.fix + ', USES 10 OF HIS TRUST', dis: heatLevel() === 0 || s.copTrust < 10 || fixWait > 0, action: () => {
-      s.copTrust -= 10; s.fixT = Date.now() + 10 * 60000; addCred(CRED.fix); clearHeat();
-      writeSave(); say([['rival', 'Fine. Your description just got "lost". Don\'t make me regret it.']], () => handler(back));
-    } },
+    // he covers you for a while: your stars are gone, no new heat builds and the cops stay away. Killing a cop ends it.
+    ...[[30, 0], [45, 500], [60, 1000]].map(([sec, cost]) => ({
+      label: 'COVER ME FOR ' + (sec === 60 ? '1 MINUTE' : sec + ' SECONDS') + (cost ? '  ' + fmt$(cost) : ''),
+      sub: G.coverT > 0 ? 'HE\'S ALREADY COVERING YOU' : s.copTrust < 10 ? 'HE DOESN\'T TRUST YOU ENOUGH YET' : fixWait ? 'NOT AGAIN SO SOON. ' + Math.ceil(fixWait / 60000) + ' MIN' : 'NO HEAT, NO COPS. STREET CRED ' + CRED.fix + ', USES 10 OF HIS TRUST',
+      dis: G.coverT > 0 || s.copTrust < 10 || fixWait > 0,
+      action: () => {
+        if (cost && !pay(cost)) { Snd.sfx('deny'); listNote('NOT ENOUGH MONEY (CASH + STASH)'); return; }
+        s.copTrust -= 10; s.fixT = Date.now() + (sec + 600) * 1000; addCred(CRED.fix); startCover(sec);
+        if (cost) Snd.sfx('cash');
+        writeSave(); say([['rival', pick(['Fine. Your description just got "lost". You\'ve got ' + sec + ' seconds.', 'Every cop in the area just got a better call. ' + sec + ' seconds. Don\'t waste it.'])]], () => handler(back));
+      },
+    })),
   ], back, NAMES.rival + '\'S TRUST <b>' + s.copTrust + '</b> &nbsp; YOUR STREET CRED <b style="color:' + credBand().col + '">' + Math.round(s.cred) + ' ' + credBand().name + '</b>',
   'INFORMING PAYS, BUT EVERY TIP COSTS YOU STREET CRED. WITH 20+ TRUST HE CAN GET YOU OUT OF A BUST.');
 }

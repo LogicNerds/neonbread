@@ -318,6 +318,8 @@ export function drawHud(dt) {
     badge(g, cx, y + 12 * S, 11 * S, col, on && !HEAT.seen ? 0.55 + 0.45 * Math.abs(Math.sin(G.t * 3)) : 1);
   }
   y += 32 * S;
+  // [RIVAL] has you covered: no heat, no cops
+  if (G.coverT > 0) { const t = Math.ceil(G.coverT); txt(g, NAMES.rival + ' HAS YOU COVERED ' + Math.floor(t / 60) + ':' + String(t % 60).padStart(2, '0'), rx, y + 2 * S, 13 * S, t <= 5 && Math.floor(G.t * 4) % 2 ? '#ffffff' : '#ffd23a', 'right', true, 800); y += 30 * S; }
   bar(g, rx - bw, y, bw, bh, pl.hp / hpMax(), pl.hp < 30 ? '#ff3a3a' : '#e84a4a'); y += bh + 5 * S;
   if (pl.armor > 0) { bar(g, rx - bw, y, bw, bh * 0.7, pl.armor / 100, '#4a9aff'); y += bh * 0.7 + 5 * S; }
   txt(g, 'LV ' + sv.level + ' ' + rankName(), rx, y + 2 * S, 10 * S, '#c8cce0', 'right'); y += 17 * S;

@@ -219,7 +219,7 @@ export function manageSpawns(dt) {
   const patrol = G.cars.filter(c => c.patrol && !c.dead).length;
   // the Hills are watched closely; the Docks barely
   const hood = hoodAt(...lis()), patrolWant = T.patrolCount + (hood === 'hills' ? 2 : hood === 'docks' ? -1 : 0);
-  if (patrol < patrolWant && !G.noPatrol) spawnTraffic('cruiser', true);
+  if (patrol < patrolWant && !G.noPatrol && !(G.coverT > 0)) spawnTraffic('cruiser', true);
   spawnParked();
   heatSpawns();
 }
@@ -236,6 +236,7 @@ export const silenced = wk => !!(G.save && G.save.silencer && SILENCED[wk]);
 export function crime(type, x, z, extra = 0, quiet = null) {
   if (G.mission && G.mission.noHeat) return;
   if (G.onCrime) G.onCrime(type);   // XP + Street Cred (main.js)
+  if (G.coverT > 0) { if (type !== 'killCop') return; endCover(true); }   // [RIVAL] is covering you
   if (quiet && !witnessed(x, z, quiet.except, quiet.r || 12)) return;   // silencer: nobody saw it, no heat
   let amt = (CRIME[type] || 0) + extra;
   const seen = G.peds.some(p => (p.kind === 'cop' || p.kind === 'rival') && !p.dead && dist2(p.x, p.z, x, z) < T.sight * T.sight) ||
@@ -250,7 +251,7 @@ export function crime(type, x, z, extra = 0, quiet = null) {
   G.heat = Math.min(5, G.heat + amt);
   if (heatLevel() > before) { Snd.sfx('star'); HEAT.starFlash = 1.6; HEAT.evade = 0; }
 }
-export function setHeat(h) { const b = heatLevel(); G.heat = clamp(h, 0, 5); if (heatLevel() > b) { Snd.sfx('star'); HEAT.starFlash = 1.6; } HEAT.evade = 0; }
+export function setHeat(h) { if (G.coverT > 0 && h > G.heat) return; const b = heatLevel(); G.heat = clamp(h, 0, 5); if (heatLevel() > b) { Snd.sfx('star'); HEAT.starFlash = 1.6; } HEAT.evade = 0; }
 function heatSpawns() {
   const lvl = heatLevel();
   const want = [0, 1, 2, 3, 4, 5][lvl];
@@ -319,6 +320,18 @@ let heatCbs = [];
 export function onHeatClear(fn) { heatCbs.push(fn); }
 function onHeatCleared() { const l = heatCbs; heatCbs = []; for (const f of l) f(); if (G.onHeatClearedGlobal) G.onHeatClearedGlobal(); }
 function nearestCop() { const [lx, lz] = lis(); let b = 999; for (const c of G.cars) if (c.responder && !c.leaving && !c.dead) b = Math.min(b, dist(c.x, c.z, lx, lz)); return b; }
+// [RIVAL] has you covered for a while: no heat builds and the cops clear out of the area
+export function startCover(sec) {
+  clearHeat(); G.coverT = sec;
+  for (const c of G.cars) if (c.cop && !c.dead) standDown(c);
+  for (const p of G.peds) if (p.kind === 'cop' && !p.dead && !p.room) { p.state = 'return'; p.aggro = false; }
+}
+export function endCover(blown) {
+  G.coverT = 0;
+  if (blown) toast(NAMES.rival + ': "YOU KILLED A COP? I CAN\'T BURY THAT."', '#ff3a3a');
+  else toast(NAMES.rival + '\'S COVER IS UP. WATCH YOURSELF', '#ffd23a');
+  if (G.onCoverEnd) G.onCoverEnd();
+}
 export function clearHeat() {
   G.heat = 0; HEAT.evade = 0; HEAT.bustT = 0;
   for (const c of G.cars) if (c.responder) standDown(c);
@@ -966,7 +979,7 @@ export function clearWorld() {
   for (const c of G.cars.slice()) removeCar(c);
   clearPickups();
   for (const s of CITY.parking) s.car = null;
-  G.heat = 0; G.rivalOut = false; HEAT.bustT = 0; HEAT.evade = 0; heatCbs = [];
+  G.heat = 0; G.coverT = 0; G.rivalOut = false; HEAT.bustT = 0; HEAT.evade = 0; heatCbs = [];
   Snd.setSiren(0, 0);
 }
 void colsNear; void blockAt; void WEAPONS; void T;
