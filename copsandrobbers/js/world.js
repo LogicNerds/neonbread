@@ -346,7 +346,8 @@ export function fire(shooter, wkey, ox, oy, oz, ax, ay, az, spreadMul = 1) {
   flash(ox, oy, oz);
   const quiet = isPlayer && silenced(wkey);
   if (isPlayer) G.player.quietT = quiet ? 0.6 : 0;   // a kill in the next moment counts as quiet
-  Snd.sfx(quiet ? 'whiff' : isPlayer ? W.snd : 'copgun', isPlayer ? (quiet ? 1.4 : 1) : vol(ox, oz) * 0.9);
+  // everyone's gun sounds like that gun; other shooters are just quieter with distance
+  Snd.sfx(quiet ? 'whiff' : (W.snd || 'pistol'), isPlayer ? (quiet ? 1.4 : 1) : vol(ox, oz) * 0.9);
   let any = null;
   for (let k = 0; k < (W.pellets || 1); k++) {
     let a = Math.atan2(ax - ox, az - oz) + (Math.random() - 0.5) * W.spread * spreadMul;
