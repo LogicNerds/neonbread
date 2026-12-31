@@ -393,6 +393,8 @@ export function roomActions() {
     if (!c.dead && c.state !== 'fight') out.push({ label: 'STICK UP THE CLERK', pri: 5, fn: startRob });
     else out.push({ label: 'EMPTY THE REGISTER', pri: 5, fn: () => holdJob('EMPTYING THE REGISTER', 3.5, rx, rz, 2.6, payout) });
   }
+  // golf: nine holes from the club (free if it's yours)
+  if (I.kind === 'golf' && calm && !I.rob) { const [gx, gz] = L(-7.2, 2.6); if (near(gx, gz, 2)) out.push({ label: 'PLAY A ROUND OF GOLF (9 HOLES)', pri: 5, fn: () => G.onGolf && G.onGolf() }); }
   // job stock (After Hours)
   if (I.opt.stock && !I.stockDone && rm.stock) { const [sx, sz] = L(...rm.stock); if (near(sx, sz, 2.4)) out.push({ label: I.opt.stock.label, pri: 5, fn: () => holdJob(I.opt.stock.hold || 'CLEANING OUT THE SHELVES', I.opt.stock.dur || 5, sx, sz, 2.6, () => { I.stockDone = true; I.opt.stock.done(I); }) }); }
   // buy the place (businesses you don't own yet)

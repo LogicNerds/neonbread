@@ -318,12 +318,6 @@ export function homeActions() {
   for (const c of carMeshes) if (near(c.x, c.z, 3)) { out.push({ label: 'DRIVE OUT THE ' + c.C.name, pri: 6, fn: () => A.car && A.car(c.i) }); break; }
   return out;
 }
-// ---------------------------------------------------------------- pool (the table): sink the balls, one shot at a time
-export function startPool(x, z) {
-  G.actionLock = true;
-  G.hud.meter = { kind: 'pool', wait: 0.35, pos: 0, dir: 1, speed: 0.8, zone: zone(0.2), hits: 0, need: 8, shots: 0, x, z, label: 'SHOOT POOL: PRESS ACTION IN THE GREEN (8 BALLS)', col: '#3adf5a' };
-}
-const zone = w => { const a = 0.1 + Math.random() * (0.8 - w); return [a, a + w]; };
 // ---------------------------------------------------------------- the pool (the water)
 export function swimIn() {
   const I = G.inside, H = I.H, pl = G.player, P = (H.pools || [])[0]; if (!P) return;
@@ -343,19 +337,6 @@ function swimOut() {
 export function updateHome(dt) {
   const I = G.inside, H = I.H, pl = G.player;
   I.t += dt;
-  // the pool table
-  const m = G.hud.meter;
-  if (m && m.kind === 'pool') {
-    m.pos += m.dir * dt * m.speed; if (m.pos > 1) { m.pos = 1; m.dir = -1; } if (m.pos < 0) { m.pos = 0; m.dir = 1; }
-    if (m.wait > 0) m.wait -= dt;
-    else if (In.actionE) {
-      m.shots++;
-      if (m.pos >= m.zone[0] && m.pos <= m.zone[1]) { m.hits++; Snd.sfx('pin'); m.zone = zone(Math.max(0.1, 0.2 - m.hits * 0.012)); m.speed += 0.1; }
-      else { Snd.sfx('pinfail'); m.zone = zone(Math.max(0.1, 0.2 - m.hits * 0.012)); }
-      if (m.hits >= m.need) { G.hud.meter = null; G.actionLock = false; const best = G.save.poolBest || 99; if (m.shots < best) G.save.poolBest = m.shots; toast('TABLE CLEARED IN ' + m.shots + ' SHOTS' + (m.shots < best ? ' (YOUR BEST)' : ''), '#7dff8a'); Snd.sfx('cash', 0.5); }
-    }
-    if (dist2(pl.x, pl.z, m.x, m.z) > 9) { G.hud.meter = null; G.actionLock = false; }
-  }
   // the water: in it you paddle around (sunk to the chest), out of it you can't walk in
   for (const P of H.pools || []) {
     const inX = pl.x > P.x0 - 0.3 && pl.x < P.x1 + 0.3 && pl.z > P.z0 - 0.3 && pl.z < P.z1 + 0.3;

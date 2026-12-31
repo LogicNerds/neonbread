@@ -12,7 +12,8 @@ import { makePlayer, buildPlayerModel, updatePlayer, updateCamera, garageSpot, u
 import { JOB_DEFS, MX, cleanupJob, clearMarks, jobInfo, jobAvail } from './jobs.js';
 import { updateOpps, clearOpp, oppActions, oppEnterCar } from './opps.js';
 import { buildRooms, updateRoom, roomAI, roomHit, resetRoom } from './interior.js';
-import { buildHomes, enterHomeRoom, clearHomeRoom, updateHome, startPool, swimIn } from './home.js';
+import { buildHomes, enterHomeRoom, clearHomeRoom, updateHome, swimIn } from './home.js';
+import { playPool, playGolf } from './minigames.js';
 import { newSave, loadSave, writeSave, hasSave, signedIn } from './save.js';
 import { addXP, addCred, credBand, rankName, pay, canPay, wealth, stashCap, stashCapFor, tickMarkets, tickRaids, homePrice, homeSellPrice, sellPrice, buyPrice, bizEarned, bizRate, collectBiz, bizUpCost } from './economy.js';
 import { show, hideScreens, menu, refresh, navMenus, curScreen, setLinks, focItem, focOf, say, dialogOn, tickDialog, initDialog, initHud, resizeHud, drawHud, drawBigMap, bigMapToWorld } from './ui.js';
@@ -53,7 +54,7 @@ function boot() {
   G.onWasted = () => over('wasted'); G.onBusted = () => over('busted');
   G.onEnterSafe = enterHome; G.autosave = autosave;
   G.onCrime = onCrime; G.onCredBand = now => { if (now === 'CROSSED OVER') G.pendingCrossed = true; };
-  G.onBuyHome = id => buyHome(id, null); G.onBuyBiz = id => buyBiz(id, null); G.onCollect = collectAt; G.onCarLost = c => { const r = c.rec; c.rec = null; const at = returnCar(r); toast('YOUR ' + CARS[r.type].name + (at ? ' WILL BE BACK IN THE ' + HOMES[at].name + ' GARAGE' : ' IS BACK, BUT EVERY GARAGE IS FULL. DECIDE AT ANY HOME'), '#ffd23a'); writeSave(); }; G.onFood = k => foodMenu(k); G.onSnacks = () => snackShop(); G.onHospital = hospital; G.onFence = pawn => fenceMenu(0, !!pawn);
+  G.onBuyHome = id => buyHome(id, null); G.onBuyBiz = id => buyBiz(id, null); G.onCollect = collectAt; G.onCarLost = c => { const r = c.rec; c.rec = null; const at = returnCar(r); toast('YOUR ' + CARS[r.type].name + (at ? ' WILL BE BACK IN THE ' + HOMES[at].name + ' GARAGE' : ' IS BACK, BUT EVERY GARAGE IS FULL. DECIDE AT ANY HOME'), '#ffd23a'); writeSave(); }; G.onFood = k => foodMenu(k); G.onSnacks = () => snackShop(); G.onHospital = hospital; G.onGolf = () => { G.mode = 'paused'; releaseLock(); hideTouch(); gameMenu('golf'); }; G.onFence = pawn => fenceMenu(0, !!pawn);
   R.camera.position.set(0, 60, 120); R.camera.lookAt(0, 0, 0);
   titleScreen();
   $('loading').style.display = 'none';
@@ -75,7 +76,8 @@ function loop(now) {
   const playing = G.mode === 'play';
   pollInput(dt, !!(G.player && G.player.car));
   touchUi();
-  if (G.tvOn) { takeMenu(); if (In.phoneE) tvOff(); }   // controller: touchpad / Share (Circle belongs to the game)
+  if (G.mgOn) takeMenu();
+  else if (G.tvOn) { takeMenu(); if (In.phoneE) tvOff(); }   // controller: touchpad / Share (Circle belongs to the game)
   else if ((G.mode !== 'play' || dialogOn()) && curScreen() === 'mapScr' && !dialogOn()) mapTick(dt);
   else if (G.mode !== 'play' || dialogOn()) navMenus(); else takeMenu();
   tickDialog(dt);
@@ -393,6 +395,34 @@ function tvOff() {
   G.tvOn = false; const b = $('tvBox'); if (b) b.remove();
   Snd.startMusic(); resume();
 }
+// ---- pool (8-ball) at home and golf (9 holes) at the golf club, both against the computer, with a bet
+const MG = { level: 'medium', bet: 0 }, LEVELS = ['easy', 'medium', 'hard'], BETS = [0, 100, 500, 1000];
+function gameMenu(kind) {
+  const golf = kind === 'golf', s = G.save, fee = golf && !s.biz.golf ? 200 : 0, back = golf ? resume : homeMenu;
+  const cyc = (arr, v, d) => arr[(arr.indexOf(v) + d + arr.length) % arr.length];
+  list(golf ? 'GOLF: 9 HOLES' : 'POOL: 8-BALL', [
+    { label: () => 'COMPUTER: ' + MG.level.toUpperCase(), left: () => { MG.level = cyc(LEVELS, MG.level, -1); }, right: () => { MG.level = cyc(LEVELS, MG.level, 1); } },
+    { label: () => 'BET: ' + (MG.bet ? fmt$(MG.bet) : 'NONE'), left: () => { MG.bet = cyc(BETS, MG.bet, -1); }, right: () => { MG.bet = cyc(BETS, MG.bet, 1); } },
+    { label: golf ? 'TEE OFF' + (fee ? '  ' + fmt$(fee) : '') : 'RACK \'EM', sub: (fee ? 'GREEN FEE ' + fmt$(fee) + (MG.bet ? ' + ' : '') : '') + (MG.bet ? 'YOUR ' + fmt$(MG.bet) + ' BET. WIN AND YOU GET ' + fmt$(MG.bet * 2) : fee ? '' : 'JUST FOR FUN'), cls: 'red', action: () => startMini(kind, fee) },
+  ], back, golf ? (s.biz.golf ? 'IT\'S YOUR CLUB: YOU PLAY FREE' : 'GREEN FEE ' + fmt$(200)) + (s.golfBest ? ' &nbsp; YOUR BEST <b>' + s.golfBest + '</b> (PAR 36)' : '') : 'WINS <b>' + (s.poolWins || 0) + '</b> &nbsp; LOSSES <b>' + (s.poolLosses || 0) + '</b>',
+  golf ? 'NINE HOLES AGAINST A COMPUTER GOLFER. LOWEST SCORE WINS. A TIE GIVES YOUR BET BACK.' : 'EIGHT-BALL AGAINST THE COMPUTER. SINK YOUR SEVEN, THEN THE 8.', 0, false, true);
+}
+function startMini(kind, fee) {
+  const s = G.save, cost = fee + MG.bet;
+  if (cost && !pay(cost)) { Snd.sfx('deny'); listNote('NOT ENOUGH MONEY (CASH + STASH)'); return; }
+  writeSave(); hideScreens(); G.mgOn = true; G.mode = 'paused'; releaseLock(); hideTouch();
+  const bet = MG.bet, after = r => {
+    G.mgOn = false;
+    if (r.win) { s.cash += bet * 2; if (bet) Snd.sfx('cash'); }
+    else if (r.tie) s.cash += bet;
+    if (kind === 'pool' && !r.quit) { if (r.win) s.poolWins = (s.poolWins || 0) + 1; else s.poolLosses = (s.poolLosses || 0) + 1; }
+    if (kind === 'golf' && r.score && (!s.golfBest || r.score < s.golfBest)) s.golfBest = r.score;
+    writeSave();
+    toast(r.quit ? 'YOU WALKED AWAY' + (bet ? '. THE BET\'S GONE' : '') : r.win ? 'YOU WON' + (bet ? ' +' + fmt$(bet * 2) : '') : r.tie ? 'A TIE. BET RETURNED' : 'YOU LOST' + (bet ? ' -' + fmt$(bet) : ''), r.win ? '#7dff8a' : '#ffd23a');
+    resume();
+  };
+  if (kind === 'pool') playPool({ level: MG.level, bet }, after); else playGolf({ level: MG.level, bet }, after);
+}
 // ---- the gym: once a real day, +2 max health (up to +20)
 function workOut(o) {
   const s = G.save, today = new Date().toDateString();
@@ -424,7 +454,7 @@ G.homeAct = {
   bed: () => { writeSave(); Snd.sfx('select'); toast('GAME SAVED' + (signedIn() ? '' : ' (THIS DEVICE ONLY. SIGN IN TO KEEP IT)'), '#7dff8a'); },
   garage: menuOpen(() => garage()),
   tv: menuOpen(() => tvMenu()),
-  pool: o => startPool(o.x, o.z),
+  pool: menuOpen(() => gameMenu('pool')),
   swim: () => swimIn(),
   gym: o => workOut(o),
   trophy: menuOpen(() => trophyList()),
