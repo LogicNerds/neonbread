@@ -117,13 +117,7 @@ export function updateRoute() {
 // buyers at a route corner come out day or night (world buyer spawning asks this)
 export const routeCorner = b => !!(G.route && G.route.kind === 'sales' && G.route.stops.some(s => s.b === b && !s.done));
 
-// ACTION near the current stop: skip it
-export function routeActions() {
-  const R = G.route; if (!R || G.inside) return [];
-  const [x, z] = here();
-  if (dist(x, z, R.cur.x, R.cur.z) > 9) return [];
-  return [{ label: R.kind === 'sales' ? 'SKIP THIS CORNER' : 'SKIP THIS SPOT', fn: skipStop, pri: -1 }];
-}
+// skipping is only in the pause menu (ACTION near a corner used to skip it by accident)
 export function skipStop() {
   const R = G.route; if (!R) return;
   R.cur.done = true; R.cur.skipped = 'SKIPPED';

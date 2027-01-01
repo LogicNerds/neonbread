@@ -11,7 +11,7 @@ import { roomActions, enterRoom } from './interior.js';
 import { homeActions } from './home.js';
 import { sellPrice, homePrice, bizEarned, canPay, pay, level, carrying, wantFor, recordSale } from './economy.js';
 import { HOMES, BUSINESSES, ROB_BIZ } from './config.js';
-import { routeActions, routeCorner, routeSale, routeRobbed } from './routes.js';
+import { routeCorner, routeSale, routeRobbed } from './routes.js';
 import { setHeat, fire, hurtPlayer, hitPerson, crime, heatLevel, scare, toast, ejectDriver, moveCar, addPerson, randomLook, vol, damageCar, onHeatClear, HEAT, lure } from './world.js';
 
 const fwd = a => [Math.sin(a), Math.cos(a)];
@@ -107,7 +107,6 @@ function findTarget(range, inCar) {
 function interactions() {
   const pl = G.player, out = [];
   if (G.mission && G.mission.actions) for (const a of G.mission.actions()) if (a) out.push(a);
-  if (G.route) for (const a of routeActions()) out.push(a);
   if (G.oppActions) for (const a of G.oppActions()) if (a) out.push(a);
   if (G.inside) return out.concat(G.inside.home ? homeActions() : roomActions());
   if (pl.car) {
