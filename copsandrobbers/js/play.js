@@ -181,7 +181,7 @@ export function robTargets() {
   const out = [];
   for (const s of CITY.stores) {
     if (G.mission && G.mission.store === s) continue;
-    out.push({ place: s, kind: 'store', guards: s.b[1] < 3 ? 1 : 0, closed: s.cool > G.t ? 'CLOSED. COME BACK LATER' : null });
+    out.push({ place: s, kind: 'store', guards: s.hood === 'down' ? 1 : 0, closed: s.cool > G.t ? 'CLOSED. COME BACK LATER' : null });
   }
   const ph = CITY.places.pharmacy;
   if (ph && !(G.mission && G.mission.id === 'pharmacy')) out.push({ place: ph, kind: 'pharmacy', guards: 1, closed: ph.cool > G.t ? 'CLOSED. COME BACK LATER' : G.night ? 'CLOSED FOR THE NIGHT' : null });

@@ -1,9 +1,9 @@
 // Street jobs (open world): repeatable, picked from the phone or at home. No story, no ending.
 // Store Stickup, Car Theft, Collections, Pharmacy Break-in, The Buy. Pay scales with your level.
 import { R, makeMarker, burst } from './gfx.js';
-import { CITY } from './city.js';
+import { CITY, pushOut } from './city.js';
 import { G, dist, dist2, irand, rand, pick, fmt$, angWrap, angTo } from './state.js';
-import { NAMES, NBX, NBZ, JOBS, CARS, hoodAt, HOOD_NAME, roadX, roadZ, BUSINESSES, ROB_BIZ, DRUG_KEYS } from './config.js';
+import { NAMES, NBX, NBZ, JOBS, CARS, hoodAt, HOOD_NAME, roadX, roadZ, hasRoad, isCorner, BUSINESSES, ROB_BIZ, DRUG_KEYS } from './config.js';
 import { In } from './input.js';
 import { Snd } from './audio.js';
 import { driveTraffic, addPerson, addCar, removePerson, removeCar, setHeat, heatLevel, spawnRival, toast, laneSpot, randomLook, GANG_LOOK, COP_LOOK, dropCash, lis, crime, chaseScript, goScript, ejectDriver, buildingAlarm, carAlarm } from './world.js';
@@ -24,10 +24,10 @@ export function clearMarks() { for (const k of G.markers) R.scene.remove(k.m); G
 const near = (x, z, r) => { const [px, pz] = lis(); return dist2(px, pz, x, z) < r * r; };
 const obj = (M, t) => { M.objective = t; G.hud.objective = t; };
 function roadSpotNear(x, z, minD, maxD) {
-  for (let k = 0; k < 60; k++) {
+  for (let k = 0; k < 400; k++) {
     const i = irand(0, NBX), j = irand(0, NBZ), d = irand(0, 3);
     const DIR = [[1, 0], [0, 1], [-1, 0], [0, -1]][d];
-    if (i + DIR[0] < 0 || i + DIR[0] > NBX || j + DIR[1] < 0 || j + DIR[1] > NBZ) continue;
+    if (!hasRoad(i, j, d)) continue;
     const s = rand(12, 52), p = laneSpot(i, j, d, s);
     const dd = dist(p[0], p[1], x, z);
     if (dd >= minD && dd <= maxD) return [p[0], p[1], Math.atan2(DIR[0], DIR[1])];
@@ -62,7 +62,7 @@ const stickup = {
     M.mark = addMark(M.store.x, M.store.z);
     M.bag = Math.round((irand(2000, 3000) + 400 * (G.save.level - 1)) / 10) * 10;
     M.stage = 0;
-    obj(M, 'GO TO THE MARKED CORNER STORE' + (M.store.b[1] < 3 ? ' (IT HAS A GUARD)' : '') + ' AND STICK UP THE CLERK');
+    obj(M, 'GO TO THE MARKED CORNER STORE' + (M.store.hood === 'down' ? ' (IT HAS A GUARD)' : '') + ' AND STICK UP THE CLERK');
   },
   actions(M) {
     const rm = ROOMS.store;
@@ -101,7 +101,7 @@ function enterStoreJob(M) {
   const rm = ROOMS.store; M.inMark = addMark(rm.ox + rm.register[0], rm.oz + rm.register[1] + 1.4);
   obj(M, 'STICK UP THE CLERK. KEEP YOUR GUN ON HIM.');
   enterRoom('store', M.store, {
-    guards: M.store.b[1] < 3 ? 1 : 0,
+    guards: M.store.hood === 'down' ? 1 : 0,
     onRobbed: () => {
       M.stage = 1; M.store.cool = G.t + 300; dropMark(M.inMark); M.inMark = addMark(rm.ox + 5.4, rm.oz - rm.d / 2 + 0.9);
       obj(M, 'WALK HIM TO THE BACK OFFICE (THE DOOR BEHIND THE COUNTER, ON THE RIGHT)');
@@ -137,7 +137,7 @@ function orderCar(M, E, sp, type, extra) {
 function sentries(M, E, n, x, z, look, aggroOnSpot) {
   E.crew = [];
   for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2 + rand(-0.3, 0.3), gx = x + Math.sin(a) * 3.2, gz = z + Math.cos(a) * 3.2;
+    const a = (i / n) * Math.PI * 2 + rand(-0.3, 0.3), q = pushOut(x + Math.sin(a) * 3.2, z + Math.cos(a) * 3.2, 0.45), gx = q.x, gz = q.z;   // never inside a wall or a container
     const g = own(M, addPerson('gang', gx, gz, look ? look() : GANG_LOOK(), { mission: true, noDespawn: true, weapon: i === 2 ? 'smg' : 'pistol', cash: irand(40, 140) }));
     g.enemy = true; g.sentry = true; g.home = [gx, gz]; g.homeA = a; E.crew.push(g);
     if (aggroOnSpot) g.onSpot = aggroOnSpot;
@@ -150,8 +150,8 @@ const SCEN = {
     onEnter(M, E) { toast('TRACKER! THE COPS CAN SEE IT. ' + NAMES.chop + ' WILL KILL IT', '#ff6a6a'); setHeat(Math.max(G.heat, 2)); },
     update(M, E) { if (G.player.car === E.car) G.heat = Math.max(G.heat, 2); }, hotOk: true },
   guarded: { name: 'GUARDED', hint: 'THE OWNER AND HIS BOYS ARE STANDING AROUND IT', setup(M, E) { const sp = freeSpot(inHood('flats', 'docks')); orderCar(M, E, sp); sentries(M, E, 3, sp.x, sp.z); } },
-  driveway: { name: 'HILLS DRIVEWAY', hint: 'LOCKED, IN THE HILLS. PICK THE LOCK. PATROLS EVERYWHERE', setup(M, E) { orderCar(M, E, freeSpot(inHood('hills')), 'muscle'); E.locked = true; } },
-  yard: { name: 'DOCKS YARD', hint: 'CHAINED UP IN A DOCKS YARD. CUT THE CHAIN. A YARD GUARD WALKS IT', setup(M, E) { const sp = freeSpot(inHood('docks')); orderCar(M, E, sp, 'pickup'); E.chained = true; sentries(M, E, 1, sp.x, sp.z, SECURITY); } },
+  driveway: { name: 'CANYON CREST DRIVEWAY', hint: 'LOCKED, IN ' + NAMES.hills + '. PICK THE LOCK. PATROLS EVERYWHERE', setup(M, E) { orderCar(M, E, freeSpot(inHood('hills')), 'muscle'); E.locked = true; } },
+  yard: { name: 'HUNTER PARK YARD', hint: 'CHAINED UP IN A ' + NAMES.docks + ' YARD. CUT THE CHAIN. A YARD GUARD WALKS IT', setup(M, E) { const sp = freeSpot(inHood('docks')); orderCar(M, E, sp, 'pickup'); E.chained = true; sentries(M, E, 1, sp.x, sp.z, SECURITY); } },
   moving: { name: 'MOVING TARGET', hint: 'THE OWNER IS DRIVING IT AROUND. STOP HIM AND PULL HIM OUT', setup(M, E) {
     const sp = roadSpotNear(G.player.x, G.player.z, 60, 160) || [CITY.parking[0].x, CITY.parking[0].z, 0];
     E.car = own(M, addCar(E.type, sp[0], sp[1], sp[2], { ai: 'traffic', mission: true, noDespawn: true, color: '#e8c030', driverLook: randomLook() })); driveTraffic(E.car);
@@ -412,7 +412,7 @@ const deal = {
 };
 
 // ---------------------------------------------------------------- ARMORED TRUCK
-// The truck leaves the depot in the Docks and drives the city. Wreck it enough to stop it (ram it, shoot it),
+// The truck leaves the depot in Hunter Park and drives the city. Wreck it enough to stop it (ram it, shoot it),
 // deal with the guards, then crack the back. Don't blow it up: the cash burns.
 const SECURITY_LOOK = () => ({ gender: 'm', skin: pick(['#f1c9a5', '#c68a5e', '#7a4a2a', '#e0ac82']), hair: 'short', hairCol: '#1a1410', shirt: '#5a6a5a', pants: '#2a302a', hat: 'cap', capCol: '#3a443a' });
 const armored = {
@@ -661,7 +661,7 @@ const package_ = {
       for (const t of [0.3, 0.55, 0.8]) {
         const x = A.x + (M.B.x - A.x) * t, z = A.z + (M.B.z - A.z) * t;
         let bi = 0, bj = 0, bd = 1e9;
-        for (let i = 0; i <= NBX; i++) for (let j = 0; j <= NBZ; j++) { const d = dist2(roadX(i), roadZ(j), x, z); if (d < bd) { bd = d; bi = i; bj = j; } }
+        for (let i = 0; i <= NBX; i++) for (let j = 0; j <= NBZ; j++) { if (!isCorner(i, j)) continue; const d = dist2(roadX(i), roadZ(j), x, z); if (d < bd) { bd = d; bi = i; bj = j; } }
         const cx = roadX(bi), cz = roadZ(bj);
         if (M.cps.some(q => dist2(q.x, q.z, cx, cz) < 400) || dist2(cx, cz, M.B.x, M.B.z) < 900) continue;
         const car = tag(M, addCar('cruiser', cx + 3, cz + 3, Math.PI / 4, { ai: 'parked', mission: true, noDespawn: true }));
@@ -821,7 +821,7 @@ function smashActions(list, label, after) {
 
 // ---------------------------------------------------------------- TRUCK HIJACK (mid)
 // A box truck drives the city. Carjack it, or wreck it enough that the driver bails. The driver calls it in (1 star);
-// from Lv 10 an escort car comes after you. Bring it to the old warehouse in the Docks with no heat. Pay x condition.
+// from Lv 10 an escort car comes after you. Bring it to the old warehouse in Hunter Park with no heat. Pay x condition.
 const hijack = {
   id: 'hijack', giver: 'fixer',
   brief: () => [['fixer', pick(['Delivery truck, full of flat-screens. It does the same loop every day. Today it doesn\'t finish.', 'Box truck on its route. What\'s in the back is worth more than the truck. Bring both.'])]],
@@ -879,17 +879,28 @@ const race = {
   id: 'race', giver: 'chop',
   brief: () => [['chop', pick(['Race tonight. Five hundred to get in. Winner takes the pot. Bring something fast.', 'Three guys think they\'re faster than you. Prove them wrong. Entry\'s five hundred.'])]],
   start(M) {
-    // start at an intersection near you, then a random walk over the road grid for the checkpoints
-    const [px, pz] = lis();
-    let si = 0, sj = 0, bd = 1e9;
-    for (let i = 1; i < NBX; i++) for (let j = 1; j < NBZ; j++) { const d = dist2(roadX(i), roadZ(j), px, pz); if (d > 900 && d < bd) { bd = d; si = i; sj = j; } }
-    M.start = [roadX(si), roadZ(sj)];
-    const seen = new Set([si + ',' + sj]); let ci = si, cj = sj, last = -1; M.cps = [];
-    for (let k = 0; k < 60 && M.cps.length < 6; k++) {
-      const D = [[1, 0], [0, 1], [-1, 0], [0, -1]], opts = [0, 1, 2, 3].filter(d => d !== (last + 2) % 4 && ci + D[d][0] * 2 >= 0 && ci + D[d][0] * 2 <= NBX && cj + D[d][1] * 2 >= 0 && cj + D[d][1] * 2 <= NBZ && !seen.has((ci + D[d][0] * 2) + ',' + (cj + D[d][1] * 2)));
-      if (!opts.length) break;
-      const d = pick(opts); ci += D[d][0] * 2; cj += D[d][1] * 2; last = d; seen.add(ci + ',' + cj); M.cps.push([roadX(ci), roadZ(cj)]);
+    // start at a corner near you, then a random walk over the streets (two blocks at a time) for the checkpoints.
+    // Every stretch has to exist, and there has to be road behind the start line for the grid of cars
+    const [px, pz] = lis(), D = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+    const starts = [];
+    for (let i = 0; i <= NBX; i++) for (let j = 0; j <= NBZ; j++) { const d = dist2(roadX(i), roadZ(j), px, pz); if (d > 900 && isCorner(i, j)) starts.push([d, i, j]); }
+    starts.sort((a, b) => a[0] - b[0]);
+    const two = (i, j, d) => hasRoad(i, j, d) && hasRoad(i + D[d][0], j + D[d][1], d);
+    let best = null;
+    for (const [, si, sj] of starts) {
+      for (let tries = 0; tries < 12; tries++) {
+        const seen = new Set([si + ',' + sj]), cps = []; let ci = si, cj = sj, last = -1;
+        while (cps.length < 6) {
+          const opts = [0, 1, 2, 3].filter(d => d !== (last + 2) % 4 && two(ci, cj, d) && (last >= 0 || hasRoad(ci, cj, (d + 2) % 4)) && !seen.has((ci + D[d][0] * 2) + ',' + (cj + D[d][1] * 2)));
+          if (!opts.length) break;
+          const d = pick(opts); ci += D[d][0] * 2; cj += D[d][1] * 2; last = d; seen.add(ci + ',' + cj); cps.push([roadX(ci), roadZ(cj)]);
+        }
+        if (!best || cps.length > best.cps.length) best = { s: [roadX(si), roadZ(sj)], cps };
+        if (cps.length === 6) break;
+      }
+      if (best && best.cps.length === 6) break;
     }
+    M.start = best.s; M.cps = best.cps;
     M.mark = addMark(M.start[0], M.start[1]); M.stage = 0; M.pot = payOf(6000); M.second = payOf(1000);
   },
   update(M, dt) {
@@ -953,7 +964,7 @@ const race = {
 };
 
 // ---------------------------------------------------------------- STASH HOUSE (mid)
-// A rival crew's stash in the old warehouse in the Docks. 3 guards on a route inside (4 from Lv 14). Bottles pull them
+// A rival crew's stash in the old warehouse in Hunter Park. 3 guards on a route inside (4 from Lv 14). Bottles pull them
 // off their route; silenced shots don't set off the whole room. Grab the stash (5s) and get out. No guard ever saw you:
 // +30% clean bonus. Product on top of the cash.
 const stash = {
@@ -1177,11 +1188,11 @@ const hit = {
 };
 
 // ---------------------------------------------------------------- CONTAINER HEIST (big)
-// A Docks container yard, 6 numbered containers and 3 yard guards. The manifest gives the number. Cut the right lock (6s),
+// A Hunter Park container yard, 6 numbered containers and 3 yard guards. The manifest gives the number. Cut the right lock (6s),
 // bring the box truck to it, load it (5s): 2 stars. Deliver the truck to the old warehouse with no heat. Pay x condition.
 const container = {
   id: 'container', giver: 'fixer',
-  brief: () => [['fixer', pick(['There\'s a container in the Docks with a lot of somebody else\'s money in it. I\'ve got the number off the manifest.', 'One box in that yard is worth more than the whole yard. Cut it, load it, drive it.'])]],
+  brief: () => [['fixer', pick(['There\'s a container in Hunter Park with a lot of somebody else\'s money in it. I\'ve got the number off the manifest.', 'One box in that yard is worth more than the whole yard. Cut it, load it, drive it.'])]],
   start(M) {
     const Y = M.Y = CITY.yards.slice().sort((a, b) => dist2(b.L.x0, b.L.z0, G.player.x, G.player.z) - dist2(a.L.x0, a.L.z0, G.player.x, G.player.z))[0];
     const stacks = Y.stacks.slice().sort(() => Math.random() - 0.5).slice(0, Math.min(6, Y.stacks.length));
@@ -1259,12 +1270,12 @@ const jewelry = {
 };
 
 // ---------------------------------------------------------------- MANSION BURGLARY (big, night)
-// A Hills estate. The alarm panel at the door (meter; miss = the alarm's tripped: 2 stars and the guards know). Inside:
+// A Canyon Crest estate. The alarm panel at the door (meter; miss = the alarm's tripped: 2 stars and the guards know). Inside:
 // 2 guards on a route (3 from Lv 28) and a dog that barks when it sees you. Crack the wall safe (8s) and take the two
 // paintings (2.5s each). Leave once the safe is done, lose the heat.
 const mansion = {
   id: 'mansion', giver: 'boss', night: true,
-  brief: () => [['boss', pick(['A man in the Hills owes people like me. He keeps it in a wall safe. And he has a dog. Bring a bottle.', 'Big house, big safe, two paintings worth more than your car. In and out before sunrise.'])]],
+  brief: () => [['boss', pick(['A man in Canyon Crest owes people like me. He keeps it in a wall safe. And he has a dog. Bring a bottle.', 'Big house, big safe, two paintings worth more than your car. In and out before sunrise.'])]],
   start(M) {
     waitForDark();
     M.P = CITY.places.estate; M.mark = addMark(M.P.x, M.P.z); M.stage = 0; M.got = 0;

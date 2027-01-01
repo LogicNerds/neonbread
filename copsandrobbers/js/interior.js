@@ -148,7 +148,7 @@ export const ROOMS = {
     guardSpots: [[-7, -2.2], [7, -2.2], [7, 2.6], [-7, 2.6]],
     guardRoute: [[-7, -2.2], [7, -2.2], [7, 2.6], [-7, 2.6]],
   },
-  // a Hills estate at night (MANSION BURGLARY): couches, a dining table, bookcases, two paintings and a wall safe
+  // a Canyon Crest estate at night (MANSION BURGLARY): couches, a dining table, bookcases, two paintings and a wall safe
   mansion: {
     ox: 2000, oz: 0, w: 26, d: 18, name: 'THE ESTATE', wall: '#f4ecd8', back: 'bare', noRob: true, noRegister: true, dark: true,
     clerk: [0, -7.6], counter: [-12, -8.4, -8, -7.6], register: [-10, -7.6],

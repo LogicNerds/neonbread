@@ -1,7 +1,7 @@
 // Progress: one save per device in localStorage. The arcade's sign-in syncs this key to the
 // player's account (shared/nb-scores.js lists it in SYNC_KEYS), so signed-in players keep it everywhere.
 // v2 = open world (Dec 26 2026). v1 saves (story version) are converted on load.
-import { SAVE_KEY, BASE_SHIRTS, BASE_PANTS, SKINS, HAIR_COLS } from './config.js';
+import { SAVE_KEY, BASE_SHIRTS, BASE_PANTS, SKINS, HAIR_COLS, MAP } from './config.js';
 import { G, lsGet, lsSet } from './state.js';
 import { initMarket } from './economy.js';
 import { migrateGarage } from './garage.js';
@@ -32,6 +32,7 @@ export function newSave(track = 'criminal') {
     board: null,                       // the job board: { ids, t (next reshuffle, ms) }
     stats: {},
     pos: null,
+    city: MAP.id,                      // the city you're in (a save from before Riverside has none: you start at home)
   };
   initMarket(s);
   return s;
@@ -56,7 +57,7 @@ function fromV1(o) {
 function fill(s) {
   const d = newSave(s.track);
   migrateGarage(s);
-  for (const k in d) if (s[k] == null) s[k] = d[k];
+  for (const k in d) if (s[k] == null && k !== 'city') s[k] = d[k];   // no city = an older map (continueGame sorts it out)
   for (const k in d.weapons) if (!s.weapons[k]) s.weapons[k] = d.weapons[k];
   for (const k in d.product) if (s.product[k] == null) s.product[k] = 0;
   for (const k in d.soldLife) if (s.soldLife[k] == null) s.soldLife[k] = 0;

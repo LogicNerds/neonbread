@@ -3,7 +3,7 @@
 import { THREE, R, initRenderer, resize, buildTextures, initFX, updateFX, clearDecals, setDaylight, dayOf, animMarker, makeMarker, disposeGroup } from './gfx.js';
 import { buildCity, CITY } from './city.js';
 import { G, $, fmt$, hpMax, isCoarse, dist2, lsGet, lsSet, pick, irand, rand, dist, angTo } from './state.js';
-import { NAMES, GORE_KEY, GAME_ID, WEAPONS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, DRUG_KEYS, BIZ_CAP_HOURS, CRED, xpFor, HOODS, ARSENAL_MAX, HOT_SELL, HOT_CLEAN, PAWN_HOT, SILENCER_PRICE, BOTTLE_PACK, DRILL_PRICE, BANK_COOLDOWN, JOB_CD, FOOD, SNACKS, SNACK_MAX, HOSPITAL_PRICE, HALFX, HALFZ } from './config.js';
+import { NAMES, GORE_KEY, GAME_ID, WEAPONS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, DRUG_KEYS, BIZ_CAP_HOURS, CRED, xpFor, HOODS, HOOD_NAME, MAP, ARSENAL_MAX, HOT_SELL, HOT_CLEAN, PAWN_HOT, SILENCER_PRICE, BOTTLE_PACK, DRILL_PRICE, BANK_COOLDOWN, JOB_CD, FOOD, SNACKS, SNACK_MAX, HOSPITAL_PRICE, HALFX, HALFZ } from './config.js';
 import { Snd } from './audio.js';
 import { In, initInput, pollInput, releaseLock, requestLock, resetTouchSticks, takeMenu } from './input.js';
 import { updateWorld, manageSpawns, clearWorld, clearHeat, heatLevel, addCar, addPerson, toast, GANG_LOOK, startCover, endCover, stopAlarms } from './world.js';
@@ -17,7 +17,7 @@ import { startSales, startSpree, salesLock, spreeLock, updateRoute, skipStop, qu
 import { playPool, playGolf } from './minigames.js';
 import { newSave, loadSave, writeSave, hasSave, signedIn } from './save.js';
 import { addXP, addCred, credBand, rankName, pay, canPay, wealth, stashCap, stashCapFor, tickMarkets, tickRaids, homePrice, homeSellPrice, sellPrice, buyPrice, drugOpen, soldText, bizEarned, bizRate, collectBiz, bizUpCost } from './economy.js';
-import { show, hideScreens, menu, refresh, navMenus, curScreen, setLinks, focItem, focOf, say, dialogOn, tickDialog, initDialog, initHud, resizeHud, drawHud, drawBigMap, bigMapToWorld } from './ui.js';
+import { show, hideScreens, menu, refresh, navMenus, curScreen, setLinks, focItem, focOf, say, dialogOn, tickDialog, initDialog, initHud, resizeHud, drawHud, drawBigMap, mapToWorld, worldToMap, clampMap, mapZooms, mapKey } from './ui.js';
 
 G.stats = {};
 G.gore = lsGet(GORE_KEY) === 'low' ? 'low' : 'max';
@@ -249,6 +249,7 @@ function continueGame() {
   returnAllOut();   // cars left out on the street last time are back in their garages
   setupWorld();
   let pos = G.save.pos;
+  if (G.save.city !== MAP.id) { pos = G.save.pos = null; G.save.city = MAP.id; }   // saved on an older map: that spot could be inside a building now, so start at home
   if (pos && (Math.abs(pos.x) > HALFX + 80 || Math.abs(pos.z) > HALFZ + 80)) pos = G.save.pos = null;
   if (pos) { const pl = G.player; pl.x = pos.x; pl.z = pos.z; pl.a = pos.a || 0; G.camYaw = pl.a; startPlay(); toast('WELCOME BACK', '#ffffff'); }
   else homeMenu();
@@ -857,7 +858,7 @@ function phone() {
   'ONLINE JOBS, STASH AND THE SHOP ARE AT HOME. CALL ' + NAMES.rival + ' FROM STREET JOBS.', 0, true, true);
 }
 
-const HOOD_SHORT = { down: 'DOWNTOWN', flats: 'FLATS', docks: 'DOCKS', hills: 'HILLS' };
+const HOOD_SHORT = HOOD_NAME;
 // ---------------------------------------------------------------- food, snacks, the hospital
 const hpTxt = () => 'HEALTH <b>' + Math.ceil(G.player.hp) + '/100</b> &nbsp; CASH <b>' + fmt$(G.save.cash) + '</b>';
 function stopForMenu() { G.mode = 'paused'; releaseLock(); hideTouch(); resetTouchSticks(); Snd.setEngine(false); }
@@ -899,17 +900,23 @@ function hospital() {
   } }], resume, hpTxt(), hurt ? '"HAVE A SEAT. THE DOCTOR WILL SEE YOU."' : '"YOU LOOK FINE TO ME."');
 }
 
-// the full map. Tap / click it to drop your own marker (tap it again to remove it). Controller + keyboard:
-// a cursor moves with the stick / WASD / arrows, Cross / Enter drops or removes the marker, Circle / Esc backs out.
+// the full map. It opens on you, at a size you can read, and it moves: drag it (finger or mouse), or push the cursor
+// against an edge (mouse, controller, keyboard). Tap / click / Cross drops your marker; tap it again to remove it.
+// Zoom: pinch, the + / - buttons, mouse wheel, + / - keys, L1 / R1. X, Circle or Esc closes it.
 let mapBack = null;
+const MV = { x: 0, z: 0, k: 1, ptrs: new Map(), moved: 0, mx: null, my: null, hint: 0 };
 function mapScreen(back) {
   mapBack = back;
-  const pl = G.player; G.mapCur = { x: pl.car ? pl.car.x : pl.x, z: pl.car ? pl.car.z : pl.z };
-  show('mapScr'); drawBigMap($('bigMap')); mapOpenT = performance.now();
-  $('mapHint').textContent = G.dev === 'touch' ? 'TAP THE MAP TO DROP YOUR MARKER. TAP IT AGAIN TO REMOVE IT.' : G.dev === 'pad' ? 'LEFT STICK MOVES THE CURSOR. CROSS DROPS OR REMOVES YOUR MARKER.' : 'CLICK THE MAP (OR MOVE WITH WASD / ARROWS + ENTER) TO DROP YOUR MARKER.';
-  mapMenu();
+  const pl = G.player, I = G.inside, at = I ? (I.home ? homePlace(I.home) : I.place) : pl.car || pl;
+  G.mapCur = { x: at.x, z: at.z, on: G.dev === 'pad' };
+  MV.x = at.x; MV.z = at.z; MV.k = mapZooms().read; MV.ptrs.clear(); MV.mx = null; MV.hint = 5; clampMap(MV);
+  show('mapScr'); mapKey(); mapOpenT = performance.now(); drawBigMap($('bigMap'), MV);
+  $('mapHint').textContent = G.dev === 'touch' ? 'DRAG TO MOVE · TAP TO DROP A MARKER' : G.dev === 'pad' ? 'L STICK MOVES · CROSS DROPS A MARKER · L1 / R1 ZOOM · CIRCLE CLOSES' : 'DRAG OR PUSH AN EDGE TO MOVE · CLICK TO DROP A MARKER · WHEEL ZOOMS · ESC CLOSES';
 }
-const mapMenu = () => menu('mapMenu', [{ label: 'CLEAR MY MARKER', cls: 'alt', dis: !G.pin, action: () => { setPin(null); Snd.sfx('back'); mapMenu(); } }, { label: 'BACK', cls: 'alt', action: mapBack }], { back: mapBack, foc: 1 });
+function mapZoom(f, px = window.innerWidth / 2, py = window.innerHeight / 2) {   // zoom around a point on the screen
+  const [wx, wz] = mapToWorld(MV, px, py); MV.k *= f; clampMap(MV);
+  const [nx, nz] = mapToWorld(MV, px, py); MV.x += wx - nx; MV.z += wz - nz; clampMap(MV);
+}
 function setPin(x, z) {
   if (G.pin) { R.scene.remove(G.pin.m); G.pin = null; }
   if (x == null) return;
@@ -918,31 +925,58 @@ function setPin(x, z) {
 function pinAt(x, z) {   // drop a marker, or pick it back up if you tapped on it
   if (G.pin && dist2(G.pin.x, G.pin.z, x, z) < 22 * 22) { setPin(null); Snd.sfx('back'); toast('MARKER REMOVED', '#ff4adf'); }
   else { setPin(x, z); Snd.sfx('select'); toast('MARKER SET', '#ff4adf'); }
-  mapMenu();
 }
 function mapTick(dt) {
-  const e = takeMenu(), cv = $('bigMap');
-  if (G.dev !== 'touch' && G.mapCur) {
-    let mx = In.mx, my = -In.my;
-    mx += In.arrowX; my += In.arrowY;
-    const sp = 140 * dt; G.mapCur.x += mx * sp; G.mapCur.z += my * sp;
-    // keep it on the map
-    const [ax, az] = bigMapToWorld(cv, 0, 0), [bx, bz] = bigMapToWorld(cv, cv.width, cv.height);
-    G.mapCur.x = Math.max(ax, Math.min(bx, G.mapCur.x)); G.mapCur.z = Math.max(az, Math.min(bz, G.mapCur.z));
+  const e = takeMenu(), cv = $('bigMap'), W = window.innerWidth, H = window.innerHeight, C = G.mapCur;
+  MV.hint -= dt; $('mapHint').style.opacity = Math.max(0, Math.min(1, MV.hint));
+  // controller + keyboard: a cursor, and the map follows when it gets near an edge
+  if (G.dev !== 'touch') {
+    const mx = Math.max(-1, Math.min(1, In.mx + In.arrowX)), my = Math.max(-1, Math.min(1, -In.my + In.arrowY)), pad = In.pad.prev || [];
+    if (mx || my) {
+      if (!C.on) { C.on = true; C.x = MV.x; C.z = MV.z; }
+      MV.mx = null; C.x += mx * 260 * dt / MV.k; C.z += my * 260 * dt / MV.k;
+      const [ax, az] = mapToWorld(MV, 14, 14), [bx, bz] = mapToWorld(MV, W - 14, H - 38), ex = W * 0.24 / MV.k, ez = H * 0.26 / MV.k;
+      if (C.x < ax + ex) MV.x -= ax + ex - C.x; if (C.x > bx - ex) MV.x += C.x - bx + ex; if (C.z < az + ez) MV.z -= az + ez - C.z; if (C.z > bz - ez) MV.z += C.z - bz + ez;
+      clampMap(MV);
+      const [cx0, cz0] = mapToWorld(MV, 14, 14), [cx1, cz1] = mapToWorld(MV, W - 14, H - 38); C.x = Math.max(cx0, Math.min(cx1, C.x)); C.z = Math.max(cz0, Math.min(cz1, C.z));
+    }
+    const zin = In.keys.Equal || In.keys.NumpadAdd || (G.dev === 'pad' && pad[5]), zout = In.keys.Minus || In.keys.NumpadSubtract || (G.dev === 'pad' && pad[4]);
+    if (zin || zout) { const [px, py] = C.on ? worldToMap(MV, C.x, C.z) : [W / 2, H / 2]; mapZoom(Math.exp((zin ? 1 : -1) * 1.6 * dt), px, py); }
+    // the mouse near an edge slides the map that way
+    if (MV.mx != null && !MV.ptrs.size) {
+      const ed = Math.min(W, H) * 0.1, f = (v, n) => v < ed ? -(1 - v / ed) : v > n - ed ? 1 - (n - v) / ed : 0, sx = f(MV.mx, W), sy = f(MV.my, H);
+      if (sx || sy) { MV.x += sx * 520 * dt / MV.k; MV.z += sy * 520 * dt / MV.k; clampMap(MV); }
+    }
   }
-  if (e.ok && G.dev !== 'touch' && performance.now() - mapOpenT > 250) pinAt(G.mapCur.x, G.mapCur.z);
-  if (e.back && mapBack) { Snd.sfx('back'); mapBack(); return; }
-  drawBigMap(cv);
+  if (e.ok && C.on && performance.now() - mapOpenT > 250) pinAt(C.x, C.z);
+  if (e.back && mapBack) { closeMap(); return; }
+  drawBigMap(cv, MV);
 }
+function closeMap() { Snd.sfx('back'); MV.ptrs.clear(); MV.mx = null; if (mapBack) mapBack(); }
 let mapOpenT = 0;
-// tap / click the full map
 function initMapTap() {
-  const cv = $('bigMap');
+  const cv = $('bigMap'), P = MV.ptrs, two = () => { const [a, b] = [...P.values()]; return [Math.hypot(a.x - b.x, a.y - b.y), (a.x + b.x) / 2, (a.y + b.y) / 2]; };
   cv.addEventListener('pointerdown', e => {
     if (curScreen() !== 'mapScr') return;
-    const r = cv.getBoundingClientRect(), px = (e.clientX - r.left) * cv.width / r.width, py = (e.clientY - r.top) * cv.height / r.height;
-    const [x, z] = bigMapToWorld(cv, px, py); pinAt(x, z); if (G.mapCur) { G.mapCur.x = x; G.mapCur.z = z; }
+    e.preventDefault(); if (P.size >= 2) return;
+    try { cv.setPointerCapture(e.pointerId); } catch (_) { }
+    P.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (P.size === 1) MV.moved = 0; else MV.moved = 99;
   });
+  cv.addEventListener('pointermove', e => {
+    if (curScreen() !== 'mapScr') return;
+    if (e.pointerType === 'mouse') { MV.mx = e.clientX; MV.my = e.clientY; if (G.mapCur && (e.movementX || e.movementY)) G.mapCur.on = false; }
+    const p = P.get(e.pointerId); if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    if (P.size === 2) { const [d0] = two(); p.x = e.clientX; p.y = e.clientY; const [d1, mx, my] = two(); if (d0 > 10) mapZoom(d1 / d0, mx, my); MV.x -= dx / 2 / MV.k; MV.z -= dy / 2 / MV.k; clampMap(MV); return; }
+    MV.moved += Math.hypot(dx, dy); p.x = e.clientX; p.y = e.clientY;
+    if (MV.moved > 8) { MV.x -= dx / MV.k; MV.z -= dy / MV.k; clampMap(MV); }
+  });
+  const up = e => { const had = P.delete(e.pointerId); if (had && e.type === 'pointerup' && !P.size && MV.moved <= 8 && curScreen() === 'mapScr' && performance.now() - mapOpenT > 250) { const [x, z] = mapToWorld(MV, e.clientX, e.clientY); pinAt(x, z); } };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') MV.mx = null; });
+  cv.addEventListener('wheel', e => { if (curScreen() !== 'mapScr') return; e.preventDefault(); mapZoom(Math.exp(-e.deltaY * 0.0014), e.clientX, e.clientY); }, { passive: false });
+  const btn = (id, f) => $(id).addEventListener('click', e => { e.preventDefault(); if (curScreen() === 'mapScr' && performance.now() - mapOpenT > 250) f(); });
+  btn('mapX', closeMap); btn('mapIn', () => mapZoom(1.35)); btn('mapOut', () => mapZoom(1 / 1.35));
 }
 
 // ---------------------------------------------------------------- crossed over (Street Cred hit 0)

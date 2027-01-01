@@ -1,8 +1,8 @@
 // Everyone in the city: pedestrians, traffic, parked cars, cops, the rival, gangs.
 // Movement, collisions, AI, shooting, damage, gore, pickups, explosions and Heat.
 import { THREE, R, makePerson, animPerson, setHandsUp, makeCar, burst, tracer, flash, bloodPool, burnCar, disposeGroup } from './gfx.js';
-import { CITY, pushOut, rayHit, colsNear, groundY, blockAt } from './city.js';
-import { NBX, NBZ, HALFX, HALFZ, hoodAt, ROAD, LANE, roadX, roadZ, T, CARS, TRAFFIC_TYPES, CAR_COLORS, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, WEAPONS, CRIME, NAMES, ARSENAL_MAX, SILENCED } from './config.js';
+import { CITY, pushOut, rayHit, colsNear, groundY, onWalk } from './city.js';
+import { NBX, NBZ, HALFX, HALFZ, hoodAt, ROAD, PITCH, LANE, roadX, roadZ, hasRoad, allSegs, segDist, hopsTo, nearestCorner, T, CARS, TRAFFIC_TYPES, CAR_COLORS, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, WEAPONS, CRIME, NAMES, ARSENAL_MAX, SILENCED } from './config.js';
 import { G, rand, irand, pick, clamp, dist, dist2, angWrap, angTo } from './state.js';
 import { Snd } from './audio.js';
 
@@ -81,21 +81,17 @@ function carCircles(c) { const [fx, fz] = fwd(c.a), o = c.C.len / 2 - c.C.wid / 
 const carR = c => c.C.wid / 2 + 0.05;
 
 // ---------------------------------------------------------------- traffic routing
-// node (i,j) is the intersection of road i (x) and road j (z)
+// node (i,j) is the corner of road i (x) and road j (z). Not every stretch exists, so cars only ever use hasRoad() ones
 const nodePos = (i, j) => [roadX(i), roadZ(j)];
-const validNode = (i, j) => i >= 0 && j >= 0 && i <= NBX && j <= NBZ;
 function laneEntry(c) { const [nx, nz] = nodePos(c.node[0], c.node[1]), D = DIRS[c.d], [rx, rz] = right(dirAng(c.d)); return [nx - D[0] * (ROAD / 2 + 2) + rx * LANE, nz - D[1] * (ROAD / 2 + 2) + rz * LANE]; }
 function chooseTurn(c, toward) {
-  const opts = [];
-  for (let d2 = 0; d2 < 4; d2++) {
-    if (d2 === (c.d + 2) % 4) continue;
-    const ni = c.node[0] + DIRS[d2][0], nj = c.node[1] + DIRS[d2][1];
-    if (validNode(ni, nj)) opts.push(d2);
-  }
+  const opts = [0, 1, 2, 3].filter(d2 => d2 !== (c.d + 2) % 4 && hasRoad(c.node[0], c.node[1], d2));
   if (!opts.length) return (c.d + 2) % 4;
   if (toward) {
+    // the way with the fewest blocks left to drive; straight-line distance breaks ties
+    const tn = nearestCorner(toward[0], toward[1]), H = hopsTo(tn[0], tn[1]);
     let best = opts[0], bd = 1e9;
-    for (const d2 of opts) { const [px, pz] = nodePos(c.node[0] + DIRS[d2][0], c.node[1] + DIRS[d2][1]); const dd = dist2(px, pz, toward[0], toward[1]); if (dd < bd) { bd = dd; best = d2; } }
+    for (const d2 of opts) { const i = c.node[0] + DIRS[d2][0], j = c.node[1] + DIRS[d2][1], [px, pz] = nodePos(i, j), h = H[i + ',' + j], dd = (h == null ? 99 : h) * PITCH + dist(px, pz, toward[0], toward[1]) * 0.5; if (dd < bd) { bd = dd; best = d2; } }
     return best;
   }
   // traffic: mostly straight
@@ -108,18 +104,16 @@ export function laneSpot(i, j, d, s) {
   return [nx + D[0] * s + rx * LANE, nz + D[1] * s + rz * LANE];
 }
 function routeFrom(c) {
-  // snap a car (anywhere) onto the nearest road edge heading roughly the way it faces
-  const fi = (c.x + HALFX) / 64, fj = (c.z + HALFZ) / 64;
-  const ri = Math.round(fi), rj = Math.round(fj);
-  const onX = Math.abs(fi - ri) * 64 < ROAD; // on a N-S road (x = roadX(ri))
+  // snap a car (anywhere) onto the closest stretch of road, heading roughly the way it faces
   const [fx, fz] = fwd(c.a);
-  let d;
-  if (onX && (!(Math.abs(fj - rj) * 64 < ROAD) || Math.abs(fz) >= Math.abs(fx))) d = fz >= 0 ? 1 : 3;
-  else d = fx >= 0 ? 0 : 2;
-  const i = clamp(d === 1 || d === 3 ? ri : (d === 0 ? Math.floor(fi) + 1 : Math.ceil(fi) - 1), 0, NBX);
-  const j = clamp(d === 0 || d === 2 ? rj : (d === 1 ? Math.floor(fj) + 1 : Math.ceil(fj) - 1), 0, NBZ);
-  c.d = d; c.node = [i, j];
-  if (!validNode(i, j)) { c.node = [clamp(i, 0, NBX), clamp(j, 0, NBZ)]; }
+  let best = null, bd = 1e9;
+  for (const q of allSegs()) {
+    if (q.kind !== 'road') continue;
+    const d = segDist(q, c.x, c.z); if (d > bd + 12) continue;
+    for (const d2 of q.t === 'v' ? [1, 3] : [0, 2]) { const k = d + (1 - (DIRS[d2][0] * fx + DIRS[d2][1] * fz)) * 6; if (k < bd) { bd = k; best = [q, d2]; } }
+  }
+  const [q, d] = best;
+  c.d = d; c.node = d === 0 ? [q.i + 1, q.j] : d === 1 ? [q.i, q.j + 1] : [q.i, q.j];
   c.wp = laneEntry(c); c.turning = false;
 }
 // put a car on the road graph with an NPC at the wheel (mission vehicles like the armored truck)
@@ -132,7 +126,6 @@ function advanceRoute(c, toward) {
     c.d = d2; c.turning = true;
   } else {
     c.node = [c.node[0] + DIRS[c.d][0], c.node[1] + DIRS[c.d][1]];
-    if (!validNode(c.node[0], c.node[1])) { c.node = [clamp(c.node[0], 0, NBX), clamp(c.node[1], 0, NBZ)]; c.d = (c.d + 2) % 4; }
     c.wp = laneEntry(c); c.turning = false;
   }
 }
@@ -157,8 +150,8 @@ function spawnPoint(min, max, test) {
   return null;
 }
 // spawn near the player: the city is big now, so pick from what's around them
-function nearLoops() { const [lx, lz] = lis(), r = T.spawnMax + 40; const l = CITY.loops.filter(L => dist2(L[0][0] + 23, L[0][1] + 23, lx, lz) < r * r); return l.length ? l : CITY.loops; }
-function nearNode() { const [lx, lz] = lis(); return [clamp(Math.round((lx + HALFX) / 64) + irand(-3, 3), 0, NBX), clamp(Math.round((lz + HALFZ) / 64) + irand(-3, 3), 0, NBZ)]; }
+function nearLoops() { const [lx, lz] = lis(), r = T.spawnMax + 15; const l = CITY.loops.filter(L => dist2(clamp(lx, L[0][0], L[2][0]), clamp(lz, L[0][1], L[2][1]), lx, lz) < r * r); return l.length ? l : CITY.loops; }
+function nearNode() { const [lx, lz] = lis(); return [clamp(Math.round((lx + HALFX) / PITCH) + irand(-3, 3), 0, NBX), clamp(Math.round((lz + HALFZ) / PITCH) + irand(-3, 3), 0, NBZ)]; }
 function spawnPed() {
   const loop = pick(nearLoops());
   const li = irand(0, 3), a = loop[li], b = loop[(li + 1) % 4], k = Math.random();
@@ -169,9 +162,10 @@ function spawnPed() {
   if (Math.random() < 0.5) { ped.dir = -1; ped.li = li; }
 }
 function spawnTraffic(type, cop) {
-  const [i, j] = nearNode(), d = irand(0, 3);
-  if (!validNode(i + DIRS[d][0], j + DIRS[d][1])) return null;
-  const s = rand(ROAD / 2 + 4, 64 - ROAD / 2 - 4);
+  let [i, j] = nearNode(), d = irand(0, 3);
+  for (let k = 0; k < 8 && !hasRoad(i, j, d); k++) { [i, j] = nearNode(); d = irand(0, 3); }
+  if (!hasRoad(i, j, d)) return null;
+  const s = rand(ROAD / 2 + 4, PITCH - ROAD / 2 - 4);
   const p = spawnPoint(T.spawnMin, T.spawnMax + 20, () => laneSpot(i, j, d, s));
   if (!p) return null;
   for (const c of G.cars) if (dist2(c.x, c.z, p[0], p[1]) < 100) return null;
@@ -219,7 +213,7 @@ export function manageSpawns(dt) {
   const traffic = G.cars.filter(c => c.ai === 'traffic' && !c.patrol).length;
   if (traffic < T.trafficCount * (G.night ? 1 : 1.2)) spawnTraffic();   // busier by day; night is the old daytime level
   const patrol = G.cars.filter(c => c.patrol && !c.dead).length;
-  // the Hills are watched closely; the Docks barely
+  // the rich side is watched closely; the warehouse district barely
   const hood = hoodAt(...lis()), patrolWant = T.patrolCount + (hood === 'hills' ? 2 : hood === 'docks' ? -1 : 0);
   if (patrol < patrolWant && !G.noPatrol && !(G.coverT > 0)) spawnTraffic('cruiser', true);
   spawnParked();
@@ -646,7 +640,7 @@ function updatePed(p, dt) {
   if (dist2(p.x, p.z, tgt[0], tgt[1]) < 0.8) { p.li = (p.li + p.dir + 4) % 4; if (Math.random() < 0.1) p.dir *= -1; }
   walkTo(p, tgt[0], tgt[1], p.walkSpd || (p.walkSpd = rand(1.2, 1.8)), dt);
 }
-function nearestLoop(x, z) { let b = CITY.loops[0], bd = 1e9; for (const l of CITY.loops) { const cx = (l[0][0] + l[2][0]) / 2, cz = (l[0][1] + l[2][1]) / 2, d = dist2(cx, cz, x, z); if (d < bd) { bd = d; b = l; } } return b; }
+function nearestLoop(x, z) { let b = CITY.loops[0], bd = 1e9; for (const l of CITY.loops) { const d = Math.abs(dist(clamp(x, l[0][0], l[2][0]), clamp(z, l[0][1], l[2][1]), x, z)) * 4 + dist((l[0][0] + l[2][0]) / 2, (l[0][1] + l[2][1]) / 2, x, z) * 0.01; if (d < bd) { bd = d; b = l; } } return b; }
 
 // cops on foot: chase, bust at 1 star, shoot from 2 stars; go back to the car when the player drives off
 function updateCop(p, dt) {
@@ -859,7 +853,8 @@ function aiCop(c, dt) {
   const pl = G.player; const [tx, tz] = lis();
   const d = dist(c.x, c.z, tx, tz);
   // got there: everyone out (player on foot) — or box the car in
-  if (!pl.car && d < 13 && !c.dumped) { c.v *= Math.max(0, 1 - dt * 5); if (Math.abs(c.v) < 1.5) { c.dumped = true; spawnCrewFor(c); exitCrew(c); c.crew.forEach(p => p.unit = c); c.ai = 'parked'; c.driver = null; c.m.head.visible = false; } return; }
+  // (cars can't drive onto the walking street, so they pull up and come in on foot)
+  if (!pl.car && (d < 13 || (d < 42 && onWalk(tx, tz))) && !c.dumped) { c.v *= Math.max(0, 1 - dt * 5); if (Math.abs(c.v) < 1.5) { c.dumped = true; spawnCrewFor(c); exitCrew(c); c.crew.forEach(p => p.unit = c); c.ai = 'parked'; c.driver = null; c.m.head.visible = false; } return; }
   if (c.dumped && !pl.car) { c.v *= 0.9; return; }
   // wait for the crew to get back in before chasing
   if (c.dumped && c.crew.some(p => !p.dead && !p.car && dist2(p.x, p.z, c.x, c.z) < 900)) { c.v *= Math.max(0, 1 - dt * 4); return; }
@@ -891,7 +886,7 @@ export function chaseScript(c, dt) {
   const pl = G.player; const [tx, tz] = lis();
   const d = dist(c.x, c.z, tx, tz);
   if (c.giveUp && d > c.giveUp) { c.script = null; c.ai = 'traffic'; routeFrom(c); if (c.onGiveUp) c.onGiveUp(c); return; }
-  if (!pl.car && d < 10) {
+  if (!pl.car && (d < 10 || (d < 42 && onWalk(tx, tz)))) {
     c.v *= Math.max(0, 1 - dt * 5);
     if (Math.abs(c.v) < 1.5 && c.onFoot) { const f = c.onFoot; c.onFoot = null; c.driver = null; c.m.head.visible = false; c.ai = 'parked'; c.script = null; f(c); }
     return;
@@ -1017,4 +1012,4 @@ export function clearWorld() {
   G.heat = 0; G.coverT = 0; G.rivalOut = false; HEAT.bustT = 0; HEAT.evade = 0; heatCbs = [];
   Snd.setSiren(0, 0);
 }
-void colsNear; void blockAt; void WEAPONS; void T;
+void colsNear; void WEAPONS; void T;

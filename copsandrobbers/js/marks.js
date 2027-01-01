@@ -1,5 +1,5 @@
-// Map marks: what every place in the city is, by color: on the minimap, the phone map and
-// floating over the doors (drawn by ui.js).
+// Map marks: what every place in the city is, by color: on the minimap and
+// floating over the doors, and what the full map writes on each block (drawn by ui.js).
 //   RED   = you can rob it            BLUE = for sale (price shown)
 //   GOLD  = yours                     GREEN = you can sell here (C = cars, G = guns)
 // A business you don't own is blue with a red edge: it's for sale AND you can rob it.
@@ -47,11 +47,32 @@ export function mapPlaces() {
   if (dp && G.mission && G.mission.id === 'armored') out.push({ id: 'depot', P: dp, fill: MC.off, letter: 'D', label: 'ARMORED TRANSPORT', sub: 'WHERE THE TRUCKS START' });
   const ho = CITY.places.hospital; if (ho) out.push({ id: 'hospital', P: ho, fill: MC.care, letter: '+', label: 'HOSPITAL', sub: 'HEALS YOU ALL THE WAY: ' + fmt$(HOSPITAL_PRICE) + ' (NO HEAT)' });
   const ch = CITY.places.chop; if (ch) out.push({ id: 'chop', P: ch, fill: MC.sell, letter: 'C', label: 'CHOP SHOP', sub: 'SELL STOLEN CARS (' + NAMES.chop + ')' });
+  const ml = CITY.places.mall; if (ml) out.push({ id: 'mall', P: ml, fill: MC.off, letter: 'M', label: 'LA SIERRA FASHION CENTER', sub: 'OPENING SOON' });
   const f = CITY.places.fence; if (f) out.push({ id: 'fence', P: f, fill: MC.sell, letter: 'G', label: 'THE FENCE', sub: 'SELL GUNS (ALLEY BEHIND THE BAR)', low: true });
   return out;
 }
 
-// one map icon: a colored square with a letter (used on the minimap and the phone map)
+// ---- the full map: the name of the place on every block, a dot for what it is, and whether it's yours or shut
+export const KIND = { rob: '#e5484d', buy: '#3b9bf4', home: '#b07cf2', work: '#f0922a' };
+const HOME_AT = { safehouse: 'crashpad', studio: 'studio', loft: 'loft', rowhouse: 'rowhouse', penthouse: 'penthouse', mansion: 'mansion' };
+const HOME_TXT = { crashpad: 'CRASH PAD', studio: 'STUDIO', loft: 'LOFT', rowhouse: 'ROWHOUSE', penthouse: 'PENTHOUSE', mansion: 'MANSION' };
+const WORK_TXT = { chop: 'CHOP SHOP', bar: 'BAR + FENCE', hospital: 'HOSPITAL', warehouse: 'OLD WAREHOUSE', depot: 'ARMORED TRUCKS', estate: 'ESTATE' };
+export function blockInfo(B) {
+  const id = B.spot, s = G.save, P = CITY.places[id];
+  if (!id) return { name: B.label, plain: true };
+  const shut = P && P.cool > G.t;
+  if (id.startsWith('store')) return { name: 'CORNER STORE', dot: KIND.rob, shut };
+  if (id === 'pharmacy') return { name: 'PHARMACY', dot: KIND.rob, shut: !(G.mission && G.mission.id === 'pharmacy') && (shut || G.night) };
+  if (id === 'bank') return { name: 'BANK', dot: KIND.rob, shut: !(G.mission && G.mission.id === 'bank') && shut };
+  if (id === 'mall') return { name: 'LA SIERRA FASHION CENTER', dot: KIND.buy, note: 'OPENING SOON' };
+  if (HOME_AT[id]) return { name: HOME_TXT[HOME_AT[id]], dot: KIND.home, mine: s.homes[HOME_AT[id]] != null };
+  if (BUSINESSES[id]) { const mine = s.biz[id]; return { name: BUSINESSES[id].name, dot: KIND.buy, mine: !!mine, shut: mine ? mine.raidUntil > Date.now() : shut }; }
+  if (ROB_BIZ[id]) return { name: ROB_BIZ[id].name, dot: KIND.rob, shut };
+  if (WORK_TXT[id]) return { name: WORK_TXT[id], dot: KIND.work };
+  return { name: id === 'precinct' ? 'POLICE' : id.toUpperCase() };
+}
+
+// one map icon: a colored square with a letter (used on the minimap)
 export function drawIcon(g, x, y, sz, m) {
   g.fillStyle = 'rgba(0,0,0,.7)'; g.fillRect(x - sz / 2 - 2, y - sz / 2 - 2, sz + 4, sz + 4);
   if (m.edge) { g.fillStyle = m.edge; g.fillRect(x - sz / 2 - 2, y - sz / 2 - 2, sz + 4, sz + 4); }

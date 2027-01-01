@@ -49,7 +49,7 @@ export const HOME3D = {
   },
   // a studio: one room with a bed, a couch and a TV, a kitchenette and a little bathroom
   studio: {
-    ox: 3200, h: 3.6, name: 'FLATS STUDIO',
+    ox: 3200, h: 3.6, name: 'LA SIERRA STUDIO',
     rooms: [RM(-7, -5, 7, 5, '#8a7058', '#e8e0d0'), RM(3, -5, 7, -1, '#d8dde0', '#c8d8e0', { ft: 'tile' }), RM(-15.4, -5, -7, 5, '#4a4a4e', '#8a8a90', { garage: true })],
     doors: [[0, 5, 2, 'front'], [3, -3, 1.4], [-7, 0, 2]],
     // a clear walk in from the door; bed + desk along the back, the couch and TV off to the left, kitchen on the right wall
@@ -62,7 +62,7 @@ export const HOME3D = {
   },
   // a docks loft: one big brick-and-concrete space, big windows, a pool table and a trophy wall
   loft: {
-    ox: 3400, h: 4.6, name: 'DOCKS LOFT',
+    ox: 3400, h: 4.6, name: 'HUNTER PARK LOFT',
     rooms: [RM(-10, -7, 10, 7, '#6a6a6e', '#8a4a3a', { windows: 'n' }), RM(-18.4, -7, -10, 7, '#4a4a4e', '#7a5a4a', { garage: true })],
     doors: [[0, 7, 2.2, 'front'], [-10, 3, 2.2]],
     furn: [['platform', -9.6, -6.6, -5, -3], ['bed', -8.8, -6.4, -6.2, -3.4, '#2a2a30'], ['rack', -9.6, -1.6, -9, 1.4], ['desk', -4, -6.7, 1, -5.8], ['laptop', -3.4, -6.6, -2.6, -6.1], ['papers', 0.1, -6.6, 0.8, -6.1],
@@ -73,7 +73,7 @@ export const HOME3D = {
   },
   // a rowhouse: living room up front, a kitchen and a bedroom in back
   rowhouse: {
-    ox: 3600, h: 3.8, name: 'FLATS ROWHOUSE',
+    ox: 3600, h: 3.8, name: 'LA SIERRA ROWHOUSE',
     rooms: [RM(-8, 0, 8, 8, '#7a5a3a', '#d8c8a0'), RM(0, -8, 8, 0, '#c8c4b8', '#e8e8d8', { ft: 'tile' }), RM(-8, -8, 0, 0, '#5a4a6a', '#a8b8c8', { ft: 'carpet' }), RM(-20, -8, -8, 4, '#4a4a4e', '#8a8a90', { garage: true })],
     doors: [[0, 8, 2, 'front'], [-4, 0, 1.6], [4, 0, 1.6], [-8, 2, 2]],
     furn: [['couch', -6.8, 5.6, -2.8, 6.6, '#6a3a2a'], ['tv', -5.8, 1.2, -3.8, 1.6], ['rug', -7, 2.4, -2.6, 5, '#8a6a3a'], ['pooltable', 2.6, 3.2, 6.2, 5.2], ['trophy', 7.85, 2, 7.95, 6],
@@ -98,7 +98,7 @@ export const HOME3D = {
   },
   // a hills mansion: nine rooms around a foyer, an indoor pool, a gym, a game room and a ten-car garage
   mansion: {
-    ox: 4100, h: 5, name: 'HILLS MANSION',
+    ox: 4100, h: 5, name: 'CANYON CREST MANSION',
     rooms: [RM(-7, 5, 7, 15, '#e8dcc0', '#f4ecd8'), RM(-21, 5, -7, 15, '#9a6a3a', '#e8dcc8', { ft: 'wood' }), RM(7, 5, 21, 15, '#d8d4cc', '#f0ece4'),
       RM(-21, -5, -7, 5, '#3a2a4a', '#6a5a7a', { ft: 'carpet' }), RM(-7, -5, 7, 5, '#e8dcc0', '#f4ecd8'), RM(7, -5, 21, 5, '#7a3a3a', '#e8d8d0', { ft: 'carpet' }),
       RM(-21, -15, -7, -5, '#4a4a50', '#c8ccd4', { ft: 'concrete' }), RM(-7, -15, 7, -5, '#d8eef4', '#e8f4f8', { windows: 'n', ft: 'tile' }), RM(7, -15, 21, -5, '#8a5a2a', '#d8c8a8', { ft: 'wood' }),

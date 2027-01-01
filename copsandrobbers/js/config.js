@@ -3,12 +3,11 @@
 // Every story name is a placeholder until Elijah picks the real ones:
 // change them here and they change everywhere.
 // =====================================================================
+import { RIVERSIDE } from './cities/riverside.js';
+
+// city, downtown, flats, docks and hills are filled in from the city you're in (useCity below)
 export const NAMES = {
-  city: '[CITY]',
-  downtown: 'DOWNTOWN',
-  flats: 'THE FLATS',
-  docks: 'THE DOCKS',        // west waterfront (placeholder)
-  hills: 'THE HILLS',        // east, the rich side (placeholder)
+  city: '', downtown: '', flats: '', docks: '', hills: '',
   rival: '[RIVAL]',          // the rival cop (robbers track)
   rivalFull: 'OFFICER [RIVAL]',
   boss: '[BOSS]',            // the crime boss who runs the bar
@@ -22,81 +21,93 @@ export const MUTE_KEY = 'copsrobbers_mute';
 export const GORE_KEY = 'copsrobbers_gore';
 export const GAME_ID = 'copsrobbers';
 
-// ---------------------------------------------------------------- city grid
-// 10 x 6 blocks. Roads run on the grid lines; blocks sit between them.
-// Columns 0-1 are THE DOCKS (west), 2-7 the core, 8-9 THE HILLS (east).
-// In the core, the north half (z < 0) is DOWNTOWN and the south half (z > 0) is THE FLATS.
-export const NBX = 10, NBZ = 6, CORE0 = 2, CORE1 = 7;
+// ---------------------------------------------------------------- the city you're in
+// A city is a grid of blocks (cities/*.js). Roads run on the grid lines. Some blocks are merged into bigger ones and some
+// stretches of road are missing (merged blocks, the river) or walking-only, so always ask hasRoad() before driving somewhere.
+// One city is loaded at a time: useCity() fills in everything below, then city.js builds it.
+export const CITIES = { riverside: RIVERSIDE };
 export const BLK = 50;            // block size (sidewalk included)
 export const ROAD = 14;           // road width
 export const PITCH = BLK + ROAD;  // 64
-export const HALFX = (NBX / 2) * PITCH; // 320 — outer road centre lines at x = +/-320
-export const HALFZ = (NBZ / 2) * PITCH; // 192 — and z = +/-192
 export const WALK = 4;            // sidewalk width
 export const LANE = 3.5;          // lane centre offset from road centre
-export const roadX = i => -HALFX + i * PITCH;                 // N-S road centre line i (0..10)
-export const roadZ = j => -HALFZ + j * PITCH;                 // E-W road centre line j (0..6)
+export const HOODS = ['down', 'flats', 'docks', 'hills'];   // neighborhood types; each city has its own names for them
+export const HOOD_NAME = {};
+export let MAP = null, NBX = 0, NBZ = 0, HALFX = 0, HALFZ = 0, WORLDX = 0, WORLDZ = 0, SPOTS = null;
+let SEG = {}, CELL = {}, HOPS = {};
+export const roadX = i => -HALFX + i * PITCH;                 // N-S road centre line i
+export const roadZ = j => -HALFZ + j * PITCH;                 // E-W road centre line j
 export const blkMinX = i => roadX(i) + ROAD / 2;              // block column i spans [blkMinX, blkMinX + BLK]
 export const blkMinZ = j => roadZ(j) + ROAD / 2;
 export const blkCenterX = i => roadX(i) + PITCH / 2;
 export const blkCenterZ = j => roadZ(j) + PITCH / 2;
-export const WORLDX = HALFX + ROAD / 2 + 2, WORLDZ = HALFZ + ROAD / 2 + 2;   // walls just outside the ring road
-// which neighborhood a block / a point is in
-export const hoodOf = (bx, bz) => bx < CORE0 ? 'docks' : bx > CORE1 ? 'hills' : bz < NBZ / 2 ? 'down' : 'flats';
-export const hoodAt = (x, z) => x < roadX(CORE0) ? 'docks' : x > roadX(CORE1 + 1) ? 'hills' : z < 0 ? 'down' : 'flats';
-export const HOODS = ['down', 'flats', 'docks', 'hills'];
-export const HOOD_NAME = { down: 'DOWNTOWN', flats: 'THE FLATS', docks: 'THE DOCKS', hills: 'THE HILLS' };
-
-// special blocks [bx, bz]
-// special blocks [bx, bz] (absolute grid: the core starts at column 2)
-export const SPOTS = {
-  safehouse: { b: [3, 4], side: 'n' },   // door faces the road to the north of the block
-  chop: { b: [6, 5], side: 'n' },
-  bar: { b: [4, 3], side: 's' },
-  pharmacy: { b: [6, 2], side: 'w' },
-  warehouse: { b: [2, 5], side: 'e' },
-  precinct: { b: [5, 0], side: 's' },
-  park: { b: [4, 1] },
-  stores: [{ b: [2, 4], side: 'e' }, { b: [5, 4], side: 's' }, { b: [3, 1], side: 's' }, { b: [7, 2], side: 'w' }, { b: [0, 3], side: 'e' }],
-  gym: { b: [5, 1], side: 'e' },
-  // homes you can buy (open world)
-  studio: { b: [6, 3], side: 'n' },
-  rowhouse: { b: [4, 5], side: 'n' },
-  penthouse: { b: [4, 0], side: 's' },
-  // businesses you can buy
-  laundromat: { b: [7, 4], side: 'w' },
-  carwash: { b: [3, 5], side: 'n' },
-  pizza: { b: [7, 1], side: 'w' },
-  diner: { b: [2, 2], side: 'e' },
-  taco: { b: [7, 3], side: 'w' },
-  hospital: { b: [3, 0], side: 's' },
-  // the new hoods
-  loft: { b: [1, 2], side: 'e' },
-  autobody: { b: [1, 4], side: 'e' },
-  depot: { b: [0, 1], side: 'e' },
-  pawn: { b: [5, 3], side: 's' },
-  nightclub: { b: [6, 1], side: 's' },
-  bank: { b: [8, 2], side: 'w' },
-  mansion: { b: [9, 1], side: 'w' },
-  golf: { b: [9, 4], side: 'w' },
-  // big-job places (Dec 29 2026)
-  jewelry: { b: [5, 2], side: 'n' },
-  estate: { b: [9, 3], side: 'w' },
-  // businesses you can only rob / shake down (Dec 31 2026)
-  barber: { b: [2, 3], side: 'n' },
-  nails: { b: [2, 1], side: 'e' },
-  phones: { b: [6, 0], side: 's' },
-  liquor: { b: [1, 1], side: 'e' },
-  tattoo: { b: [4, 4], side: 'e' },
-  gas: { b: [0, 4], side: 'e' },
-  motel: { b: [1, 5], side: 'n' },
-  speedwash: { b: [7, 5], side: 'n' },
-  checks: { b: [6, 4], side: 'w' },
-  sneakers: { b: [3, 2], side: 'e' },
-  sportsbar: { b: [1, 3], side: 'e' },
-  dispensary: { b: [8, 1], side: 'w' },
-  gold: { b: [4, 2], side: 's' },
-};
+export function useCity(id) {
+  const C = MAP = CITIES[id];
+  NBX = C.nbx; NBZ = C.nbz; HALFX = (NBX / 2) * PITCH; HALFZ = (NBZ / 2) * PITCH;
+  WORLDX = HALFX + ROAD / 2 + 2; WORLDZ = HALFZ + ROAD / 2 + 2;   // walls just outside the ring road
+  SPOTS = C.spots;
+  Object.assign(HOOD_NAME, C.hoods);
+  NAMES.city = C.name; NAMES.downtown = C.hoods.down; NAMES.flats = C.hoods.flats; NAMES.docks = C.hoods.docks; NAMES.hills = C.hoods.hills;
+  // the blocks: { b, w, h, spot | fill, x0, z0, x1, z1 }. CELL maps every grid cell to the block that covers it
+  SEG = {}; CELL = {}; HOPS = {};
+  C.blocks = [];
+  const add = (d, more) => {
+    const w = d.w || 1, h = d.h || 1, [bx, bz] = d.b;
+    const B = Object.assign({ b: d.b, w, h, x0: blkMinX(bx), z0: blkMinZ(bz), x1: blkMinX(bx + w - 1) + BLK, z1: blkMinZ(bz + h - 1) + BLK }, more);
+    C.blocks.push(B);
+    for (let x = bx; x < bx + w; x++) for (let z = bz; z < bz + h; z++) CELL[x + ',' + z] = B;
+  };
+  for (const k in C.spots) if (k !== 'stores') add(C.spots[k], { spot: k });
+  C.spots.stores.forEach((s, i) => add(s, { spot: 'store' + i }));
+  for (const f of C.fill) add(f, { fill: f.kind, label: f.label });
+  // the road stretches: 'v,i,j' runs south from corner (i, j); 'h,i,j' runs east from it
+  const wet = (x, z) => C.river && z === 0 && x < C.river.cols;
+  for (let i = 0; i <= NBX; i++) for (let j = 0; j < NBZ; j++) {
+    const same = i > 0 && i < NBX && CELL[(i - 1) + ',' + j] && CELL[(i - 1) + ',' + j] === CELL[i + ',' + j];
+    if (!same && !(C.river && j === 0 && i < C.river.cols)) SEG['v,' + i + ',' + j] = C.walk.some(w => w[0] === i && w[1] === j) ? 'walk' : 'road';
+  }
+  for (let i = 0; i < NBX; i++) for (let j = 0; j <= NBZ; j++) {
+    const same = j > 0 && j < NBZ && CELL[i + ',' + (j - 1)] && CELL[i + ',' + (j - 1)] === CELL[i + ',' + j];
+    if (!same && !(j === 0 && wet(i, 0))) SEG['h,' + i + ',' + j] = 'road';
+  }
+}
+// ---- blocks and neighborhoods
+export const cellAt = (bx, bz) => CELL[bx + ',' + bz] || null;
+const cl = (v, a, b) => v < a ? a : v > b ? b : v;
+export const hoodOf = (bx, bz) => MAP.hood(bx, bz);
+export const hoodAt = (x, z) => MAP.hood(cl(Math.floor((x + HALFX) / PITCH), 0, NBX - 1), cl(Math.floor((z + HALFZ) / PITCH), 0, NBZ - 1));
+// ---- roads. d: 0 = east, 1 = south, 2 = west, 3 = north
+export const segKind = (t, i, j) => SEG[t + ',' + i + ',' + j] || null;   // 'road' | 'walk' | null
+export function hasRoad(i, j, d) { return (d === 0 ? segKind('h', i, j) : d === 1 ? segKind('v', i, j) : d === 2 ? segKind('h', i - 1, j) : segKind('v', i, j - 1)) === 'road'; }
+export const isCorner = (i, j) => hasRoad(i, j, 0) || hasRoad(i, j, 1) || hasRoad(i, j, 2) || hasRoad(i, j, 3);
+// every stretch of road: { t, i, j, kind, x0, z0, x1, z1 } (centre line, corner to corner)
+export function allSegs() {
+  if (!MAP.segs) MAP.segs = Object.keys(SEG).map(k => { const [t, a, b] = k.split(','), i = +a, j = +b; return { t, i, j, kind: SEG[k], x0: roadX(i), z0: roadZ(j), x1: roadX(t === 'h' ? i + 1 : i), z1: roadZ(t === 'v' ? j + 1 : j) }; });
+  return MAP.segs;
+}
+export const segDist = (s, x, z) => { const qx = cl(x, s.x0, s.x1), qz = cl(z, s.z0, s.z1); return Math.hypot(x - qx, z - qz); };
+// how many blocks of driving from every corner to corner (ti, tj), so cars can find their way around the mall, the river...
+export function hopsTo(ti, tj) {
+  const key = ti + ',' + tj; if (HOPS[key]) return HOPS[key];
+  const D = HOPS[key] = { [key]: 0 }, q = [[ti, tj]], dir = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+  while (q.length) { const [i, j] = q.shift(); for (let d = 0; d < 4; d++) if (hasRoad(i, j, d)) { const a = i + dir[d][0], b = j + dir[d][1], k = a + ',' + b; if (D[k] == null) { D[k] = D[i + ',' + j] + 1; q.push([a, b]); } } }
+  return D;
+}
+export function nearestCorner(x, z) {
+  let b = null, bd = 1e9;
+  for (let i = 0; i <= NBX; i++) for (let j = 0; j <= NBZ; j++) { if (!isCorner(i, j)) continue; const d = Math.hypot(roadX(i) - x, roadZ(j) - z); if (d < bd) { bd = d; b = [i, j]; } }
+  return b;
+}
+// ---- street names
+export function streetName(t, i, j) { const L = (t === 'v' ? MAP.ns[i] : MAP.ew[j]) || [], n = t === 'v' ? j : i; for (const [to, name] of L) if (n < to) return name; return ''; }
+// the street you're on (or the closest one). a = the way you're facing, which decides at a corner
+export function streetAt(x, z, a = 0) {
+  let b = null, bs = 1e9;
+  const ns = Math.abs(Math.cos(a)) > Math.abs(Math.sin(a));
+  for (const s of allSegs()) { const d = Math.max(0, segDist(s, x, z) - ROAD / 2 - 1) + ((s.t === 'v') === ns ? 0 : 0.5); if (d < bs) { bs = d; b = s; } }
+  return b ? streetName(b.t, b.i, b.j) : '';
+}
+useCity('riverside');
 
 // ---------------------------------------------------------------- tuning
 export const T = {
@@ -216,10 +227,10 @@ export const JOBS = [
   { id: 'pharmacy', name: 'PHARMACY BREAK-IN', lvl: 7, cred: 25, xp: 120, tier: 'm', desc: 'Night job. Pick the lock, grab the stock, watch the guards.' },
   { id: 'deal', name: 'THE BUY', lvl: 10, cred: 50, xp: 200, tier: 'm', desc: 'Watch ' + NAMES.fixer + '\'s back at a big buy. It might be a setup.' },
   { id: 'hit', name: 'THE HIT', lvl: 16, cred: 50, xp: 450, tier: 'b', desc: 'A contract from ' + NAMES.boss + '. The target has bodyguards and a car to run to. Silenced and no stars pays a bonus.' },
-  { id: 'container', name: 'CONTAINER HEIST', lvl: 18, cred: 50, xp: 450, tier: 'b', desc: 'One container in a Docks yard is full of money. You get the number. Cut it open and truck it out.' },
+  { id: 'container', name: 'CONTAINER HEIST', lvl: 18, cred: 50, xp: 450, tier: 'b', desc: 'One container in a Hunter Park yard is full of money. You get the number. Cut it open and truck it out.' },
   { id: 'armored', name: 'ARMORED TRUCK', lvl: 15, cred: 50, xp: 400, tier: 'b', desc: 'Stop an armored truck, deal with the guards, crack the back. Lose 4 stars.' },
   { id: 'jewelry', name: 'JEWELRY STORE', lvl: 20, cred: 50, xp: 500, tier: 'b', desc: 'Smash the display cases in the downtown jewelry store. The alarm goes off with the first one. Grab what you can.' },
-  { id: 'mansion', name: 'MANSION BURGLARY', lvl: 22, cred: 50, xp: 550, tier: 'b', desc: 'A Hills estate at night: the alarm panel, guards, a dog, a safe, and two paintings worth stealing.' },
+  { id: 'mansion', name: 'MANSION BURGLARY', lvl: 22, cred: 50, xp: 550, tier: 'b', desc: 'A Canyon Crest estate at night: the alarm panel, guards, a dog, a safe, and two paintings worth stealing.' },
   { id: 'cards', name: 'THE CARD GAME', lvl: 27, cred: 50, xp: 650, tier: 'b', desc: 'High-stakes poker in the golf club\'s back room. Stick up the table and take the pot. Their bodyguards are armed.' },
   { id: 'bank', name: 'THE BANK JOB', lvl: 25, cred: 50, xp: 1000, tier: 'b', desc: 'Hit the bank in ' + NAMES.hills + '. Stick up the lobby, drill the vault, lose 5 stars.' },
 ];
@@ -243,11 +254,11 @@ export const ONLINE = [
 // stash limit = twice what the next home up costs right now (moves with the housing market); the penthouse has no limit
 export const HOMES = {
   crashpad: { name: 'CRASH PAD', hood: 'flats', base: 0, next: 'studio', garage: 1, lvl: 1, free: true },
-  studio: { name: 'FLATS STUDIO', hood: 'flats', base: 15000, next: 'loft', garage: 2, lvl: 3 },
-  loft: { name: 'DOCKS LOFT', hood: 'docks', base: 40000, next: 'rowhouse', garage: 2, lvl: 6 },
-  rowhouse: { name: 'FLATS ROWHOUSE', hood: 'flats', base: 90000, next: 'penthouse', garage: 3, lvl: 10 },
+  studio: { name: 'LA SIERRA STUDIO', hood: 'flats', base: 15000, next: 'loft', garage: 2, lvl: 3 },
+  loft: { name: 'HUNTER PARK LOFT', hood: 'docks', base: 40000, next: 'rowhouse', garage: 2, lvl: 6 },
+  rowhouse: { name: 'LA SIERRA ROWHOUSE', hood: 'flats', base: 90000, next: 'penthouse', garage: 3, lvl: 10 },
   penthouse: { name: 'DOWNTOWN PENTHOUSE', hood: 'down', base: 2500000, next: 'mansion', garage: 6, lvl: 25 },
-  mansion: { name: 'HILLS MANSION', hood: 'hills', base: 10000000, next: null, garage: 10, lvl: 35 },
+  mansion: { name: 'CANYON CREST MANSION', hood: 'hills', base: 10000000, next: null, garage: 10, lvl: 35 },
 };
 // businesses: earn per real hour while you're away, up to cap hours. Upgrades: +50% each, 2 levels.
 export const BUSINESSES = {

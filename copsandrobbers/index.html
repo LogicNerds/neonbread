@@ -289,17 +289,20 @@ body[data-dev=touch] .ticker .run{font-size:34px}
 #tMap{background:transparent;border:0}
 #tMap.down{background:rgba(255,255,255,.12)}
 #tPhone{top:max(10px,env(safe-area-inset-top));left:calc(max(10px,env(safe-area-inset-left)) + 140px);width:48px;height:48px;font-size:7px;background:rgba(0,0,0,.25);border-color:rgba(125,255,138,.7)}
-#mapScr{background:rgba(4,6,14,.92);box-shadow:0 0 0 3000px rgba(4,6,14,.92)}
-.mapWrap{display:flex;gap:36px;align-items:center}
-#bigMap{width:1060px;height:673px;border:2px solid var(--line);border-radius:26px;image-rendering:pixelated;background:#0a0b10}
-.mapSide{width:760px;display:flex;flex-direction:column;align-items:flex-start;text-align:left}
-.mapSide h1{font-size:54px;margin-bottom:26px}
-.legend{display:grid;grid-template-columns:1fr 1fr;gap:16px 22px;font-size:27px;margin-bottom:24px}
-.legend div{display:flex;align-items:center;gap:16px}
-.legend i{display:inline-block;width:34px;height:34px;border-radius:8px;flex:none}
-.legend i.sm{width:18px;height:18px;margin:0 8px}
-.keys{font-size:25px;line-height:1.6;color:#c8cce0;margin-bottom:30px}
-#mapMenu{width:560px}
+/* the full map fills the whole window (it sits outside the scaled stage) */
+#mapFull{position:fixed;inset:0;z-index:30;display:none;background:#14161c;font-family:var(--cond);user-select:none;-webkit-user-select:none}
+#mapFull.on{display:block}
+#bigMap{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:crosshair}
+#mapKey{position:absolute;left:0;right:0;bottom:0;height:24px;display:flex;align-items:center;justify-content:space-between;gap:6px;padding:0 max(12px,env(safe-area-inset-right)) 0 max(12px,env(safe-area-inset-left));background:#14161c;color:#fff;font-weight:700;font-size:clamp(9px,1.55vw,16px);white-space:nowrap;pointer-events:none}
+#mapKey span{display:flex;align-items:center;gap:5px}
+#mapKey i{display:inline-block;width:.85em;height:.85em;border-radius:50%;flex:none}
+#mapKey i.sq{border-radius:2px;outline:1px solid rgba(255,255,255,.8)}
+#mapKey i.mine{border-radius:2px;border:2px solid var(--gold);box-sizing:border-box}
+.mapBtn{position:absolute;right:max(10px,env(safe-area-inset-right));width:44px;height:44px;border-radius:11px;border:1.5px solid rgba(255,255,255,.45);background:rgba(20,22,28,.84);color:#fff;font-family:var(--cond);font-weight:800;font-size:28px;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0 0 3px;touch-action:manipulation}
+.mapBtn:active{background:#3b4560}
+#mapX{top:max(10px,env(safe-area-inset-top));font-size:24px}
+#mapIn{bottom:86px}#mapOut{bottom:36px}
+#mapHint{position:absolute;left:50%;top:10px;transform:translateX(-50%);padding:5px 14px;border-radius:14px;background:rgba(10,12,18,.8);color:#ff8ae8;font-weight:700;font-size:13px;white-space:nowrap;pointer-events:none}
 .paw{width:26px;height:26px;fill:currentColor;display:block;pointer-events:none}
 #rotate{position:fixed;inset:0;z-index:999;display:none;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle,#101a3a 0%,#04040c 75%);text-align:center}
 #rotate.on{display:flex}
@@ -1888,6 +1891,7 @@ body.playing #view{cursor:crosshair}
 <canvas id="hud"></canvas>
 <div id="loading"><img src="logo.svg" alt="COPS &amp; ROBBERS"><span>LOADING THE CITY...</span></div>
 <div id="rotate"><div class="ph"></div><p>ROTATE YOUR PHONE.<br>THE CITY'S SIDEWAYS.</p></div>
+<div id="mapFull"><canvas id="bigMap"></canvas><div id="mapHint"></div><button class="mapBtn" id="mapX" aria-label="Close the map">&#10005;</button><button class="mapBtn" id="mapIn" aria-label="Zoom in">+</button><button class="mapBtn" id="mapOut" aria-label="Zoom out">&minus;</button><div id="mapKey"></div></div>
 <div id="touch">
   <div id="tLeft"></div><div id="tRight"></div>
   <div id="tRing"></div><div id="tKnob"></div>
@@ -1932,28 +1936,7 @@ body.playing #view{cursor:crosshair}
       <div class="cols"><div class="col"><h2>HOMES</h2><div class="menu" id="mkHomes"></div></div><div class="col"><h2>BUSINESSES</h2><div class="menu" id="mkBiz"></div></div></div>
       <div class="note" id="mkNote"></div><div class="menu" id="mkMenu"></div></div>
   </div>
-  <div class="screen" id="mapScr">
-    <div class="mapWrap"><canvas id="bigMap" width="1100" height="698"></canvas>
-      <div class="mapSide"><h1>MAP</h1>
-        <div class="legend">
-          <div><i style="background:#ff3a3a"></i>ROB IT</div>
-          <div><i style="background:#3a7aff"></i>FOR SALE</div>
-          <div><i style="background:#3a7aff;outline:5px solid #ff3a3a"></i>FOR SALE OR ROB IT</div>
-          <div><i style="background:#ffd23a"></i>YOURS</div>
-          <div><i style="background:#3adf5a"></i>SELL HERE</div>
-          <div><i style="background:#6a6a70"></i>CLOSED FOR NOW</div>
-          <div><i style="background:#ffffff"></i>HOSPITAL</div>
-          <div><i class="sm" style="background:#a8e0a0"></i>CORNER BUYER</div>
-          <div><i class="sm" style="background:#ffd23a"></i>JOB</div>
-          <div><i class="sm" style="background:#3ae0ff"></i>OPPORTUNITY</div>
-          <div><i class="sm" style="background:#ff4adf"></i>YOUR MARKER</div>
-        </div>
-        <div class="keys" id="mapHint" style="color:#ff8ae8"></div>
-        <div class="keys">S STORE (SNACKS) &nbsp; $ SHOP (ROB ONLY)<br>R PHARMACY &nbsp; H HOME &nbsp; + HOSPITAL<br>F FOOD (PIZZA, DINER, TACOS) &nbsp; L LAUNDROMAT<br>W CAR WASH &nbsp; P PAWN SHOP &nbsp; A AUTO BODY<br>T GOLF CLUB &nbsp; N NIGHTCLUB &nbsp; B BANK<br>C CHOP SHOP (CARS) &nbsp; G FENCE (GUNS)</div>
-        <div class="menu" id="mapMenu"></div>
-      </div>
-    </div>
-  </div>
+  <div class="screen" id="mapScr"></div>
   <div class="screen dim" id="pause">
     <h1>PAUSED</h1>
     <div class="note" id="pauseNote" style="margin:0 0 26px"></div>
