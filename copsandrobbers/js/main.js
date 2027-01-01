@@ -13,6 +13,7 @@ import { JOB_DEFS, MX, cleanupJob, clearMarks, jobInfo, jobAvail } from './jobs.
 import { updateOpps, clearOpp, oppActions, oppEnterCar } from './opps.js';
 import { buildRooms, updateRoom, roomAI, roomHit, resetRoom } from './interior.js';
 import { buildHomes, enterHomeRoom, clearHomeRoom, updateHome, swimIn } from './home.js';
+import { startSales, startSpree, salesLock, spreeLock, updateRoute, skipStop, quitRoute, routeLostRows, dropRoute } from './routes.js';
 import { playPool, playGolf } from './minigames.js';
 import { newSave, loadSave, writeSave, hasSave, signedIn } from './save.js';
 import { addXP, addCred, credBand, rankName, pay, canPay, wealth, stashCap, stashCapFor, tickMarkets, tickRaids, homePrice, homeSellPrice, sellPrice, buyPrice, drugOpen, soldText, bizEarned, bizRate, collectBiz, bizUpCost } from './economy.js';
@@ -103,6 +104,7 @@ function loop(now) {
       if (G.coverT > 0) { G.coverT -= dt; if (G.coverT <= 0) endCover(false); }
       if (!(G.inside && G.inside.home)) tickClock(dt);
       if (G.mission && G.mission.def.update) G.mission.def.update(G.mission, dt);
+      if (G.route) updateRoute();
       updateOpps(dt);
       if (G.pin) { animMarker(G.pin.m, G.t); const pl = G.player, px = pl.car ? pl.car.x : pl.x, pz = pl.car ? pl.car.z : pl.z; G.pin.m.userData.beam.visible = dist2(px, pz, G.pin.x, G.pin.z) > 25; }
       for (const k of G.markers) { animMarker(k.m, G.t); const pl = G.player, px = pl.car ? pl.car.x : pl.x, pz = pl.car ? pl.car.z : pl.z; k.m.userData.beam.visible = dist2(px, pz, k.x, k.z) > 25; }
@@ -167,7 +169,7 @@ function onCrime(type) { const r = CRIME_REWARD[type]; if (!r) return; addXP(r[0
 function titleScreen() {
   G.mode = 'title'; releaseLock(); if (G.opp) clearOpp(); resetRoom();
   if (window.NBA) NBA.quit();
-  Snd.setSiren(0, 0); Snd.setEngine(false); stopAlarms(); Snd.playTrack('title');
+  Snd.setSiren(0, 0); Snd.setEngine(false); stopAlarms(); dropRoute(); Snd.playTrack('title');
   hideTouch();
   show('title');
   const has = hasSave(), items = [];
@@ -235,7 +237,7 @@ function setupWorld() {
   resetRoom(); clearWorld(); clearDecals(); clearMarks(); setPin(null);
   if (G.save.clock == null) G.save.clock = 8;   // a new game starts at 8 AM
   lastDay = -1; tickClock(0);
-  G.mission = null; G.heat = 0; G.t = 0; G.heatFloor = 0; G.pendingCrossed = false;
+  dropRoute(); G.mission = null; G.heat = 0; G.t = 0; G.heatFloor = 0; G.pendingCrossed = false;
   const P = homePlace(G.save.home);
   if (G.player) { R.scene.remove(G.player.m.root); disposeGroup(G.player.m.root); }
   makePlayer(P.x, P.z, P.a);
@@ -590,11 +592,14 @@ function jobsMenu(back, foc) {
   jobsBack = back;
   const mine = JOBS.filter(j => s.level >= j.lvl).sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier] || a.lvl - b.lvl);
   for (const j of mine) {
-    const it = { label: j.name, dis: !!jobLock(j) || !!G.mission, action: () => startJob(j.id), sub: () => jobLock(j) || TIER_NAME[j.tier] + ' · ' + j.desc + ' (DONE ' + (s.jobs[j.id] || 0) + 'x)' };
+    const it = { label: j.name, dis: !!jobLock(j) || !!G.mission || !!G.route, action: () => startJob(j.id), sub: () => jobLock(j) || TIER_NAME[j.tier] + ' · ' + j.desc + ' (DONE ' + (s.jobs[j.id] || 0) + 'x)' };
     items.push(it);
   }
   const bank = jobInfo('bank');
   if (s.level >= bank.lvl && s.cred >= bank.cred && !s.drill) items.push({ label: 'BUY THE DRILL FROM ' + NAMES.fixer + '  ' + fmt$(DRILL_PRICE), sub: 'YOU NEED IT FOR THE BANK JOB. YOU KEEP IT.', cls: 'alt', action: () => buy(DRILL_PRICE, () => { s.drill = true; }, () => jobsMenu(back, items.length)) });
+  // side routes: not jobs (no cool-off, no bonus), just a marked route
+  items.push({ label: 'SALES ROUTE', sub: () => salesLock() || 'HIT EVERY BUYER CORNER IN TOWN, NEAREST FIRST. BUYERS COME OUT FOR YOU DAY OR NIGHT', dis: !!salesLock(), action: () => startRoute(startSales) });
+  items.push({ label: 'ROBBERY SPREE', sub: () => spreeLock() || '4 SPOTS TO ROB, ONE IN EACH HOOD. GO HOME TO LOSE THE HEAT ANY TIME', cls: 'red', dis: !!spreeLock(), action: () => startRoute(startSpree) });
   items.push({ label: 'CALL ' + NAMES.rival, sub: 'TIP HIM OFF FOR CASH, OR PAY HIM TO MAKE YOUR HEAT GO AWAY', cls: 'alt', action: () => handler(() => jobsMenu(back)) });
   const next = JOBS.filter(j => j.lvl > s.level).sort((a, b) => a.lvl - b.lvl)[0];
   const ready = mine.filter(j => !jobLock(j)).length;
@@ -612,8 +617,25 @@ function jobsMenu(back, foc) {
     refresh('listMenu'); $('listInfo').innerHTML = info();
   }, 1000);
 }
+function startRoute(fn) {
+  if (G.mission || G.route) return;
+  clearOpp(); hideScreens();
+  if (atHome()) leaveHome(); else startPlay();
+  fn();
+}
+// the end of a route: what you sold / robbed, and the total
+G.onRouteEnd = res => {
+  writeSave(G.inside ? null : { x: G.player.x, z: G.player.z, a: G.player.a });
+  G.mode = 'over'; releaseLock(); hideTouch();
+  show('result');
+  $('resTitle').textContent = res.title; $('resTitle').className = 'endTitle ' + (res.gold ? 'gold' : 'orange');
+  $('resMsg').textContent = res.name;
+  $('resStats').innerHTML = res.rows.map(r => row(r[0], r[1])).join('');
+  menu('resMenu', [{ label: 'KEEP PLAYING', action: startPlay }]);
+};
 function startJob(id) {
   const def = JOB_DEFS[id]; if (!def || G.mission) return;
+  if (G.route) { toast('FINISH YOUR ROUTE FIRST (OR QUIT IT FROM PAUSE)', '#ffd23a'); return; }
   clearOpp();
   const M = { def, id, owned: [], objective: '', stage: 0, t: 0 };
   M.actions = () => def.actions ? def.actions(M) : [];
@@ -968,13 +990,14 @@ function pause() {
     { label: 'PHONE', action: phone },
   ];
   if (G.mission) items.push({ label: 'QUIT THIS JOB', cls: 'red', action: () => { endJob(); resume(); } });
+  if (G.route) { items.push({ label: G.route.kind === 'sales' ? 'SKIP THIS CORNER' : 'SKIP THIS SPOT', action: () => { skipStop(); if (G.route) resume(); } }); items.push({ label: G.route.kind === 'sales' ? 'QUIT THE SALES ROUTE' : 'QUIT THE SPREE', cls: 'red', action: quitRoute }); }
   // music <-> sound fx balance: arrows / left-right step it, tap or drag the bar to set it
   items.push({ wide: false, cls: 'mixRow', label: () => 'MUSIC <i class="mix noclick"><i class="mixFill" style="width:' + ((Snd.mix + 1) * 50) + '%"></i><i class="mixKnob" style="left:' + ((Snd.mix + 1) * 50) + '%"></i></i> SFX', left: () => Snd.setMix(Snd.mix - 0.1), right: () => Snd.setMix(Snd.mix + 0.1) });
-  items.push({ label: 'QUIT TO TITLE', cls: 'red', action: () => { if (G.mission) endJob(); titleScreen(); } });
+  items.push({ label: 'QUIT TO TITLE', cls: 'red', action: () => { if (G.mission) endJob(); dropRoute(); titleScreen(); } });
   menu('pauseMenu', items, { back: resume });
   sideIcons('pause', 'pauseMenu', 'pauseIcons', pause, resume);   // account, full screen, sound, gore on the right
 
-  $('pauseNote').textContent = G.mission ? 'JOB: ' + jobInfo(G.mission.id).name : '';
+  $('pauseNote').textContent = G.mission ? 'JOB: ' + jobInfo(G.mission.id).name : G.route ? (G.route.kind === 'sales' ? 'SALES ROUTE' : 'ROBBERY SPREE') : '';
   $('pauseHelp').innerHTML = helpText();
 }
 function helpText() {
@@ -1010,6 +1033,7 @@ function over(kind) {
     };
     const bailout = kind === 'busted' && s.copTrust >= 20;
     const finish = lost => {
+      lost += routeLostRows().map(r => row(r[0], r[1])).join('');   // a sales route / spree ends here
       writeSave();
       if (G.mission) { const M = G.mission; M.lost = lost; failJob(M, kind === 'wasted' ? 'YOU DIED. THE STASH AT HOME IS SAFE.' : 'BUSTED. THE STASH AT HOME IS SAFE.', kind === 'wasted' ? 'WASTED' : 'BUSTED'); return; }
       G.mode = 'over'; releaseLock(); hideTouch();

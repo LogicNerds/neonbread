@@ -571,6 +571,7 @@ function payout() {
   if (I.robbed) return;
   I.robbed = true; I.rob = null;
   const pr = ROB_PAY[I.kind] || ROB_PAY.store, amt = I.opt.payout || irand(pr[0], pr[1]);
+  I.take = amt;
   G.save.cash += amt; toast('REGISTER EMPTIED +' + fmt$(amt), '#7dff8a'); Snd.sfx('cash');
   G.stats.stores = (G.stats.stores || 0) + 1;
   if (G.onCrime) G.onCrime('store');

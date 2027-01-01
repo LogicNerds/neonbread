@@ -11,6 +11,7 @@ import { roomActions, enterRoom } from './interior.js';
 import { homeActions } from './home.js';
 import { sellPrice, homePrice, bizEarned, canPay, pay, level, carrying, wantFor, recordSale } from './economy.js';
 import { HOMES, BUSINESSES, ROB_BIZ } from './config.js';
+import { routeActions, routeCorner, routeSale, routeRobbed } from './routes.js';
 import { setHeat, fire, hurtPlayer, hitPerson, crime, heatLevel, scare, toast, ejectDriver, moveCar, addPerson, randomLook, vol, damageCar, onHeatClear, HEAT, lure } from './world.js';
 
 const fwd = a => [Math.sin(a), Math.cos(a)];
@@ -106,6 +107,7 @@ function findTarget(range, inCar) {
 function interactions() {
   const pl = G.player, out = [];
   if (G.mission && G.mission.actions) for (const a of G.mission.actions()) if (a) out.push(a);
+  if (G.route) for (const a of routeActions()) out.push(a);
   if (G.oppActions) for (const a of G.oppActions()) if (a) out.push(a);
   if (G.inside) return out.concat(G.inside.home ? homeActions() : roomActions());
   if (pl.car) {
@@ -267,6 +269,7 @@ function sellTo(p) {
   crime('sale', p.x, p.z);
   G.stats.sales = (G.stats.sales || 0) + 1;
   if (p.sold >= 3) { p.kind = 'ped'; p.state = 'walk'; p.home = null; const b = p.spot; if (b) b.cool = G.t + 150; toast('THAT BUYER\'S DONE FOR NOW', '#bbbbbb'); }
+  routeSale(k, price, p);
   if (G.onSale) G.onSale();
 }
 // random people pay a bit less than corner buyers, and saying no can go badly for you
@@ -292,6 +295,7 @@ function offer(p) {
     G.save.product[k]--; G.save.cash += price; recordSale(k);
     toast(pick(['"YEAH, ALRIGHT."', '"FINALLY. YES."', '"KEEP IT QUIET."']) + ' SOLD ' + PRODUCT[k].one + ' +' + fmt$(price), '#7dff8a'); Snd.sfx('cash');
     crime('sale', p.x, p.z); G.stats.sales = (G.stats.sales || 0) + 1;
+    routeSale(k, price, p);
     if (G.onSale) G.onSale();
     back(1200);
     return;
@@ -345,7 +349,7 @@ function enterPlace(t) {
   const P = t.place;
   enterRoom(t.kind, P, {
     guards: t.guards, bizId: t.biz || null,
-    onRobbed: () => { P.cool = G.t + 300; if (!G.mission) onHeatClear(() => { if (!G.mission && G.autosave) G.autosave('ROBBERY DONE'); }); },
+    onRobbed: I => { P.cool = G.t + 300; routeRobbed(P, I && I.take); if (!G.mission) onHeatClear(() => { if (!G.mission && G.autosave) G.autosave('ROBBERY DONE'); }); },
   });
 }
 
@@ -542,7 +546,8 @@ export function updateBuyers(dt) {
   for (const b of CITY.buyers) {
     const d = dist(px, pz, b.x, b.z);
     if (b.p && (b.p.dead || !G.peds.includes(b.p) || b.p.kind !== 'buyer')) b.p = null;
-    if (!b.p && d < 80 && d > 30 && !(b.cool > G.t) && !G.night) {
+    // a corner on your sales route always has a buyer, day or night
+    if (!b.p && (routeCorner(b) ? d < 120 : d < 80 && d > 30 && !(b.cool > G.t) && !G.night)) {
       b.p = addPerson('buyer', b.x, b.z, Object.assign(randomLook(), { top: 'hoodie' }), { state: 'stand', home: [b.x, b.z] });
       b.p.down = b.down; b.p.hood = b.hood; b.p.spot = b; b.p.faceP = true;
     }

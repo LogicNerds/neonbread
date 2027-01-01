@@ -216,7 +216,7 @@ export function updateOpps(dt) {
   if (!G.save || G.inside) return;
   const O = G.opp;
   if (!O) {
-    if (G.mission) return;
+    if (G.mission || G.route) return;
     nextT -= dt; if (nextT > 0) return;
     nextT = rand(180, 300);
     spawn(pick(Object.keys(KINDS)));
