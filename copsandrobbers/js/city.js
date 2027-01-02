@@ -770,10 +770,10 @@ function buildSpecial(name, bx, bz, ix0, iz0, ix1, iz1, mb, signs) {
     gas: { w: 14, d: 10, h: 5, mat: 'stucco', tint: '#e8e8e0', sign: null, back: 4, trim: 2 },   // set back from the street, with pumps out front (buildPumps)
     motel: { w: 22, d: 10, h: 7, mat: 'stucco', tint: '#d8c8a0', sign: ['KNOCKERS\nMOTEL', '#1a3a5a', '#ff8a3a'], glass: 'VACANCY' },
     speedwash: { w: 18, d: 12, h: 6, mat: 'stucco', tint: '#f0e8a0', sign: ['SPEED WASH', '#e8c030', '#1a1a1a'] },
-    checks: { w: 12, d: 10, h: 7, mat: 'stucco', tint: '#e8e8d8', sign: ['CASH ME\nOUTSIDE', '#1a6a2a', '#ffffff'] },
-    sneakers: { w: 16, d: 12, h: 9, mat: 'glass', tint: '#f4f4f4', sign: ['KICK IT', '#0a0a0a', '#ffffff'] },
+    checks: { w: 12, d: 10, h: 7, mat: 'stucco', tint: '#e8e8d8', sign: ['CASH ME\nOUTSIDE', '#1a6a2a', '#ffffff'], glass: 'CHECKS CASHED' },
+    sneakers: { w: 16, d: 12, h: 9, mat: 'glass', tint: '#f4f4f4', sign: ['KICK IT', '#0a0a0a', '#ffffff'], glass: 'SNEAKERS' },
     sportsbar: { w: 18, d: 14, h: 7, mat: 'brick', tint: '#b89888', sign: ['SPORTS BAR', '#0a2a5a', '#ffd23a'] },
-    dispensary: { w: 16, d: 12, h: 7, mat: 'stucco', tint: '#f4f8f0', sign: ['JUANA SMOKE', '#1a5a2a', '#c8ff8a'] },
+    dispensary: { w: 16, d: 12, h: 7, mat: 'stucco', tint: '#f4f8f0', sign: ['JUANA SMOKE', '#1a5a2a', '#c8ff8a'], glass: 'DISPENSARY' },
     gold: { w: 12, d: 10, h: 8, mat: 'tower', tint: '#e8e0c8', sign: ['WE BUY GOLD', '#1a1a1a', '#e8c030'] },
   }[name] || { w: 12, d: 10, h: 6, mat: hoodOf(bx, bz) === 'flats' ? 'brick' : 'stucco', tint: '#e0d8d0', sign: ['DAY n NITE', '#c81e1e', '#ffffff'] };
   const cxm = (ix0 + ix1) / 2, czm = (iz0 + iz1) / 2;
