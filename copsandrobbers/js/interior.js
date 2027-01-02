@@ -348,7 +348,7 @@ for (const k in ROB_BIZ) ROB_PAY[k] = ROB_BIZ[k].rob;
 const ROOM_H = 4;
 export function buildRooms() {
   const floor = new THREE.MeshLambertMaterial({ map: tileTex(), vertexColors: true });
-  const walls = new THREE.MeshLambertMaterial({ map: TEX.stucco, vertexColors: true });
+  const walls = new THREE.MeshLambertMaterial({ map: TEX.wall, vertexColors: true });
   for (const k in ROOMS) {
     const rm = ROOMS[k], ox = rm.ox, oz = rm.oz, hw = rm.w / 2, hd = rm.d / 2, t = 0.3, WALL_H = rm.h || ROOM_H;
     const fb = new MB(), wb = new MB(), pb = new MB();
@@ -432,7 +432,7 @@ export function buildRooms() {
     }
     // a drinks cooler in the store
     if (k === 'store') cut(4.8, 7.9, 1.6, (a, b) => prop('cooler', a, -hd + 0.1, b, -hd + 1, 2.3, q => { q.box(ox + a, 0, oz - hd + 0.1, ox + b, 2.3, oz - hd + 1.0, '#c8d8e8'); q.box(ox + a + 0.08, 0.2, oz - hd + 1.0, ox + b - 0.08, 2.2, oz - hd + 1.02, '#6a9ac8'); }));
-    R.scene.add(new THREE.Mesh(fb.geo(), floor), new THREE.Mesh(pb.geo(), VC)); if (!wb.empty) R.scene.add(new THREE.Mesh(wb.geo(), walls));
+    const fm = new THREE.Mesh(fb.geo(), floor), pm = new THREE.Mesh(pb.geo(), VC); fm.receiveShadow = pm.receiveShadow = true; R.scene.add(fm, pm); if (!wb.empty) R.scene.add(new THREE.Mesh(wb.geo(), walls));
   }
 }
 
@@ -500,7 +500,7 @@ function fixture(pb, ox, oz, x0, z0, x1, z1, type) {
   } else if (type === 'bench') {
     pb.box(X0, 0.38, Z0, X1, 0.48, Z1, '#a87444'); for (const x of [X0 + 0.15, X1 - 0.27]) pb.box(x, 0, Z0 + 0.08, x + 0.12, 0.38, Z1 - 0.08, '#3a3a40');
   } else if (type === 'planter') {
-    pb.box(X0, 0, Z0, X1, 0.6, Z1, '#8a6a4a'); pb.box(X0 + 0.1, 0.6, Z0 + 0.1, X1 - 0.1, 1.1, Z1 - 0.1, '#2e6a30'); pb.box(X0 + 0.3, 1.1, Z0 + 0.3, X1 - 0.3, 2, Z1 - 0.3, '#3a7a3a');
+    pb.box(X0, 0, Z0, X1, 0.6, Z1, '#8a6a4a'); { const x = (X0 + X1) / 2, z = (Z0 + Z1) / 2, r = (X1 - X0) / 2; pb.ball(x, 0.75, z, r * 0.95, 0.4, r * 0.95, '#4a8a3a', 1, 0.2); pb.ball(x, 1.35, z, r * 0.7, 0.65, r * 0.7, '#569a44', 1, 0.2); }
   } else if (type === 'kiosk') {   // a little cart selling phone cases and sunglasses
     pb.box(X0, 0, Z0, X1, 1, Z1, '#5a4a7a'); pb.box(X0 - 0.05, 1, Z0 - 0.05, X1 + 0.05, 1.08, Z1 + 0.05, '#e8e0f0'); for (const [x, z] of [[X0, Z0], [X1 - 0.08, Z0], [X0, Z1 - 0.08], [X1 - 0.08, Z1 - 0.08]]) pb.box(x, 1.08, z, x + 0.08, 2.3, z + 0.08, '#c8c8d0'); pb.box(X0 - 0.15, 2.3, Z0 - 0.15, X1 + 0.15, 2.5, Z1 + 0.15, pick(['#e03a6a', '#2a9ad8']));
     for (let x = X0 + 0.15; x < X1 - 0.2; x += 0.32) for (let z = Z0 + 0.15; z < Z1 - 0.2; z += 0.4) pb.box(x, 1.08, z, x + 0.2, 1.2 + Math.random() * 0.25, z + 0.24, pick(['#ff5ac8', '#5ad8ff', '#ffe04a', '#1a1a1e', '#8aff6a']));

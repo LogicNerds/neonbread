@@ -13,8 +13,8 @@ import { In } from './input.js';
 
 const fwd = a => [Math.sin(a), Math.cos(a)];
 // light textures (the room colors tint them): plaster, brick, wood planks, carpet, concrete, tile
-function ctex(w, h, draw) { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; return t; }
-const noise = (g, w, h, n, cols) => { for (let i = 0; i < n; i++) { g.fillStyle = cols[i % cols.length]; g.fillRect(Math.random() * w | 0, Math.random() * h | 0, 1, 1); } };
+function ctex(w, h, draw) { const c = document.createElement('canvas'); c.width = w * 8; c.height = h * 8; const g = c.getContext('2d'); g.scale(8, 8); draw(g, w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; return t; }
+const noise = (g, w, h, n, cols) => { for (let i = 0; i < n * 12; i++) { g.fillStyle = cols[i % cols.length]; const s = 0.15 + Math.random() * 0.3; g.fillRect(Math.random() * w, Math.random() * h, s, s); } };
 let HT = null;
 function homeTex() {
   if (HT) return HT;
@@ -189,8 +189,8 @@ export function buildHomes() {
     addCol(ox + fd[0] - fd[2] / 2, oz + fd[1] + 0.13, ox + fd[0] + fd[2] / 2, oz + fd[1] + 0.3, 2.6);
     for (const f of H.furn) furniture(pb, ox, oz, H, f);
     for (const s of H.slots) { pb.box(ox + s.x - 1.5, 0.004, oz + s.z - 2.9, ox + s.x - 1.4, 0.01, oz + s.z + 2.9, '#e8e8e0'); pb.box(ox + s.x + 1.4, 0.004, oz + s.z - 2.9, ox + s.x + 1.5, 0.01, oz + s.z + 2.9, '#e8e8e0'); }
-    for (const k in fbs) R.scene.add(new THREE.Mesh(fbs[k].geo(), mat(k)));
-    R.scene.add(new THREE.Mesh(wb.geo(), mat(WALLT[id] || 'plaster')), new THREE.Mesh(pb.geo(), VC));
+    for (const k in fbs) { const m = new THREE.Mesh(fbs[k].geo(), mat(k)); m.receiveShadow = true; R.scene.add(m); }
+    R.scene.add(new THREE.Mesh(wb.geo(), mat(WALLT[id] || 'plaster')), Object.assign(new THREE.Mesh(pb.geo(), VC), { receiveShadow: true }));
   }
 }
 // car spots: one row along the back wall facing out, a second row along the front if there are more
@@ -241,7 +241,7 @@ function furniture(pb, ox, oz, H, [type, a0, b0, a1, b1, col]) {
     case 'board': box(X0, 1.1, Z0, X1, 2.1, Z1, '#8a6a3a'); for (let i = 0; i < 5; i++) box(X0 + 0.15 + i * (X1 - X0 - 0.3) / 5, 1.3 + (i % 2) * 0.35, Z0 - 0.02, X0 + 0.15 + i * (X1 - X0 - 0.3) / 5 + 0.22, 1.6 + (i % 2) * 0.35, Z0, ['#f4f0d8', '#ffd23a', '#f4f0d8', '#ff8a8a', '#f4f0d8'][i]); break;
     case 'toilet': box(X0, 0, Z0, X1, 0.45, Z1, '#f4f4f8'); box(X0, 0.45, Z0, X1, 0.9, Z0 + 0.2, '#f4f4f8'); col1(0.5); break;
     case 'sink': box(X0, 0, Z0, X1, 0.86, Z1, '#e8e8ec'); box(X0 + 0.1, 0.86, Z0 + 0.05, X1 - 0.1, 0.88, Z1 - 0.05, '#9ac0d8'); col1(0.9); break;
-    case 'plant': box(X0 + 0.1, 0, Z0 + 0.1, X1 - 0.1, 0.5, Z1 - 0.1, '#8a5a3a'); box(X0, 0.5, Z0, X1, 1.5, Z1, '#2a7a3a'); box(X0 + 0.15, 1.5, Z0 + 0.15, X1 - 0.15, 1.9, Z1 - 0.15, '#3a9a4a'); col1(1); break;
+    case 'plant': box(X0 + 0.1, 0, Z0 + 0.1, X1 - 0.1, 0.5, Z1 - 0.1, '#8a5a3a'); pb.ball(cx, 0.95, cz, (X1 - X0) * 0.55, 0.55, (Z1 - Z0) * 0.55, '#4a8a3a', 1, 0.25); pb.ball(cx, 1.5, cz, (X1 - X0) * 0.38, 0.42, (Z1 - Z0) * 0.38, '#569a44', 1, 0.25); col1(1); break;
     case 'pooltable': box(X0, 0.74, Z0, X1, 0.86, Z1, '#5a3a24'); box(X0 + 0.15, 0.86, Z0 + 0.15, X1 - 0.15, 0.88, Z1 - 0.15, '#1e6a3a'); box(cx - 0.5, 0, cz - 0.4, cx + 0.5, 0.74, cz + 0.4, '#3a2a1e');
       for (let i = 0; i < 6; i++) box(X0 + 0.6 + i * 0.2, 0.88, cz - 0.06 + (i % 2) * 0.12, X0 + 0.72 + i * 0.2, 0.98, cz + 0.06 + (i % 2) * 0.12, ['#e8c030', '#2a6ab8', '#c81e1e', '#8a2a8a', '#ff8a2a', '#1a1a1a'][i]);
       box(X1 - 0.6, 0.88, cz - 0.06, X1 - 0.48, 0.98, cz + 0.06, '#f4f4f4'); col1(0.9); break;

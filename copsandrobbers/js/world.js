@@ -1,6 +1,6 @@
 // Everyone in the city: pedestrians, traffic, parked cars, cops, the rival, gangs.
 // Movement, collisions, AI, shooting, damage, gore, pickups, explosions and Heat.
-import { THREE, R, makePerson, animPerson, setHandsUp, makeCar, burst, tracer, flash, bloodPool, burnCar, disposeGroup } from './gfx.js';
+import { THREE, R, makePerson, animPerson, setHandsUp, crouch, makeCar, burst, tracer, flash, bloodPool, burnCar, disposeGroup } from './gfx.js';
 import { CITY, pushOut, rayHit, colsNear, groundY, onWalk, inCourt, viaGate, clearOfPosts } from './city.js';
 import { mallOpen, mallCrowd, NBX, NBZ, HALFX, HALFZ, hoodAt, ROAD, PITCH, LANE, roadX, roadZ, hasRoad, allSegs, segDist, hopsTo, nearestCorner, T, CARS, TRAFFIC_TYPES, CAR_COLORS, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, WEAPONS, CRIME, NAMES, ARSENAL_MAX, SILENCED } from './config.js';
 import { G, rand, irand, pick, clamp, dist, dist2, angWrap, angTo } from './state.js';
@@ -677,9 +677,9 @@ function updatePerson(p, dt) {
   // don't walk through the player
   if (!pl.car && !pl.dead) { const d2p = dist2(p.x, p.z, pl.x, pl.z); if (d2p < 0.49 && d2p > 0.0001) { const d = Math.sqrt(d2p), k = (0.7 - d) / d * 0.5; p.x += (p.x - pl.x) * k; p.z += (p.z - pl.z) * k; } }
   p.y = groundY(p.x, p.z);
-  if (p.state === 'march') { p.ph += dt * 7; animPerson(m, p.ph, clamp(p.spd / 4, 0, 1), 0, 0); m.armL.rotation.set(Math.PI * 0.95, 0, 0.2); m.armR.rotation.set(Math.PI * 0.95, 0, -0.2); }   // walking with his hands up
+  if (p.state === 'march') { p.ph += dt * 7; animPerson(m, p.ph, clamp(p.spd / 4, 0, 1), 0, 0); m.armL.rotation.set(Math.PI * 0.95, 0, 0.2); m.armR.rotation.set(Math.PI * 0.95, 0, -0.2); if (m.elL) m.elL.rotation.x = m.elR.rotation.x = 0; }   // walking with his hands up
   else if (p.state === 'handsup') setHandsUp(m);
-  else if (p.state === 'cower') { setHandsUp(m); m.legL.rotation.x = m.legR.rotation.x = -1.4; m.body.position.y = -0.42; }
+  else if (p.state === 'cower') crouch(m);
   else { p.ph += dt * (p.spd > 3 ? 11 : 7); animPerson(m, p.ph, clamp(p.spd / 4, 0, 1), p.aim, p.punch); }
   m.root.position.set(p.x, p.y, p.z); m.root.rotation.y = p.a;
 }

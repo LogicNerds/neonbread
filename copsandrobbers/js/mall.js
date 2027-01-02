@@ -178,7 +178,7 @@ const clearLot = (x, z, r) => { for (const c of G.cars.slice()) if (c.lot && dis
 const mallDoor = () => CITY.places.mall;
 const atDoor = () => !G.inside && !G.player.car && near(mallDoor().x, mallDoor().z, 3.4);
 const SEC = () => ({ gender: 'm', skin: pick(['#f1c9a5', '#c68a5e', '#7a4a2a', '#e0ac82']), hair: 'short', hairCol: '#1a1410', shirt: '#5a6a5a', pants: '#2a302a', hat: 'cap', capCol: '#3a443a' });
-function bagOn(p, col) { const b = new MB(); b.box(-0.2, -0.95, -0.12, 0.2, -0.62, 0.14, col || '#2a5a3a'); b.box(-0.06, -0.62, -0.02, 0.06, -0.56, 0.02, '#1a1a1e'); const m = new THREE.Mesh(b.geo(), VC); p.m.armL.add(m); return m; }
+function bagOn(p, col) { const b = new MB(); b.box(-0.2, -0.95, -0.12, 0.2, -0.62, 0.14, col || '#2a5a3a'); b.box(-0.06, -0.62, -0.02, 0.06, -0.56, 0.02, '#1a1a1e'); const m = new THREE.Mesh(b.geo(), VC); p.m.holdL.add(m); return m; }
 
 // ---------------------------------------------------------------- THE TAIL (small)
 // Somebody's carrying a bag that isn't his. Follow him through the crowd without getting made, then take it off him in the lot.

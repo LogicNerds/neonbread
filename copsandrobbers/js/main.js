@@ -1,6 +1,6 @@
 // COPS AND ROBBERS — Neon Bread Studios. Open world (Dec 26 2026): no story, no ending.
 // Boot, main loop, screens (title, creator, home, phone, shops, property, market), saving, jobs, penalties.
-import { THREE, R, initRenderer, resize, buildTextures, initFX, updateFX, clearDecals, setDaylight, dayOf, animMarker, makeMarker, disposeGroup } from './gfx.js';
+import { THREE, R, initRenderer, resize, buildTextures, initFX, updateFX, clearDecals, setDaylight, dayOf, updateLight, tuneGfx, cycleGfx, gfxLabel, animMarker, makeMarker, disposeGroup } from './gfx.js';
 import { buildCity, CITY } from './city.js';
 import { G, $, fmt$, hpMax, isCoarse, dist2, lsGet, lsSet, pick, irand, rand, dist, angTo } from './state.js';
 import { NAMES, GORE_KEY, GAME_ID, WEAPONS, TOOLS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, DRUG_KEYS, BIZ_CAP_HOURS, CRED, xpFor, HOODS, HOOD_NAME, MAP, ARSENAL_MAX, HOT_SELL, HOT_CLEAN, PAWN_HOT, SILENCER_PRICE, BOTTLE_PACK, DRILL_PRICE, BANK_COOLDOWN, JOB_CD, FOOD, SNACKS, SNACK_MAX, HOSPITAL_PRICE, HALFX, HALFZ } from './config.js';
@@ -75,7 +75,8 @@ function layout() {
 let last = performance.now(), titleT = 0, slowT = 0, squadT = 120;
 function loop(now) {
   requestAnimationFrame(loop);
-  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  const raw = (now - last) / 1000, dt = Math.min(0.05, raw); last = now;
+  if (G.mode === 'play') tuneGfx(raw);
   G.dt = dt;
   const playing = G.mode === 'play';
   pollInput(dt, !!(G.player && G.player.car));
@@ -117,6 +118,7 @@ function loop(now) {
   if (!playing) { Snd.setEngine(false); Snd.quietLoops(); }
   updateFX(playing && !G.frozen ? dt : 0);
   drawHud(dt);
+  updateLight(dt);
   R.renderer.render(R.scene, R.camera);
 }
 function touchUi() {
@@ -1032,6 +1034,7 @@ function pause() {
   if (G.route) { items.push({ label: G.route.kind === 'sales' ? 'SKIP THIS CORNER' : 'SKIP THIS SPOT', action: () => { skipStop(); if (G.route) resume(); } }); items.push({ label: G.route.kind === 'sales' ? 'QUIT THE SALES ROUTE' : 'QUIT THE SPREE', cls: 'red', action: quitRoute }); }
   // music <-> sound fx balance: arrows / left-right step it, tap or drag the bar to set it
   items.push({ wide: false, cls: 'mixRow', label: () => 'MUSIC <i class="mix noclick"><i class="mixFill" style="width:' + ((Snd.mix + 1) * 50) + '%"></i><i class="mixKnob" style="left:' + ((Snd.mix + 1) * 50) + '%"></i></i> SFX', left: () => Snd.setMix(Snd.mix - 0.1), right: () => Snd.setMix(Snd.mix + 0.1) });
+  items.push({ wide: false, label: () => 'GRAPHICS: ' + gfxLabel(), left: () => cycleGfx(-1), right: () => cycleGfx(1), action: () => { cycleGfx(1); refresh('pauseMenu'); } });
   items.push({ label: 'QUIT TO TITLE', cls: 'red', action: () => { if (G.mission) endJob(); dropRoute(); titleScreen(); } });
   menu('pauseMenu', items, { back: resume });
   sideIcons('pause', 'pauseMenu', 'pauseIcons', pause, resume);   // account, full screen, sound, gore on the right

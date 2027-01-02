@@ -1,6 +1,6 @@
 // The player: on foot and driving, the camera, aiming and shooting, and everything you can
 // do with ACTION (get in cars, mug, rob stores, sell product, the safe house, the garage, the chop shop).
-import { THREE, R, MB, VC, makePerson, animPerson, disposeGroup, burst } from './gfx.js';
+import { THREE, R, MB, VC, makePerson, animPerson, paintCar, disposeGroup, burst } from './gfx.js';
 import { CITY, pushOut, rayHit, groundY, areaName } from './city.js';
 import { hpMax, G, clamp, dist, dist2, angWrap, angTo, rand, irand, pick, fmt$ } from './state.js';
 import { In } from './input.js';
@@ -34,7 +34,7 @@ export function buildPlayerModel() {
   if (pl.m) { R.scene.remove(pl.m.root); disposeGroup(pl.m.root); }
   const c = G.save.char;
   pl.m = makePerson({ gender: c.gender, skin: c.skin, hair: c.hair, hairCol: c.hairCol, shirt: c.shirt, pants: c.pants, top: c.top, hat: c.hat, capCol: c.capCol, face: c.face, neck: c.neck });
-  pl.m.tools = {}; for (const k of TOOLS) { const t = pl.m.tools[k] = toolMesh(k); t.visible = false; pl.m.armR.add(t); }
+  pl.m.tools = {}; for (const k of TOOLS) { const t = pl.m.tools[k] = toolMesh(k); t.visible = false; pl.m.holdR.add(t); t.castShadow = true; }
   R.scene.add(pl.m.root);
   pl.m.root.position.set(pl.x, pl.y, pl.z);
 }
@@ -447,7 +447,7 @@ function onFoot(dt) {
   if (pl.swing) {
     const w = pl.swing; w.t += dt; const k = w.t / w.dur;
     if (k >= 1) pl.swing = null;
-    else { const a = k < 0.32 ? -2.75 * (k / 0.32) : k < 0.55 ? -2.75 + 2.35 * ((k - 0.32) / 0.23) : -0.4 * (1 - (k - 0.55) / 0.45); m.armR.rotation.x = a; m.armR.rotation.z = -0.12; if (w.k === 'sledge') { m.armL.rotation.x = a; m.armL.rotation.y = 0; } m.body.rotation.x = k < 0.32 ? -0.12 * (k / 0.32) : k < 0.55 ? 0.2 : 0.2 * (1 - (k - 0.55) / 0.45); }
+    else { const a = k < 0.32 ? -2.75 * (k / 0.32) : k < 0.55 ? -2.75 + 2.35 * ((k - 0.32) / 0.23) : -0.4 * (1 - (k - 0.55) / 0.45); m.armR.rotation.x = a; m.armR.rotation.z = -0.12; m.elR.rotation.x = k < 0.32 ? -0.9 * (k / 0.32) : k < 0.55 ? -0.9 * (1 - (k - 0.32) / 0.23) : 0; if (w.k === 'sledge') { m.armL.rotation.x = a; m.armL.rotation.y = 0; m.elL.rotation.x = m.elR.rotation.x; } m.body.rotation.x = k < 0.32 ? -0.12 * (k / 0.32) : k < 0.55 ? 0.2 : 0.2 * (1 - (k - 0.55) / 0.45); }
     if (!pl.swing) { m.body.rotation.x = 0; m.armR.rotation.z = 0; }
   }
   m.root.position.set(pl.x, pl.y, pl.z); m.root.rotation.y = pl.a;
@@ -599,7 +599,7 @@ function respray() {
   const c = G.player.car, cols = ['#b01818', '#e8c030', '#1a6ae8', '#e8e8e8', '#101010', '#2a8a3a', '#8a2a8a'];
   G.resprayT = G.t + 120;
   setHeat(Math.max(0, G.heat - 2));
-  try { c.color = pick(cols.filter(x => x !== c.color)); for (const m of c.m.paint || []) m.color.set(c.color); } catch (e) { }
+  try { c.color = pick(cols.filter(x => x !== c.color)); paintCar(c.m, c.color); } catch (e) { }
   toast('FRESH PAINT. -2 STARS', '#7dff8a'); Snd.sfx('cash');
 }
 // the gun fence: one guy in the alley behind the bar, there whenever you're near

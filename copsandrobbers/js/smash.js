@@ -1,6 +1,6 @@
 // Breaking things. Every counter, shelf, washer, table, window... in a shop is its own object ("prop"): it has strength (hp),
 // a price tag (val), and it breaks apart into rubble. interior.js builds them; fists, tools and guns all go through hitProp().
-import { THREE, R, MB, VC, burst } from './gfx.js';
+import { THREE, R, MB, VC, burst, casts } from './gfx.js';
 import { addCol } from './city.js';
 import { G, rand, pick, clamp, dist, angWrap, angTo } from './state.js';
 import { Snd } from './audio.js';
@@ -19,7 +19,7 @@ const KINDS = {
 export function addProp(rm, kind, x0, z0, x1, z1, h, build, solid = true) {
   const b = new MB(); build(b); if (b.empty) return null;
   const K = KINDS[kind], cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, geo = b.geo(); geo.translate(-cx, 0, -cz); geo.computeBoundingSphere();
-  const m = new THREE.Mesh(geo, VC); m.position.set(cx, 0, cz); m.visible = false; R.scene.add(m);
+  const m = casts(new THREE.Mesh(geo, VC)); m.position.set(cx, 0, cz); m.visible = false; R.scene.add(m);
   const cols = []; for (let i = 0; i < b.c.length; i += 3 * Math.max(6, Math.floor(b.c.length / 3 / 12 / 6) * 6)) cols.push(new THREE.Color(b.c[i], b.c[i + 1], b.c[i + 2]));
   let y0 = 9, y1 = 0; for (let i = 1; i < b.p.length; i += 3) { y0 = Math.min(y0, b.p[i]); y1 = Math.max(y1, b.p[i]); }
   const p = { kind, mat: K.mat, hp: K.hp, hpMax: K.hp, val: K.val, x0, z0, x1, z1, cx, cz, y0, y1, h, m, cols, col: solid ? addCol(x0, z0, x1, z1, h) : null, dead: false, shakeT: 0 };
