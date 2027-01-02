@@ -630,6 +630,6 @@ export function drawBigMap(cv, V) {
 export function mapKey() {
   const sq = c => '<i class="sq" style="background:' + c + '"></i>', dot = c => '<i style="background:' + c + '"></i>';
   $('mapKey').innerHTML = ['flats', 'down', 'docks', 'hills'].map(h => '<span>' + sq(HOOD_COL[h]) + HOOD_NAME[h] + '</span>').join('')
-    + [['rob', 'ROB ONLY'], ['buy', 'BUY OR ROB'], ['home', 'HOME'], ['work', 'JOBS + SERVICES']].map(([q, t]) => '<span>' + dot(KIND[q]) + t + '</span>').join('') + '<span><i class="mine"></i>YOURS</span>';
+    + [['rob', 'ROB ONLY'], ['buy', 'BUY OR ROB'], ['home', 'HOME'], ['work', 'JOBS + SERVICES']].map(([q, t]) => '<span>' + dot(KIND[q]) + t + '</span>').join('') + (carrying() ? '<span>' + sq('#a8e0a0') + 'BUYERS</span>' : '') + '<span><i class="mine"></i>YOURS</span>';
 }
 void NAMES; void NBX; void NBZ; void BLK; void PITCH; void isCorner;

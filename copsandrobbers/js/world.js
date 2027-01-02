@@ -1,7 +1,7 @@
 // Everyone in the city: pedestrians, traffic, parked cars, cops, the rival, gangs.
 // Movement, collisions, AI, shooting, damage, gore, pickups, explosions and Heat.
 import { THREE, R, makePerson, animPerson, setHandsUp, makeCar, burst, tracer, flash, bloodPool, burnCar, disposeGroup } from './gfx.js';
-import { CITY, pushOut, rayHit, colsNear, groundY, onWalk, clearOfPosts } from './city.js';
+import { CITY, pushOut, rayHit, colsNear, groundY, onWalk, inCourt, viaGate, clearOfPosts } from './city.js';
 import { mallOpen, mallCrowd, NBX, NBZ, HALFX, HALFZ, hoodAt, ROAD, PITCH, LANE, roadX, roadZ, hasRoad, allSegs, segDist, hopsTo, nearestCorner, T, CARS, TRAFFIC_TYPES, CAR_COLORS, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, WEAPONS, CRIME, NAMES, ARSENAL_MAX, SILENCED } from './config.js';
 import { G, rand, irand, pick, clamp, dist, dist2, angWrap, angTo } from './state.js';
 import { Snd } from './audio.js';
@@ -593,6 +593,7 @@ export function updateWorld(dt) {
 
 // ---- people
 function walkTo(p, tx, tz, speed, dt) {
+  if (!p.room) [tx, tz] = viaGate(p.x, p.z, tx, tz);
   if (p.room && G.navTo) [tx, tz] = G.navTo(p.x, p.z, tx, tz);   // around walls and furniture in houses
   const a = angTo(p.x, p.z, tx, tz);
   p.a += angWrap(a - p.a) * Math.min(1, dt * 10);
@@ -884,7 +885,7 @@ function aiCop(c, dt) {
   const d = dist(c.x, c.z, tx, tz);
   // got there: everyone out (player on foot) — or box the car in
   // (cars can't drive onto the walking street, so they pull up and come in on foot)
-  if (!pl.car && (d < 13 || (d < 42 && onWalk(tx, tz))) && !c.dumped) { c.v *= Math.max(0, 1 - dt * 5); if (Math.abs(c.v) < 1.5) { c.dumped = true; spawnCrewFor(c); exitCrew(c); c.crew.forEach(p => p.unit = c); c.ai = 'parked'; c.driver = null; c.m.head.visible = false; } return; }
+  if (!pl.car && (d < 13 || (d < 42 && (onWalk(tx, tz) || inCourt(tx, tz)))) && !c.dumped) { c.v *= Math.max(0, 1 - dt * 5); if (Math.abs(c.v) < 1.5) { c.dumped = true; spawnCrewFor(c); exitCrew(c); c.crew.forEach(p => p.unit = c); c.ai = 'parked'; c.driver = null; c.m.head.visible = false; } return; }
   if (c.dumped && !pl.car) { c.v *= 0.9; return; }
   // wait for the crew to get back in before chasing
   if (c.dumped && c.crew.some(p => !p.dead && !p.car && dist2(p.x, p.z, c.x, c.z) < 900)) { c.v *= Math.max(0, 1 - dt * 4); return; }
@@ -916,7 +917,7 @@ export function chaseScript(c, dt) {
   const pl = G.player; const [tx, tz] = lis();
   const d = dist(c.x, c.z, tx, tz);
   if (c.giveUp && d > c.giveUp) { c.script = null; c.ai = 'traffic'; routeFrom(c); if (c.onGiveUp) c.onGiveUp(c); return; }
-  if (!pl.car && (d < 10 || (d < 42 && onWalk(tx, tz)))) {
+  if (!pl.car && (d < 10 || (d < 42 && (onWalk(tx, tz) || inCourt(tx, tz))))) {
     c.v *= Math.max(0, 1 - dt * 5);
     if (Math.abs(c.v) < 1.5 && c.onFoot) { const f = c.onFoot; c.onFoot = null; c.driver = null; c.m.head.visible = false; c.ai = 'parked'; c.script = null; f(c); }
     return;

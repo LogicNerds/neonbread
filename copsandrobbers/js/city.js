@@ -116,7 +116,7 @@ export function unloadCity() {
   for (const k in CITY.mats) MAT[k] = (MAT[k] || []).filter(m => !CITY.mats[k].includes(m));
   const keep = CITY.cols.filter(c => !c.city);
   for (const k of ['cols', 'loops', 'parking', 'stalls', 'stores', 'buyers', 'lamps', 'yards', 'lots', 'porches']) CITY[k].length = 0;
-  CITY.hash.clear(); CITY.places = {}; CITY.id = null;
+  CITY.hash.clear(); CITY.places = {}; CITY.id = null; CITY.court = null;
   for (const c of keep) { CITY.cols.push(c); const i = CITY.cols.length - 1; for (let cx = Math.floor(c.x0 / CELL); cx <= Math.floor(c.x1 / CELL); cx++) for (let cz = Math.floor(c.z0 / CELL); cz <= Math.floor(c.z1 / CELL); cz++) { const k = ck(cx, cz); if (!CITY.hash.has(k)) CITY.hash.set(k, []); CITY.hash.get(k).push(i); } }   // same objects: shops hold on to theirs
 }
 export function buildCity() {
@@ -423,7 +423,22 @@ function buildHotel(x0, z0, x1, z1, mb, props, signs) {
   // signs over the gate and on Main St
   const sign = (x, y, z, ry) => { const sm = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 1.05), new THREE.MeshBasicMaterial({ map: own(signTex('MISSION BELL HOTEL', '#5a2a1a', '#ffe0a0', 8)) })); sm.position.set(x, y, z); sm.rotation.y = ry; signs.push(sm); };
   sign(gm, 10.62, z1 + 0.22, 0); sign(x0 - 0.3, 5.9, (z0 + z1 - 10) / 2, -Math.PI / 2);
-  addCol(x0, z0, x1, z1, 13);
+  // walls with the courtyard left open: walk in through the gate. Cars don't fit
+  addCol(x0, z0, x0 + d, z1 - 10, 13); addCol(x0, z1 - 10, gx0, z1, 13); addCol(x0 + d, z0, x1 - d, z0 + 11, 13); addCol(x1 - d, z0, x1, z1, 13);
+  addCol(gx0, z1 - T, gm - 2.95, z1, 13); addCol(gm + 2.95, z1 - T, gx1, z1, 13); addCol(gm - 2.95, z1 - T, gm + 2.95, z1, 1, true);
+  addCol(gm - 2.5, cy - 1.6, gm + 2.5, cy + 1.6, 0.9); addCol(gm - 1.6, cy - 2.5, gm + 1.6, cy + 2.5, 0.9);   // the fountain
+  CITY.court = { x0, z0, x1, z1, in0: x0 + 10, in1: x1 - d, iz0: z0 + 11, gx: gm, gz: z1, T };
+}
+// the hotel's courtyard has one way in. Anybody on foot headed in or out goes around to the gate first
+export const inCourt = (x, z) => { const C = CITY.court; return !!C && x > C.in0 && x < C.in1 && z > C.iz0 && z < C.gz - C.T * 0.5; };
+export function viaGate(x, z, tx, tz) {
+  const C = CITY.court; if (!C) return [tx, tz];
+  const me = inCourt(x, z), it = inCourt(tx, tz); if (me === it) return [tx, tz];
+  const inside = [C.gx, C.gz - C.T - 1.2], outside = [C.gx, C.gz + 1.4], atGate = Math.abs(x - C.gx) < 2;
+  if (me) return atGate && z > C.gz - C.T - 1.8 ? outside : inside;
+  if (atGate && z < C.gz + 2.2 && z > C.gz - C.T - 1) return inside;
+  if (z < C.gz + 0.6) { const sx = x < (C.x0 + C.x1) / 2 ? C.x0 - 1.4 : C.x1 + 1.4; return Math.abs(x - sx) < 1 || x < C.x0 - 0.5 || x > C.x1 + 0.5 ? [x < C.x0 || x > C.x1 ? x : sx, C.gz + 1.5] : [sx, z]; }   // around the corner of the building
+  return outside;
 }
 // the rail yard: three tracks with boxcars, and a container yard along the south side
 function buildRail(x0, z0, x1, z1, mb, props) {
