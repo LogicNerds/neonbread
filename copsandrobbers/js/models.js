@@ -2,6 +2,7 @@
 import * as THREE from './three.min.js';
 import { MB, VS, blobShadow, casts, tex } from './gfx.js';
 import { CARS } from './config.js';
+import { GUNS, gunGeo } from './guns.js';
 
 // ---------------------------------------------------------------- people
 // One mesh per person, hung on joints: legs at the hips, knees, arms at the shoulders, elbows. The joints are what the walk moves.
@@ -22,10 +23,19 @@ function rig(root, b, bones) {
   m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0.9, 0), 1.9); m.geometry.boundingSphere = m.boundingSphere.clone();
   m.bind(new THREE.Skeleton(bones), new THREE.Matrix4()); return m;
 }
-let _gun = null;
-function gunMesh() {   // hangs from the hand, pointing down the arm
-  if (!_gun) { const b = new MB(); b.box(-0.03, -0.7, 0, 0.03, -0.62, 0.3, '#26262c'); b.box(-0.022, -0.69, 0.3, 0.022, -0.65, 0.34, '#4a4a52'); b.box(-0.028, -0.71, -0.03, 0.028, -0.56, 0.06, '#1a1a1e'); _gun = b.geo(); }
-  const m = new THREE.Mesh(_gun, VS); m.userData.shared = true; m.castShadow = true; return m;
+// ---- the gun in the hand (shapes are in guns.js). The holder sits in the fist; switching guns only swaps what's inside it
+const part = k => { const m = new THREE.Mesh(gunGeo(k), VS); m.userData.shared = true; m.castShadow = true; return m; };
+export function setGun(m, key, silencer = false) {
+  if (m.gunKey === key && !!m.sil === silencer || !m.elR || !GUNS[key]) return;
+  m.gun.clear(); m.gunKey = key; m.pump = m.sil = null; m.gun.add(part(key));
+  if (key === 'shotgun') m.gun.add(m.pump = part('pump'));
+  if (silencer && GUNS[key].sil) { m.gun.add(m.sil = part('silencer')); m.sil.position.fromArray(GUNS[key].sil); }
+}
+// where the end of the barrel is right now, in the world
+export function muzzle(m, out) {
+  const g = GUNS[m.gunKey]; if (!g || !m.gun.visible || !m.elR) return null;
+  out.fromArray(m.sil ? g.sil : g.muzzle); if (m.sil) out.z += 0.17;
+  m.gun.updateWorldMatrix(true, false); return m.gun.localToWorld(out);
 }
 // a guard dog, on the same joints as a person (legs = front legs, arms = back legs) so the walk works
 function makeDog(L) {
@@ -46,8 +56,8 @@ export function makePerson(look) {
   const f = L.gender === 'f', uni = L.cop || L.rival, sw = f ? 0.21 : 0.25, ax = sw + 0.075;   // sw = half shoulder width, ax = where the arms hang
   const shoes = L.shoes || (uni || L.top === 'leather' ? '#1e1c1c' : '#ece9e2'), coat = L.top === 'leather' ? '#241f1c' : L.shirt, long = !!(L.top || uni), dark = c => new THREE.Color(c).multiplyScalar(0.72);
   const root = new THREE.Group(), body = joint(root, 0, 0, 0), head = joint(body, 0, 1.56, 0);   // the body tilts for death / knockdown
-  const legL = joint(body, -0.11, 0.92, 0), legR = joint(body, 0.11, 0.92, 0), kneeL = joint(legL, 0, -0.43, 0), kneeR = joint(legR, 0, -0.43, 0);
-  const armL = joint(body, -ax, 1.45, 0), armR = joint(body, ax, 1.45, 0), elL = joint(armL, 0, -0.27, 0), elR = joint(armR, 0, -0.27, 0);
+  const legL = joint(body, 0.11, 0.92, 0), legR = joint(body, -0.11, 0.92, 0), kneeL = joint(legL, 0, -0.43, 0), kneeR = joint(legR, 0, -0.43, 0);
+  const armL = joint(body, ax, 1.45, 0), armR = joint(body, -ax, 1.45, 0), elL = joint(armL, 0, -0.27, 0), elR = joint(armR, 0, -0.27, 0);
   const b = builder();
   // ---- torso
   b.on(0);
@@ -60,7 +70,7 @@ export function makePerson(look) {
   if (L.top === 'hoodie') { b.round(-0.17, 1.36, -0.22, 0.17, 1.57, -0.07, 0.07, coat); b.round(-0.13, 1.02, 0.13, 0.13, 1.18, 0.168, 0.03, dark(coat)); for (const s of [-1, 1]) b.box(s * 0.05 - 0.006, 1.3, 0.15, s * 0.05 + 0.006, 1.46, 0.16, '#eeeeee'); }
   if (L.neck === 'chain') { for (const s of [-1, 1]) for (let i = 0; i < 5; i++) b.round(s * (0.1 - i * 0.02) - 0.014, 1.45 - i * 0.032, 0.145, s * (0.1 - i * 0.02) + 0.014, 1.48 - i * 0.032, 0.17, 0.01, '#f0c838'); b.round(-0.03, 1.27, 0.145, 0.03, 1.33, 0.175, 0.015, '#f0c838'); }
   if (uni) { b.round(-0.17, 1.3, 0.14, -0.08, 1.4, 0.168, 0.02, '#f0c838'); b.round(-sw + 0.005, 0.92, -0.15, sw - 0.005, 1.0, 0.155, 0.03, '#1a1a1a'); b.round(-0.035, 0.93, 0.15, 0.035, 0.99, 0.168, 0.01, '#c8c8c8'); }   // badge + belt
-  if (L.cop) { b.round(sw - 0.03, 0.8, -0.08, sw + 0.05, 1.0, 0.08, 0.03, '#141416'); b.round(0.07, 1.34, 0.13, 0.16, 1.41, 0.165, 0.01, '#e8e8e8'); }
+  if (L.cop) { b.round(-sw - 0.05, 0.8, -0.08, -sw + 0.03, 1.0, 0.08, 0.03, '#141416'); b.round(0.07, 1.34, 0.13, 0.16, 1.41, 0.165, 0.01, '#e8e8e8'); }
   if (L.rival) { b.round(-0.035, 1.08, 0.14, 0.035, 1.46, 0.172, 0.012, '#6a1e1e'); }
   if (L.gang) b.round(-sw - 0.004, 1.18, -0.152, sw + 0.004, 1.27, 0.157, 0.03, L.gang);
   b.seal();
@@ -86,7 +96,7 @@ export function makePerson(look) {
   if (L.gang && !L.hat) H(-0.17, 0.225, -0.17, 0.17, 0.3, 0.168, 0.05, L.gang);   // bandana
   b.seal();
   // ---- legs + arms
-  [-1, 1].forEach((s, i) => {
+  [1, -1].forEach((s, i) => {   // left, then right (they face +z, so their right is -x)
     const x = s * 0.11;
     b.on(2 + i); b.round(x - 0.1, 0.44, -0.105, x + 0.1, 0.95, 0.105, 0.07, L.pants); b.seal();
     b.on(4 + i); b.round(x - 0.088, 0.07, -0.095, x + 0.088, 0.54, 0.092, 0.06, L.pants); b.round(x - 0.088, 0, -0.1, x + 0.088, 0.125, 0.18, 0.05, shoes); b.round(x - 0.092, 0, -0.104, x + 0.092, 0.03, 0.184, 0.014, L.shoes || shoes === '#1e1c1c' ? '#111111' : '#ffffff');
@@ -98,25 +108,58 @@ export function makePerson(look) {
   rig(root, b, [body, head, legL, legR, kneeL, kneeR, armL, armR, elL, elR]);
   // whatever is in the hands follows the elbows, but is placed as if it hung from the shoulder
   const holdL = new THREE.Group(), holdR = new THREE.Group(); holdL.position.y = holdR.position.y = 0.27; elL.add(holdL); elR.add(holdR);
-  const gun = gunMesh(); gun.visible = false; holdR.add(gun);
+  const gun = new THREE.Group(); gun.visible = false; gun.position.set(0, GY, 0); gun.rotation.x = Math.PI / 2; holdR.add(gun);
   const shadow = blobShadow(0.9); root.add(shadow);
-  return { root, body, head, legL, legR, armL, armR, kneeL, kneeR, elL, elR, holdL, holdR, gun, shadow, look: L };
+  return { root, body, head, legL, legR, armL, armR, kneeL, kneeR, elL, elR, holdL, holdR, gun, ax, shadow, look: L };
 }
-// walk/run cycle. k = speed 0..1, ph = phase, aim = arm out
+// walk/run cycle. k = speed 0..1, ph = phase, aim = pointing a gun, punch = 1..0. What the arms do with a gun depends on which one it is
+const GY = -0.575, ARM1 = 0.27, ARM2 = 0.305;   // the fist, below the shoulder; upper arm; elbow to fist
+const V = () => new THREE.Vector3(), _s = V(), _t = V(), _d = V(), _e = V(), _x = V(), _y = V(), _z = V(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _eu = new THREE.Euler();
+// bend an arm so its fist lands on a spot (given in the body's space). The elbow goes down and out
+function reach(arm, el, side, t) {
+  _s.copy(arm.position); _d.copy(t).sub(_s); const d = Math.min(ARM1 + ARM2 - 0.004, Math.max(0.08, _d.length())); _d.normalize();
+  const along = (ARM1 * ARM1 + d * d - ARM2 * ARM2) / (2 * d), off = Math.sqrt(Math.max(0, ARM1 * ARM1 - along * along));
+  _e.set(side * 0.55, -1, -0.25); _e.addScaledVector(_d, -_e.dot(_d)).normalize();   // which way the elbow points
+  _y.copy(_d).multiplyScalar(along).addScaledVector(_e, off);                        // shoulder to elbow
+  _z.copy(_d).multiplyScalar(d).sub(_y).normalize();                                 // elbow to fist
+  _y.normalize(); const bend = Math.acos(Math.max(-1, Math.min(1, _y.dot(_z))));
+  _z.addScaledVector(_y, -_y.dot(_z)); if (_z.lengthSq() < 1e-6) _z.copy(_e).negate(); _z.normalize(); _y.negate(); _x.crossVectors(_y, _z);
+  arm.quaternion.setFromRotationMatrix(_m.makeBasis(_x, _y, _z)); el.rotation.set(-bend, 0, 0);
+}
+// two hands on it: the gun goes at (x, y, z) pointing along yaw/pitch, both arms reach for it
+function twoHands(m, x, y, z, yaw, pitch, fore, turn = 0) {
+  if (turn) { const s = Math.sin(-turn), c = Math.cos(turn); [x, z] = [x * c + z * s, z * c - x * s]; yaw -= turn; }   // given as seen from the front, before the shoulders turn
+  _eu.set(-pitch, yaw, 0, 'YXZ'); const Q = _q2.setFromEuler(_eu);
+  reach(m.armR, m.elR, -1, _t.set(x, y, z));
+  m.gun.quaternion.copy(_q.copy(m.armR.quaternion).multiply(m.elR.quaternion).invert().multiply(Q));
+  reach(m.armL, m.elL, 1, _t.fromArray(GUNS[m.gunKey].fore).setZ(GUNS[m.gunKey].fore[2] + fore).applyQuaternion(Q).add(_d.set(x, y, z)));
+}
 export function animPerson(m, ph, k, aim, punch) {
   const s = Math.sin(ph) * 0.75 * k, c = Math.cos(ph);
-  m.legL.rotation.x = s; m.legR.rotation.x = -s;
-  m.armL.rotation.x = -s * 0.8;
-  let eL = -0.14 - 1.15 * k * k, eR = eL;   // elbows: loose when walking, bent when running
+  const g = m.elR && m.gun.visible && !(punch > 0) ? m.gunKey : null, age = g ? (performance.now() - (m.shotAt || -1e9)) / 1000 : 9;   // age = time since the last shot
+  let eL = -0.14 - 1.15 * k * k, eR = eL, turn = 0;   // elbows: loose when walking, bent when running. turn = the shoulders turn sideways behind a long gun
+  m.armL.rotation.set(-s * 0.8, 0, 0); m.armR.rotation.set(s * 0.8, 0, 0);
   if (punch > 0) { m.armR.rotation.x = -Math.PI / 2 * Math.sin(Math.min(1, punch) * Math.PI); eR = -1.3 * (1 - Math.sin(Math.min(1, punch) * Math.PI)); }
-  else if (aim) { m.armR.rotation.x = -Math.PI / 2 + 0.05; eR = 0; m.armL.rotation.x = aim === 2 ? -Math.PI / 2 + 0.25 : m.armL.rotation.x; m.armL.rotation.y = aim === 2 ? 0.5 : 0; if (aim === 2) eL = -0.1; }
-  else { m.armR.rotation.x = s * 0.8; m.armL.rotation.y = 0; }
-  if (m.kneeL) { m.kneeL.rotation.x = 0.04 + Math.max(0, -c) * (0.5 + 0.8 * k) * k; m.kneeR.rotation.x = 0.04 + Math.max(0, c) * (0.5 + 0.8 * k) * k; m.elL.rotation.x = eL; m.elR.rotation.x = eR; }
+  if (m.kneeL) { m.kneeL.rotation.x = 0.04 + Math.max(0, -c) * (0.5 + 0.8 * k) * k; m.kneeR.rotation.x = 0.04 + Math.max(0, c) * (0.5 + 0.8 * k) * k; m.elL.rotation.set(eL, 0, 0); m.elR.rotation.set(eR, 0, 0); }
+  if (g === 'shotgun') {
+    const kick = Math.max(0, 1 - age / 0.22), p = age > 0.26 && age < 0.62 ? Math.sin((age - 0.26) / 0.36 * Math.PI) * 0.1 : 0;   // kicks, then gets pumped
+    if (aim) { turn = -0.72; twoHands(m, -0.17, 1.33 + kick * 0.03, 0.33 - kick * 0.1, 0, kick * 0.2, -p, turn); }
+    else twoHands(m, -0.13, 1.03 + Math.abs(c) * 0.03 * k, 0.24, 1.05 + s * 0.12, 0.5, -p);   // across the chest
+    m.pump.position.z = -p;
+  } else if (g === 'smg' && aim) {
+    const kick = Math.max(0, 1 - age / 0.07); turn = -0.5; twoHands(m, -0.1, 1.32, 0.33 - kick * 0.035, 0, kick * 0.05, 0, turn);
+  } else if (g) {   // one hand
+    const kick = g === 'pistol' ? Math.max(0, 1 - age / 0.17) : 0;
+    if (aim) { m.armR.rotation.x = -Math.PI / 2 + 0.05 - kick * 0.08; m.elR.rotation.x = -kick * 0.2; m.gun.rotation.set(Math.PI / 2 - 0.05, 0, 0); }
+    else { if (g === 'smg') m.elR.rotation.x = Math.min(eR, -0.75); m.gun.rotation.set(Math.PI / 2 - 0.25, 0, 0); }
+  }
+  if (m.elR) { m.body.rotation.y = turn; m.head.rotation.y = -turn; m.legL.rotation.set(s, -turn * 0.6, 0); m.legR.rotation.set(-s, -turn * 0.6, 0); } else { m.legL.rotation.x = s; m.legR.rotation.x = -s; }
   m.body.position.y = Math.abs(c) * 0.05 * k;
 }
+const straight = m => { if (m.elR) { m.body.rotation.y = m.head.rotation.y = 0; } };
 export function setHandsUp(m) {
-  m.armL.rotation.set(Math.PI * 0.95, 0, 0.2); m.armR.rotation.set(Math.PI * 0.95, 0, -0.2); m.legL.rotation.x = m.legR.rotation.x = 0;
-  if (m.kneeL) m.kneeL.rotation.x = m.kneeR.rotation.x = m.elL.rotation.x = m.elR.rotation.x = 0;
+  straight(m); m.armL.rotation.set(Math.PI * 0.95, 0, -0.2); m.armR.rotation.set(Math.PI * 0.95, 0, 0.2); m.legL.rotation.set(0, 0, 0); m.legR.rotation.set(0, 0, 0);
+  if (m.kneeL) { m.kneeL.rotation.x = m.kneeR.rotation.x = 0; m.elL.rotation.set(0, 0, 0); m.elR.rotation.set(0, 0, 0); }
 }
 // crouched down, hands over the head
 export function crouch(m) { setHandsUp(m); m.legL.rotation.x = m.legR.rotation.x = -1.4; if (m.kneeL) { m.kneeL.rotation.x = m.kneeR.rotation.x = 1.5; m.elL.rotation.x = m.elR.rotation.x = -1.2; } m.body.position.y = -0.42; }
@@ -160,10 +203,16 @@ function side(pts, wid, bev, x = 0) {
   const g = new THREE.ExtrudeGeometry(s, { depth: wid - 2 * bev, bevelEnabled: true, bevelThickness: bev, bevelSize: bev * 0.8, bevelOffset: -bev * 0.8, bevelSegments: 3, curveSegments: 6 });
   g.translate(0, 0, -(wid - 2 * bev) / 2); g.rotateY(-Math.PI / 2); g.translate(x, 0, 0); return g;
 }
+// one wheel, hub at (X, Y, z). s = which side its face is on
+function wheel(t, s, X, Y, z, wr) {
+  const K = 16, tire = new THREE.Color('#1a1b1e'), rim = new THREE.Color('#c4c8ce'), hub = new THREE.Color('#5a5e66'), q = (r, x, k) => [x, Y + Math.cos(k / K * Math.PI * 2) * r, z + Math.sin(k / K * Math.PI * 2) * r];
+  const o = X + s * 0.13, i0 = X - s * 0.13, flip = s < 0, quad = (A, B, D, E, n, c) => flip ? t.quad(B, A, E, D, n, [0, 0, 1, 1], c) : t.quad(A, B, D, E, n, [0, 0, 1, 1], c);
+  for (let k = 0; k < K; k++) { const e = (k + 0.5) / K * Math.PI * 2, n = [0, Math.cos(e), Math.sin(e)]; quad(q(wr, i0, k), q(wr, i0, k + 1), q(wr, o - s * 0.03, k + 1), q(wr, o - s * 0.03, k), n, tire); quad(q(wr, o - s * 0.03, k), q(wr, o - s * 0.03, k + 1), q(wr * 0.66, o, k + 1), q(wr * 0.66, o, k), [s * 0.8, n[1] * 0.6, n[2] * 0.6], tire); quad(q(wr * 0.66, o, k), q(wr * 0.66, o, k + 1), q(0.05, o - s * 0.035, k + 1), q(0.05, o - s * 0.035, k), [s, 0, 0], k % 4 < 2 ? rim : hub); quad(q(0.05, o - s * 0.02, k), q(0.05, o - s * 0.02, k + 1), q(0, o, k + 1), q(0, o, k), [s, 0, 0], rim); }
+}
 function shape(type) {
   if (shapes[type]) return shapes[type];
   const C = CARS[type], l = C.len / 2, w = C.wid / 2, y0 = 0.27, y1 = 0.32 + C.bodyH, wz = l * 0.66, big = type === 'armored' ? 1.25 : type === 'pickup' || type === 'van' ? 1.08 : 1, wr = 0.36 * big, ar = wr + 0.08;
-  const body = [], win = [], t = new MB(), lit = new MB();
+  const body = [], win = [], t = new MB(), lit = new MB(), axle = new MB(), left = new MB(), right = new MB();
   // ---- the body, with round cutouts over the wheels
   const arch = z => { const a = []; for (let i = 0; i <= 8; i++) { const q = Math.PI - i / 8 * Math.PI; a.push([z + Math.cos(q) * ar, Math.max(y0, wr + Math.sin(q) * ar)]); } return a; };
   const nose = type === 'van' ? 0.16 : type === 'armored' ? 0.12 : 0.34;   // how far the hood rounds over
@@ -185,13 +234,10 @@ function shape(type) {
     const by = y1 + 1.35, z1 = a - 0.1; t.round(-w + 0.02, y1 - 0.03, -l + 0.06, w - 0.02, by, z1, 0.08, '#6a7a6a'); t.round(-w, y1 + 0.5, -l + 0.1, w, y1 + 0.64, z1 - 0.04, 0.02, '#f0c838');
     for (const s of [-1, 1]) { t.round(s > 0 ? 0.03 : -w + 0.22, y1 + 0.08, -l - 0.02, s > 0 ? w - 0.22 : -0.03, by - 0.14, -l + 0.1, 0.02, '#4a564a'); t.round(s * 0.35 - 0.16, by - 0.5, -l - 0.035, s * 0.35 + 0.16, by - 0.28, -l, 0.01, '#101418'); }
   }
-  // ---- wheels, trim, lights
+  // ---- wheels, trim, lights. The wheels go in twice: baked into the trim (parked and far-off cars), and loose ones that turn
+  const fixed = new MB();
   for (const s of [-1, 1]) {
-    for (const z of [-wz, wz]) {
-      const X = s * (w - 0.12), K = 16, tire = new THREE.Color('#1a1b1e'), rim = new THREE.Color('#c4c8ce'), hub = new THREE.Color('#5a5e66'), q = (r, x, k) => [x, wr + Math.cos(k / K * Math.PI * 2) * r, z + Math.sin(k / K * Math.PI * 2) * r];
-      const o = X + s * 0.13, i0 = X - s * 0.13, flip = s < 0, quad = (A, B, D, E, n, c) => flip ? t.quad(B, A, E, D, n, [0, 0, 1, 1], c) : t.quad(A, B, D, E, n, [0, 0, 1, 1], c);
-      for (let k = 0; k < K; k++) { const e = (k + 0.5) / K * Math.PI * 2, n = [0, Math.cos(e), Math.sin(e)]; quad(q(wr, i0, k), q(wr, i0, k + 1), q(wr, o - s * 0.03, k + 1), q(wr, o - s * 0.03, k), n, tire); quad(q(wr, o - s * 0.03, k), q(wr, o - s * 0.03, k + 1), q(wr * 0.66, o, k + 1), q(wr * 0.66, o, k), [s * 0.8, n[1] * 0.6, n[2] * 0.6], tire); quad(q(wr * 0.66, o, k), q(wr * 0.66, o, k + 1), q(0.05, o - s * 0.035, k + 1), q(0.05, o - s * 0.035, k), [s, 0, 0], k % 4 < 2 ? rim : hub); quad(q(0.05, o - s * 0.02, k), q(0.05, o - s * 0.02, k + 1), q(0, o, k + 1), q(0, o, k), [s, 0, 0], rim); }
-    }
+    for (const z of [-wz, wz]) { wheel(fixed, s, s * (w - 0.12), wr, z, wr); wheel(z < 0 ? axle : s > 0 ? left : right, s, z < 0 ? s * (w - 0.12) : 0, 0, 0, wr); }
     t.round(s * (w + 0.05) - 0.07, y1 + 0.02, b + fb - 0.3, s * (w + 0.05) + 0.07, y1 + 0.15, b + fb - 0.18, 0.03, '#1e1f22');   // mirrors
     for (const z of type === 'van' || type === 'pickup' || type === 'armored' || type === 'muscle' ? [m - 0.05] : [m + 0.32, m - 0.55]) t.round(s * (w - 0.005) - 0.018, y1 - 0.17, z - 0.09, s * (w - 0.005) + 0.018, y1 - 0.13, z + 0.09, 0.01, '#d0d4d8');   // handles
     const head = (q, e, c) => q.round(s * (w - 0.33) - 0.2, y1 - 0.31, l - 0.06, s * (w - 0.33) + 0.2, y1 - 0.15, l + 0.022 + e, 0.04, c), tail = (q, e, c) => q.round(s * (w - 0.31) - 0.19, y1 - 0.31, -l - 0.022 - e, s * (w - 0.31) + 0.19, y1 - 0.17, -l + 0.06, 0.04, c);
@@ -205,8 +251,9 @@ function shape(type) {
     for (const x of [-0.35, 0.35]) t.round(x - 0.03, y0 + 0.1, l + 0.04, x + 0.03, y1 - 0.02, l + 0.12, 0.02, '#1a1a1c'); t.round(-0.5, y1 - 0.14, l + 0.05, 0.5, y1 - 0.08, l + 0.12, 0.02, '#1a1a1c');
     t.round(-0.56, yt + 0.02, cz - 0.16, 0.56, yt + 0.07, cz + 0.16, 0.02, '#17181c');
   }
+  const all = new MB(); for (const k of ['p', 'n', 'u', 'c']) all[k] = t[k].concat(fixed[k]);
   const own = g => { g.userData.shared = true; return g; };
-  return shapes[type] = { body: merge(body), win: merge(win), trim: own(t.geo()), lit: own(lit.geo()), yt, rf };
+  return shapes[type] = { body: merge(body), win: merge(win), trim: own(all.geo()), bare: own(t.geo()), axle: own(axle.geo()), left: own(left.geo()), right: own(right.geo()), wr, wz, wx: w - 0.12, lit: own(lit.geo()), yt, rf };
 }
 const shared = m => { m.userData.shared = true; return m; };
 export function makeCar(type, color) {
@@ -226,7 +273,16 @@ export function makeCar(type, color) {
   // night, with somebody driving: lights on, and the glow on the road ahead
   const hl = shared(new THREE.Mesh(hlGeo(), hlMat())); hl.position.set(0, 0.04, C.len / 2 + 6.6); hl.visible = false; root.add(hl);
   const on = shared(new THREE.Mesh(S.lit, lamps())); on.position.set(-hl.position.x, -hl.position.y, -hl.position.z); hl.add(on);
-  return { root, mesh, win, trim, shadow, head, bar, hl };
+  return { root, mesh, win, trim, shadow, head, bar, hl, S, wheels: null, roll: 0 };
+}
+// turning wheels. on = close enough to see them: swap the baked-in ones for loose ones. dist = how far it just rolled, steer = front wheel angle (+ = left)
+export function spinWheels(m, on, dist = 0, steer = 0) {
+  const S = m.S;
+  if (on && !m.wheels) { m.wheels = ['axle', 'left', 'right'].map(k => { const w = shared(new THREE.Mesh(S[k], m.trim.material)); w.receiveShadow = true; w.rotation.order = 'YXZ'; w.position.set(k === 'left' ? S.wx : k === 'right' ? -S.wx : 0, S.wr, k === 'axle' ? -S.wz : S.wz); m.root.add(w); return w; }); m.live = false; }
+  if (!m.wheels) return;
+  if (on !== m.live) { m.live = on; m.trim.geometry = on ? S.bare : S.trim; for (const w of m.wheels) w.visible = on; }
+  if (!on) return;
+  m.roll = (m.roll + dist / S.wr) % (Math.PI * 2); m.wheels.forEach((w, i) => { w.rotation.x = m.roll; w.rotation.y = i ? steer : 0; });
 }
 export function paintCar(m, color) { m.mesh.material = paint(color); }
 let _hlg = null, _hlm = null, burnt = null;
@@ -235,5 +291,5 @@ function hlGeo() { if (!_hlg) { _hlg = new THREE.PlaneGeometry(7, 13); _hlg.rota
 function hlMat() { if (!_hlm) { const t = tex(32, 64, (g, w, h) => { const r = g.createLinearGradient(0, 0, 0, h); r.addColorStop(0, 'rgba(255,240,190,.7)'); r.addColorStop(0.55, 'rgba(255,240,190,.32)'); r.addColorStop(1, 'rgba(255,240,190,0)'); g.fillStyle = r; g.beginPath(); g.moveTo(w * 0.36, 0); g.lineTo(w * 0.64, 0); g.lineTo(w, h); g.lineTo(0, h); g.fill(); }, false); _hlm = new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }); } return _hlm; }
 export function burnCar(car) {   // charred
   if (!burnt) burnt = new THREE.MeshLambertMaterial({ color: 0x4a403a });
-  const m = car.m; m.mesh.material = m.win.material = m.trim.material = burnt;
+  const m = car.m; m.mesh.material = m.win.material = m.trim.material = burnt; if (m.wheels) for (const w of m.wheels) w.material = burnt;
 }

@@ -2,9 +2,9 @@
 // People and cars are in models.js. How much of it a device gets is the GRAPHICS setting (LEVELS below).
 import * as THREE from './three.min.js';
 import { G, rand, pick, lsGet, lsSet, isCoarse } from './state.js';
-import { makePerson, makeCar, animPerson, setHandsUp, crouch, burnCar, paintCar, carEnv, setCarRenderer } from './models.js';
+import { makePerson, makeCar, animPerson, setHandsUp, crouch, burnCar, paintCar, carEnv, setCarRenderer, setGun, muzzle, spinWheels } from './models.js';
 
-export { THREE, makePerson, makeCar, animPerson, setHandsUp, crouch, burnCar, paintCar };
+export { THREE, makePerson, makeCar, animPerson, setHandsUp, crouch, burnCar, paintCar, setGun, muzzle, spinWheels };
 export const R = { renderer: null, scene: null, camera: null, canvas: null, RH: 720, lv: null };
 
 // ---------------------------------------------------------------- graphics levels
@@ -375,7 +375,10 @@ export function initFX() {
   const tg = new THREE.BufferGeometry(); tg.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(64 * 6), 3));
   FX.tracerGeo = tg; FX.tracerLines = new THREE.LineSegments(tg, new THREE.LineBasicMaterial({ color: 0xffe8a0, transparent: true, opacity: 0.85, fog: false })); FX.tracerLines.frustumCulled = false; R.scene.add(FX.tracerLines);
   // muzzle flash sprite pool
-  const fm = new THREE.SpriteMaterial({ color: 0xffd860, fog: false });
+  const fm = new THREE.SpriteMaterial({ map: tex(64, 64, (g, w) => {   // a burst of fire: a soft glow with spikes, white in the middle
+    const c = w / 2, r = g.createRadialGradient(c, c, 0, c, c, c); r.addColorStop(0, 'rgba(255,210,110,.95)'); r.addColorStop(0.3, 'rgba(255,150,40,.5)'); r.addColorStop(1, 'rgba(255,110,20,0)'); g.fillStyle = r; g.fillRect(0, 0, w, w);
+    for (const [k, f] of [[0.92, '#ffb43c'], [0.55, '#fff6d8']]) { g.fillStyle = f; g.beginPath(); for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2, d = c * k * (i % 2 ? 0.3 : 0.62 + (i * 7 % 5) * 0.09); g.lineTo(c + Math.cos(a) * d, c + Math.sin(a) * d); } g.fill(); }
+  }, false), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false });
   for (let i = 0; i < 8; i++) { const s = new THREE.Sprite(fm); s.visible = false; s.scale.set(0.6, 0.6, 1); R.scene.add(s); FX.flashes.push({ s, t: 0 }); }
 }
 // kind: blood | spark | smoke | fire | debris | glass | cash
@@ -395,7 +398,7 @@ export function burst(x, y, z, kind, n, power = 1, colOverride) {
   }
 }
 export function tracer(x0, y0, z0, x1, y1, z1) { FX.tracers.push({ a: [x0, y0, z0], b: [x1, y1, z1], t: 0.06 }); if (FX.tracers.length > 64) FX.tracers.shift(); }
-export function flash(x, y, z) { const f = FX.flashes.find(f => f.t <= 0) || FX.flashes[0]; f.s.position.set(x, y, z); f.s.visible = true; f.t = 0.05; f.s.material.rotation = Math.random() * 3; }
+export function flash(x, y, z, size = 0.75) { const f = FX.flashes.find(f => f.t <= 0) || FX.flashes[0]; f.s.position.set(x, y, z); f.s.visible = true; f.s.scale.set(size, size, 1); f.t = 0.05; f.s.material.rotation = Math.random() * 3; }
 let decalGeo = null, decalMat = null;
 export function bloodPool(x, z, size = 1.4) {
   if (G.gore !== 'max') return;

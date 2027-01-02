@@ -1,6 +1,7 @@
 // Everyone in the city: pedestrians, traffic, parked cars, cops, the rival, gangs.
 // Movement, collisions, AI, shooting, damage, gore, pickups, explosions and Heat.
-import { THREE, R, MB, makePerson, animPerson, setHandsUp, crouch, makeCar, burst, tracer, flash, bloodPool, burnCar, disposeGroup } from './gfx.js';
+import { gunGeo } from './guns.js';
+import { THREE, R, MB, makePerson, animPerson, setHandsUp, crouch, makeCar, burst, tracer, flash, bloodPool, burnCar, disposeGroup, setGun, muzzle, spinWheels } from './gfx.js';
 import { CITY, pushOut, rayHit, colsNear, groundY, onWalk, inCourt, viaGate, clearOfPosts } from './city.js';
 import { mallOpen, mallCrowd, NBX, NBZ, HALFX, HALFZ, hoodAt, ROAD, PITCH, LANE, roadX, roadZ, hasRoad, allSegs, segDist, hopsTo, nearestCorner, T, CARS, TRAFFIC_TYPES, CAR_COLORS, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, WEAPONS, CRIME, NAMES, ARSENAL_MAX, SILENCED } from './config.js';
 import { G, rand, irand, pick, clamp, dist, dist2, angWrap, angTo } from './state.js';
@@ -40,7 +41,7 @@ export function addPerson(kind, x, z, look, opt = {}) {
     name: opt.name || null, home: opt.home || null, tag: opt.tag || null, noDespawn: !!opt.noDespawn,
   };
   p.hpMax = p.hp;
-  m.gun.visible = !!p.weapon;
+  m.gun.visible = !!p.weapon; if (p.weapon) setGun(m, p.weapon);
   m.root.position.set(x, p.y, z); m.root.rotation.y = p.a;
   R.scene.add(m.root);
   G.peds.push(p);
@@ -352,11 +353,20 @@ export function clearHeat() {
 
 // ---------------------------------------------------------------- shooting
 // shooter: person (or the player). aim: {x,y,z} point. Returns what got hit.
+const muz = new THREE.Vector3();
 export function fire(shooter, wkey, ox, oy, oz, ax, ay, az, spreadMul = 1) {
   const W = WEAPONS[wkey];
   const isPlayer = shooter === G.player;
-  flash(ox, oy, oz);
+  // the flash and the streaks come out of the barrel (what gets hit is still worked out from ox, oy, oz)
+  let bx = ox, by = oy, bz = oz; const gm = !shooter.car && shooter.m;
+  if (gm && gm.gun.visible) {
+    gm.shotAt = performance.now(); gm.root.position.set(shooter.x, shooter.y || 0, shooter.z); gm.root.rotation.y = shooter.a;
+    if (isPlayer) setGun(gm, wkey, silenced(wkey)); else setGun(gm, wkey);
+    animPerson(gm, shooter.ph || 0, clamp((shooter.spd || 0) / 4, 0, 1), 1, 0);   // gun up, even on the first shot
+    if (muzzle(gm, muz)) { bx = muz.x; by = muz.y; bz = muz.z; }
+  }
   const quiet = isPlayer && silenced(wkey);
+  flash(bx, by, bz, quiet ? 0.28 : wkey === 'shotgun' ? 1.1 : wkey === 'smg' ? 0.6 : 0.75);
   if (isPlayer) G.player.quietT = quiet ? 0.6 : 0;   // a kill in the next moment counts as quiet
   // everyone's gun sounds like that gun; other shooters are just quieter with distance
   Snd.sfx(quiet ? 'silenced' : (W.snd || 'pistol'), isPlayer ? 1 : vol(ox, oz) * 0.9);
@@ -396,7 +406,7 @@ export function fire(shooter, wkey, ox, oy, oz, ax, ay, az, spreadMul = 1) {
     const pr = G.inside && G.propRay ? G.propRay(ox, oy, oz, dx, dz, pitch, bestT, isPlayer && !pl.target) : null;
     if (pr && !(hit && pr.t > bestT - 0.3)) { bestT = Math.max(0.1, pr.t); hit = null; const qx = ox + dx * bestT, qz = oz + dz * bestT; G.propHit(pr.p, W.dmg, qx, clamp(oy + Math.tan(pitch) * bestT, pr.p.y0 + 0.1, pr.p.y1), qz, shooter); any = pr.p; }
     const ex = ox + dx * bestT, ey = oy + Math.tan(pitch) * bestT, ez = oz + dz * bestT;
-    if (k === 0 || Math.random() < 0.4) tracer(ox, oy, oz, ex, ey, ez);
+    if (k === 0 || Math.random() < 0.4) tracer(bx, by, bz, ex, ey, ez);
     if (hit === G.player) { hurtPlayer(shooter.kind === 'rival' ? 9 : shooter.kind === 'clerk' ? 4 : shooter.kind === 'guard' ? 7 : shooter.kind === 'gang' ? (wkey === 'smg' ? 4 : 7) : 6.5, shooter); any = hit; }
     else if (hit && hit.C) { damageCar(hit, W.dmg * 0.6, shooter); burst(ex, ey, ez, 'spark', 4); any = hit; }
     else if (hit) { hitPerson(hit, W.dmg, shooter, ex, ey, ez, a); any = hit; }
@@ -524,13 +534,16 @@ export function dropCash(x, z, amt, opt = {}) {
 }
 // a dropped gun: walk over it to put it in your arsenal (up to ARSENAL_MAX). Hot guns can't be fired;
 // sell them to the fence (or your pawn shop), or pay the fence to clean one into a gun you own.
-let gunGeo = null, gunMat = null;
-function gunOnGround() {
-  if (!gunGeo) { const b = new MB(); b.round(-0.24, 0, -0.03, 0.28, 0.1, 0.03, 0.015, '#50545e'); b.round(0.28, 0.03, -0.018, 0.34, 0.07, 0.018, 0.01, '#8a909c'); b.round(-0.22, -0.18, -0.028, -0.08, 0.03, 0.028, 0.02, '#3a3a42'); b.round(-0.06, -0.06, -0.01, 0.06, -0.04, 0.01, 0.005, '#50545e'); b.round(0.04, -0.06, -0.01, 0.06, 0.01, 0.01, 0.005, '#50545e'); gunGeo = b.geo(); gunMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x3a3a18 }); }
-  return new THREE.Mesh(gunGeo, gunMat);
+let gunMat = null;
+const GROUND = { pistol: [1.9, 0.07], smg: [1.45, 0.09], shotgun: [1.1, 0.2] };   // drawn bigger than life so you can spot it; where its middle is
+function gunOnGround(type) {
+  if (!gunMat) gunMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x2a2a2e });
+  const g = new THREE.Group(), [k, mid] = GROUND[type] || GROUND.pistol; g.scale.setScalar(k);
+  for (const n of type === 'shotgun' ? ['shotgun', 'pump'] : [GROUND[type] ? type : 'pistol']) { const m = new THREE.Mesh(gunGeo(n), gunMat); m.position.z = -mid; g.add(m); }
+  return g;
 }
 export function dropGun(x, z, type) {
-  const m = gunOnGround(); m.position.set(x, 0.4, z); R.scene.add(m);
+  const m = gunOnGround(type); m.position.set(x, 0.4, z); R.scene.add(m);
   const p = { x, z, amt: 0, m, t: 0, gun: type,
     take: () => {
       const a = G.save.arsenal = G.save.arsenal || [];
@@ -688,7 +701,8 @@ function updatePerson(p, dt) {
   // don't walk through the player
   if (!pl.car && !pl.dead) { const d2p = dist2(p.x, p.z, pl.x, pl.z); if (d2p < 0.49 && d2p > 0.0001) { const d = Math.sqrt(d2p), k = (0.7 - d) / d * 0.5; p.x += (p.x - pl.x) * k; p.z += (p.z - pl.z) * k; } }
   p.y = groundY(p.x, p.z);
-  if (p.state === 'march') { p.ph += dt * 7; animPerson(m, p.ph, clamp(p.spd / 4, 0, 1), 0, 0); m.armL.rotation.set(Math.PI * 0.95, 0, 0.2); m.armR.rotation.set(Math.PI * 0.95, 0, -0.2); if (m.elL) m.elL.rotation.x = m.elR.rotation.x = 0; }   // walking with his hands up
+  if (m.gun.visible) setGun(m, p.weapon || 'pistol');
+  if (p.state === 'march') { p.ph += dt * 7; animPerson(m, p.ph, clamp(p.spd / 4, 0, 1), 0, 0); m.armL.rotation.set(Math.PI * 0.95, 0, -0.2); m.armR.rotation.set(Math.PI * 0.95, 0, 0.2); if (m.elL) m.elL.rotation.x = m.elR.rotation.x = 0; }   // walking with his hands up
   else if (p.state === 'handsup') setHandsUp(m);
   else if (p.state === 'cower') crouch(m);
   else { p.ph += dt * (p.spd > 3 ? 11 : 7); animPerson(m, p.ph, clamp(p.spd / 4, 0, 1), p.aim, p.punch); }
@@ -898,6 +912,10 @@ function updateCar(c, dt) {
     const ph = Math.floor(G.t * 6) % 2;
     c.m.bar.red.color.setHex(on && ph ? 0xff2020 : 0x400000); c.m.bar.blue.color.setHex(on && !ph ? 0x2040ff : 0x000040);
   }
+  // wheels: only the cars near you have ones that turn
+  const near = (!!c.driver || m.live) && dist2(c.x, c.z, pl.x, pl.z) < 1600;
+  if (near && c.driver) { const want = clamp(c.steer * (c === pl.car ? -0.5 : 0.5), -0.5, 0.5); c.wheelA = (c.wheelA || 0) + (want - (c.wheelA || 0)) * Math.min(1, dt * 12); }
+  spinWheels(m, near, c.v * dt, c.wheelA || 0);
   m.hl.visible = G.night && !!c.driver && !c.dead;
   if (c === G.player.car) {
     const on = G.night && !c.dead, [fx, fz] = fwd(c.a);

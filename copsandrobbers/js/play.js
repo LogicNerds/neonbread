@@ -1,6 +1,6 @@
 // The player: on foot and driving, the camera, aiming and shooting, and everything you can
 // do with ACTION (get in cars, mug, rob stores, sell product, the safe house, the garage, the chop shop).
-import { THREE, R, MB, VS, makePerson, animPerson, paintCar, disposeGroup, burst } from './gfx.js';
+import { THREE, R, MB, VS, makePerson, animPerson, setGun, paintCar, disposeGroup, burst } from './gfx.js';
 import { tube } from './furniture.js';
 import { CITY, pushOut, rayHit, groundY, areaName } from './city.js';
 import { hpMax, G, clamp, dist, dist2, angWrap, angTo, rand, irand, pick, fmt$ } from './state.js';
@@ -14,7 +14,7 @@ import { homeActions } from './home.js';
 import { sellPrice, homePrice, bizEarned, canPay, pay, level, carrying, wantFor, recordSale } from './economy.js';
 import { HOMES, BUSINESSES, ROB_BIZ } from './config.js';
 import { routeCorner, routeSale, routeRobbed } from './routes.js';
-import { setHeat, fire, hurtPlayer, hitPerson, crime, heatLevel, scare, toast, ejectDriver, moveCar, addPerson, randomLook, vol, damageCar, onHeatClear, HEAT, lure } from './world.js';
+import { setHeat, fire, silenced, hurtPlayer, hitPerson, crime, heatLevel, scare, toast, ejectDriver, moveCar, addPerson, randomLook, vol, damageCar, onHeatClear, HEAT, lure } from './world.js';
 
 const fwd = a => [Math.sin(a), Math.cos(a)];
 const right = a => [-Math.cos(a), Math.sin(a)];
@@ -442,14 +442,14 @@ function onFoot(dt) {
   }
   pl.y = groundY(pl.x, pl.z);
   pl.ph += dt * (sp > 3 ? 11 : 7);
-  m.gun.visible = armed;
+  m.gun.visible = armed; if (armed) setGun(m, pl.weapon, silenced(pl.weapon));
   for (const k in m.tools) m.tools[k].visible = k === pl.weapon;
-  animPerson(m, pl.ph, clamp(sp / 4, 0, 1), pl.aimT > 0 && armed ? (pl.weapon === 'pistol' ? 1 : 2) : 0, pl.punch);
+  animPerson(m, pl.ph, clamp(sp / 4, 0, 1), pl.aimT > 0 && armed ? 1 : 0, pl.punch);
   // swinging a tool: up and back, then down hard
   if (pl.swing) {
     const w = pl.swing; w.t += dt; const k = w.t / w.dur;
     if (k >= 1) pl.swing = null;
-    else { const a = k < 0.32 ? -2.75 * (k / 0.32) : k < 0.55 ? -2.75 + 2.35 * ((k - 0.32) / 0.23) : -0.4 * (1 - (k - 0.55) / 0.45); m.armR.rotation.x = a; m.armR.rotation.z = -0.12; m.elR.rotation.x = k < 0.32 ? -0.9 * (k / 0.32) : k < 0.55 ? -0.9 * (1 - (k - 0.32) / 0.23) : 0; if (w.k === 'sledge') { m.armL.rotation.x = a; m.armL.rotation.y = 0; m.elL.rotation.x = m.elR.rotation.x; } m.body.rotation.x = k < 0.32 ? -0.12 * (k / 0.32) : k < 0.55 ? 0.2 : 0.2 * (1 - (k - 0.55) / 0.45); }
+    else { const a = k < 0.32 ? -2.75 * (k / 0.32) : k < 0.55 ? -2.75 + 2.35 * ((k - 0.32) / 0.23) : -0.4 * (1 - (k - 0.55) / 0.45); m.armR.rotation.x = a; m.armR.rotation.z = 0.12; m.elR.rotation.x = k < 0.32 ? -0.9 * (k / 0.32) : k < 0.55 ? -0.9 * (1 - (k - 0.32) / 0.23) : 0; if (w.k === 'sledge') { m.armL.rotation.x = a; m.armL.rotation.y = 0; m.elL.rotation.x = m.elR.rotation.x; } m.body.rotation.x = k < 0.32 ? -0.12 * (k / 0.32) : k < 0.55 ? 0.2 : 0.2 * (1 - (k - 0.55) / 0.45); }
     if (!pl.swing) { m.body.rotation.x = 0; m.armR.rotation.z = 0; }
   }
   m.root.position.set(pl.x, pl.y, pl.z); m.root.rotation.y = pl.a;
