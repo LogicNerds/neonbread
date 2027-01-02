@@ -17,7 +17,7 @@ export const RIVERSIDE = {
     // La Sierra
     chop: { b: [0, 1], side: 'n' },            // the drop spot is on the road north of it
     safehouse: { b: [0, 2], side: 'n' },
-    rowhouse: { b: [0, 3], side: 'e' },
+    rowhouse: { b: [1, 5], side: 'e' },
     carwash: { b: [0, 4], side: 'n' },
     bar: { b: [2, 2], side: 's' },             // the fence works the alley behind it (needs side 's')
     laundromat: { b: [2, 3], side: 'n' },
@@ -64,7 +64,7 @@ export const RIVERSIDE = {
   // blocks with nothing to do in them. label: what the map calls it
   fill: [
     { b: [1, 1], kind: 'houses', label: 'HOUSES' }, { b: [1, 2], kind: 'houses', label: 'HOUSES' }, { b: [1, 3], kind: 'houses', label: 'HOUSES' },
-    { b: [1, 4], kind: 'houses', label: 'HOUSES' }, { b: [1, 5], kind: 'houses', label: 'HOUSES' },
+    { b: [1, 4], kind: 'houses', label: 'HOUSES' }, { b: [0, 3], kind: 'houses', label: 'HOUSES' },
     { b: [0, 5], kind: 'park', label: 'LA SIERRA PARK' }, { b: [6, 3], kind: 'park', label: 'WHITE PARK' },
     { b: [5, 1], kind: 'mountain', w: 1, h: 2, label: 'MT. RUBIDOUX' },
     { b: [7, 1], kind: 'hotel', label: 'MISSION BELL HOTEL' },

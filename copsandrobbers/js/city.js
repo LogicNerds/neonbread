@@ -770,7 +770,7 @@ function buildParking() {
     if (q.kind !== 'road') continue;
     for (const s of [-1, 1]) for (const o of [-12, 12]) {
       if (Math.random() >= 0.5) continue;
-      const P = q.t === 'v' ? { x: q.x0 + s * 5.6, z: blkCenterZ(q.j) + o, a: s > 0 ? Math.PI : 0 } : { x: blkCenterX(q.i) + o, z: q.z0 + s * 5.6, a: s > 0 ? Math.PI / 2 : -Math.PI / 2 };
+      const P = q.t === 'v' ? { x: q.x0 + s * 5.85, z: blkCenterZ(q.j) + o, a: s > 0 ? Math.PI : 0 } : { x: blkCenterX(q.i) + o, z: q.z0 + s * 5.85, a: s > 0 ? Math.PI / 2 : -Math.PI / 2 };
       // not across the mall's driveways
       const M = CITY.places.mall; if (M && q.t === 'h' && s > 0 && Math.abs(q.z0 - (M.z - 65)) < 12 && Math.abs(Math.abs(P.x - M.x) - 30) < 8) continue;
       CITY.parking.push(P);

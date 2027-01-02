@@ -592,8 +592,36 @@ export function updateWorld(dt) {
 }
 
 // ---- people
+// People can't walk through cars. A car that's standing still is a box: pick the corner that gets you around it soonest
+const CAR_PAD = 0.38;
+const boxOf = (c, pad) => { const [fx, fz] = fwd(c.a); return { fx, fz, l: c.C.len / 2 + pad, w: c.C.wid / 2 + pad }; };
+const toBox = (c, B, x, z) => { const px = x - c.x, pz = z - c.z; return [px * B.fx + pz * B.fz, px * B.fz - pz * B.fx]; };   // [along the car, across it]
+function crosses(c, B, x0, z0, x1, z1) {
+  const [a0, b0] = toBox(c, B, x0, z0), [a1, b1] = toBox(c, B, x1, z1); let t0 = 0, t1 = 1;
+  for (const [o, d, h] of [[a0, a1 - a0, B.l], [b0, b1 - b0, B.w]]) { if (Math.abs(d) < 1e-6) { if (Math.abs(o) >= h) return false; continue; } let p = (-h - o) / d, q = (h - o) / d; if (p > q) [p, q] = [q, p]; t0 = Math.max(t0, p); t1 = Math.min(t1, q); }
+  return t1 - t0 > 0.001;
+}
+const blocksPeople = (c, p) => Math.abs(c.v) < 1.5 && p.unit !== c && dist2(c.x, c.z, p.x, p.z) < 64;
+function aroundCars(p, tx, tz, speed, dt) {
+  const far = dist(p.x, p.z, tx, tz), k = Math.min(1, 5 / (far || 1)), nx = p.x + (tx - p.x) * k, nz = p.z + (tz - p.z) * k;
+  if (p.det) { p.det.t -= dt; if (p.det.t <= 0) p.noWay = { c: p.det.c, k: p.det.k, t: G.t + 8 };   // couldn't get there: try another corner next
+    if (p.det.t <= 0 || Math.abs(p.det.c.v) > 1.5 || dist2(p.x, p.z, p.det.x, p.det.z) < 0.09 || !crosses(p.det.c, boxOf(p.det.c, CAR_PAD), p.x, p.z, nx, nz)) p.det = null; else return [p.det.x, p.det.z]; }
+  for (const c of G.cars) {
+    if (!blocksPeople(c, p)) continue;
+    const B = boxOf(c, CAR_PAD), [ta, tb] = toBox(c, B, tx, tz); if (Math.abs(ta) < B.l && Math.abs(tb) < B.w) continue;   // headed for the car itself
+    if (!crosses(c, B, p.x, p.z, nx, nz)) continue;
+    const C2 = boxOf(c, CAR_PAD + 0.22), In2 = boxOf(c, CAR_PAD - 0.06); let best = null, bd = 1e9;
+    for (const s of [1, -1]) for (const q of [1, -1]) {
+      const x = c.x + C2.fx * C2.l * s + C2.fz * C2.w * q, z = c.z + C2.fz * C2.l * s - C2.fx * C2.w * q; if (crosses(c, In2, p.x, p.z, x, z)) continue;
+      const d = dist(p.x, p.z, x, z); if (d < 0.25) continue;
+      const k2 = s + ',' + q, cost = (p.noWay && p.noWay.c === c && p.noWay.k === k2 && G.t < p.noWay.t ? 40 : 0) + d + dist(x, z, tx, tz) + (crosses(c, In2, x, z, tx, tz) ? 3 : 0) + (pushOut(x, z, 0.3).hit ? 30 : 0); if (cost < bd) { bd = cost; best = [x, z, k2]; }
+    }
+    if (best) { p.det = { x: best[0], z: best[1], t: 1 + dist(p.x, p.z, best[0], best[1]) / speed * 1.5, c, k: best[2] }; return best; }
+  }
+  return [tx, tz];
+}
 function walkTo(p, tx, tz, speed, dt) {
-  if (!p.room) [tx, tz] = viaGate(p.x, p.z, tx, tz);
+  if (!p.room) { [tx, tz] = viaGate(p.x, p.z, tx, tz); [tx, tz] = aroundCars(p, tx, tz, speed, dt); }
   if (p.room && G.navTo) [tx, tz] = G.navTo(p.x, p.z, tx, tz);   // around walls and furniture in houses
   const a = angTo(p.x, p.z, tx, tz);
   p.a += angWrap(a - p.a) * Math.min(1, dt * 10);
@@ -602,7 +630,13 @@ function walkTo(p, tx, tz, speed, dt) {
   movePerson(p, fx * speed * dt, fz * speed * dt);
 }
 function movePerson(p, dx, dz) {
-  const r = pushOut(p.x + dx, p.z + dz, 0.35);
+  let x = p.x + dx, z = p.z + dz;
+  if (!p.room) for (const c of G.cars) {   // and nobody ends up inside one
+    if (!blocksPeople(c, p)) continue;
+    const B = boxOf(c, CAR_PAD - 0.08), [a, b] = toBox(c, B, x, z), da = B.l - Math.abs(a), db = B.w - Math.abs(b); if (da <= 0 || db <= 0) continue;
+    if (da < db) { const k = da * (a < 0 ? -1 : 1); x += B.fx * k; z += B.fz * k; } else { const k = db * (b < 0 ? -1 : 1); x += B.fz * k; z -= B.fx * k; }
+  }
+  const r = pushOut(x, z, 0.35);
   p.x = r.x; p.z = r.z; return r.hit;
 }
 function updatePerson(p, dt) {
@@ -805,6 +839,7 @@ export function moveCar(c, dt) {
 }
 function updateCar(c, dt) {
   const m = c.m, pl = G.player;
+  c.stillT = Math.abs(c.v) < 0.5 ? (c.stillT || 0) + dt : 0;
   if (c.dead) { c.deadT += dt; if (c.deadT < 6 && Math.random() < dt * 6) burst(c.x, 1.2, c.z, 'smoke', 1); m.root.position.set(c.x, 0, c.z); return; }
   if (c.burning > 0) {
     c.burning -= dt;
@@ -859,22 +894,63 @@ function updateCar(c, dt) {
     if (on) { R.head.position.set(c.x + fx * (c.C.len / 2 + 0.2), 1.0, c.z + fz * (c.C.len / 2 + 0.2)); R.head.target.position.set(c.x + fx * 24, 0, c.z + fz * 24); }
   }
 }
+// Where you are on the stretch of road you're driving: s = along it (0 at the corner ahead), u = how far right of the center line
+function onRoad(c, x, z) { const [nx, nz] = nodePos(c.node[0], c.node[1]), D = DIRS[c.d], [rx, rz] = right(dirAng(c.d)); return [(x - nx) * D[0] + (z - nz) * D[1], (x - nx) * rx + (z - nz) * rz]; }
+// something you drive around, not wait behind: parked, wrecked, left in the road, or a driver who hasn't moved in a while
+const standing = (c, o) => Math.abs(o.v) < 0.8 && (!o.driver || o.dead || ((o === G.player.car || (c.waitT || 0) > 5) && (o.stillT || 0) > 2));
+// how far a car reaches to each side, seen along direction a
+const halfAcross = (o, a) => Math.abs(Math.cos(o.a - a)) * o.C.wid / 2 + Math.abs(Math.sin(o.a - a)) * o.C.len / 2;
+// Something in the way on this stretch? Returns a point to steer at that goes around its left side (wait = somebody's coming)
+function around(c) {
+  if (!c.node || c.turning) return null;
+  const a = dirAng(c.d), D = DIRS[c.d], [rx, rz] = right(a), [s, u] = onRoad(c, c.x, c.z); let want = LANE, close = 99;
+  for (const o of G.cars) {
+    if (o === c || dist2(o.x, o.z, c.x, c.z) > 500 || !standing(c, o)) continue;
+    const [os, ou] = onRoad(c, o.x, o.z), rel = os - s; if (rel < -4.6 || rel > 18 || os > -ROAD / 2 || ou < -1) continue;
+    const w = ou - halfAcross(o, a) - c.C.wid / 2 - 0.4; if (w < want) { want = w; close = Math.min(close, rel); }
+  }
+  if (want >= LANE || want < -LANE - 0.6) return null;
+  let wait = false;
+  if (want - c.C.wid / 2 < 0.1 && close > 3) for (const o of G.cars) {   // over the center line: let oncoming cars by first
+    if (o === c || !o.driver || dist2(o.x, o.z, c.x, c.z) > 1100) continue;
+    const [os, ou] = onRoad(c, o.x, o.z); if (os - s > 1 && os - s < 30 && ou < 1.2 && ou > -ROAD / 2 && Math.cos(o.a - a) < -0.3 && (Math.abs(o.v) > 0.8 || os - s < 12)) { wait = true; break; }
+  }
+  const ahead = Math.max(5.5, Math.abs(c.v) * 0.55);
+  return { x: c.x + D[0] * ahead + rx * (want - u), z: c.z + D[1] * ahead + rz * (want - u), wait, close };
+}
 function aiTraffic(c, dt) {
   if (!c.node) routeFrom(c);
-  if (dist2(c.x, c.z, c.wp[0], c.wp[1]) < 6.5) advanceRoute(c, null);
-  const want = angTo(c.x, c.z, c.wp[0], c.wp[1]);
+  const pos = onRoad(c, c.x, c.z);
+  if (dist2(c.x, c.z, c.wp[0], c.wp[1]) < 6.5 || (!c.turning && pos[0] > -(ROAD / 2 + 2.5) && Math.abs(pos[1] - LANE) < 6)) advanceRoute(c, null);
+  const dodge = around(c);
+  const want = dodge ? angTo(c.x, c.z, dodge.x, dodge.z) : angTo(c.x, c.z, c.wp[0], c.wp[1]);
   const da = angWrap(want - c.a);
   let target = c.flee > 0 ? 18 : (c.patrol ? 10 : 9);
   if (Math.abs(da) > 0.4) target = Math.min(target, 5.5);
+  if (dodge) target = Math.min(target, dodge.close < 8 ? 5.5 : 7.5);
   c.flee = Math.max(0, c.flee - dt);
   // stop for whatever is ahead
   const [fx, fz] = fwd(c.a), look = 7 + c.v * 0.5;
   let block = false;
   const chk = (x, z, w) => { const px = x - c.x, pz = z - c.z, t = px * fx + pz * fz; if (t > 0 && t < look) { const lat = Math.abs(px * fz - pz * fx); if (lat < w) block = true; } };
-  for (const o of G.cars) if (o !== c && !block && dist2(o.x, o.z, c.x, c.z) < 196) chk(o.x, o.z, 1.9);
+  let nose = false;
+  for (const o of G.cars) {
+    if (o === c || block || dist2(o.x, o.z, c.x, c.z) > 196) continue;
+    if (standing(c, o)) {   // you steer around these: only a problem if you're about to touch it
+      const px = o.x - c.x, pz = o.z - c.z, t = px * fx + pz * fz, lat = Math.abs(px * fz - pz * fx), reach = c.C.len / 2 + Math.abs(Math.cos(o.a - c.a)) * o.C.len / 2 + Math.abs(Math.sin(o.a - c.a)) * o.C.wid / 2;
+      if (t > 0 && t < reach + 0.7 && lat < halfAcross(o, c.a) + c.C.wid / 2 - 0.05) nose = true;
+      continue;
+    }
+    // two drivers waiting on each other: one of them goes
+    if (o.driver === 'npc' && (c.waitT || 0) > 2.5 && (o.waitT || 0) > 2.5 && c.id < o.id) continue;
+    chk(o.x, o.z, 1.9);
+  }
   const pl = G.player;
   if (!block) { if (pl.car) { if (pl.car !== c) chk(pl.car.x, pl.car.z, 1.9); } else chk(pl.x, pl.z, 1.4); }
   if (!block) for (const p of G.peds) if (!p.dead && !p.car && dist2(p.x, p.z, c.x, c.z) < 100) chk(p.x, p.z, 1.3);
+  if (dodge && dodge.wait) block = true;
+  if (nose && !(c.revT > 0) && c.flee <= 0) { c.revT = 0.9; c.revS = 0.25; }   // nosed in too close: back up a little, then go around
+  c.waitT = block && Math.abs(c.v) < 0.8 ? (c.waitT || 0) + dt : Math.abs(c.v) > 2 ? 0 : c.waitT || 0;
   if (block && c.flee <= 0) { target = 0; c.honkT -= dt; if (c.honkT <= 0 && c.v < 1 && Math.random() < 0.02) { Snd.sfx(HORN[c.type] || 'horn3', vol(c.x, c.z) * 0.6); c.honkT = 4; } }
   stuck(c, dt, target);
   if (c.revT > 0) { c.revT -= dt; drive(c, c.revS || -Math.sign(da) || 1, -5, dt); return; }
@@ -896,7 +972,7 @@ function aiCop(c, dt) {
   else {
     if (!c.node) routeFrom(c);
     if (dist2(c.x, c.z, c.wp[0], c.wp[1]) < 8) advanceRoute(c, [tx, tz]);
-    wx = c.wp[0]; wz = c.wp[1];
+    wx = c.wp[0]; wz = c.wp[1]; const k = around(c); if (k) { wx = k.x; wz = k.z; }
   }
   const da = angWrap(angTo(c.x, c.z, wx, wz) - c.a);
   let target = c.C.spd * (c.rival ? 0.95 : 0.85);
@@ -925,7 +1001,7 @@ export function chaseScript(c, dt) {
   const los = d < 34 && rayHit(c.x, c.z, tx, tz, 1) >= 0.98;
   let wx, wz;
   if (los && clearOfPosts(c.x, c.z, tx, tz)) { wx = tx; wz = tz; c.node = null; }   // straight at you; otherwise along the streets
-  else { if (!c.node) routeFrom(c); if (dist2(c.x, c.z, c.wp[0], c.wp[1]) < 8) advanceRoute(c, [tx, tz]); wx = c.wp[0]; wz = c.wp[1]; }
+  else { if (!c.node) routeFrom(c); if (dist2(c.x, c.z, c.wp[0], c.wp[1]) < 8) advanceRoute(c, [tx, tz]); wx = c.wp[0]; wz = c.wp[1]; const k = around(c); if (k) { wx = k.x; wz = k.z; } }
   const da = angWrap(angTo(c.x, c.z, wx, wz) - c.a);
   let target = c.C.spd * (c.chaseK || 0.85);
   if (Math.abs(da) > 0.6) target *= 0.55;
@@ -944,7 +1020,7 @@ export function goScript(c, dt) {
   const los = d < 40 && rayHit(c.x, c.z, tx, tz, 1) >= 0.98;
   let wx, wz;
   if (los && clearOfPosts(c.x, c.z, tx, tz)) { wx = tx; wz = tz; c.node = null; }   // straight at you; otherwise along the streets
-  else { if (!c.node) routeFrom(c); if (dist2(c.x, c.z, c.wp[0], c.wp[1]) < 10) advanceRoute(c, [tx, tz]); wx = c.wp[0]; wz = c.wp[1]; }
+  else { if (!c.node) routeFrom(c); if (dist2(c.x, c.z, c.wp[0], c.wp[1]) < 10) advanceRoute(c, [tx, tz]); wx = c.wp[0]; wz = c.wp[1]; const k = around(c); if (k) { wx = k.x; wz = k.z; } }
   const da = angWrap(angTo(c.x, c.z, wx, wz) - c.a);
   let target = c.C.spd * (c.goalK || 1);
   if (Math.abs(da) > 0.6) target *= 0.55;
