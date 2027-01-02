@@ -619,7 +619,7 @@ const getaway = {
       if (M.wait <= 0) { MX.fail(M, 'TOO SLOW. THE CREW GOT PINCHED'); return; }
       obj(M, (c ? 'PICK UP THE CREW AT THE ' : 'GET A CAR. PICK UP THE CREW AT THE ') + placeName(M.P) + ' · ' + clock(M.wait));
       if (c && !c.dead && Math.abs(c.v) < 4 && near(M.P.x, M.P.z, 8)) {
-        M.car = c; M.stage = 1;
+        M.car = c; M.stage = 1; c.noDespawn = true;
         for (const p of M.crew) { p.car = c; p.m.root.visible = false; }
         dropMark(M.mark); Snd.sfx('door'); setHeat(Math.max(G.heat, 2));
         MX.say([['gang', pick(['GO GO GO!', 'DRIVE! They hit the alarm!', 'Floor it!'])]]);
@@ -633,7 +633,9 @@ const getaway = {
       if (k.dead || k.burning > 0) { MX.fail(M, 'THE CAR BLEW UP WITH THE CREW IN IT'); return; }
       if (pl.car === k) G.hud.carHp = k.hp / k.hpMax; else G.hud.carHp = null;
       const hot = heatLevel() >= 1;
-      obj(M, pl.car !== k ? 'GET BACK IN THE CAR. THE CREW IS WAITING' : hot ? 'LOSE THE COPS. DON\'T LEAD THEM TO THE DROP' : 'DROP THE CREW AT THE SAFE SPOT');
+      // out of the car: the marker shows where you left it (and the crew)
+      if (pl.car !== k) moveMark(M.mark, k.x, k.z); else if (M.mark.x !== M.drop.x || M.mark.z !== M.drop.z) moveMark(M.mark, M.drop.x, M.drop.z);
+      obj(M, pl.car !== k ? 'GO BACK TO THE CAR (MARKED). THE CREW IS WAITING IN IT' : hot ? 'LOSE THE COPS. DON\'T LEAD THEM TO THE DROP' : 'DROP THE CREW AT THE SAFE SPOT');
       if (pl.car === k && !hot && Math.abs(k.v) < 4 && dist2(k.x, k.z, M.drop.x, M.drop.z) < 64) {
         M.stage = 2;
         const [rx, rz] = [Math.cos(k.a), -Math.sin(k.a)];
@@ -643,7 +645,7 @@ const getaway = {
       }
     }
   },
-  cleanup(M) { G.hud.carHp = null; },
+  cleanup(M) { G.hud.carHp = null; if (M.car) M.car.noDespawn = false; },
 };
 
 // ---------------------------------------------------------------- PACKAGE RUN (small)
@@ -1132,13 +1134,19 @@ const prison = {
       moveMark(M.mark, p.x, p.z);
       const c = pl.car;
       p.home = c ? [c.x, c.z] : [pl.x, pl.z];
-      obj(M, c ? 'PICK HIM UP' : 'GET A CAR AND PICK HIM UP');
-      if (c && !c.dead && dist2(c.x, c.z, p.x, p.z) < 49) { M.stage = 3; M.car = c; p.car = c; p.m.root.visible = false; dropMark(M.mark); M.mark = null; toast('HE\'S IN. LOSE THE COPS', '#7dff8a'); }
+      const by = dist2(c ? c.x : pl.x, c ? c.z : pl.z, p.x, p.z) < 49;
+      obj(M, c ? 'PULL UP NEXT TO YOUR GUY (ORANGE JUMPSUIT) AND LET HIM IN' : by ? 'HE\'S WITH YOU. GET A CAR AND LOSE THE COPS' : 'GO BACK FOR YOUR GUY (ORANGE JUMPSUIT)');
+      if (c && !c.dead && by && Math.abs(c.v) < 6) { M.stage = 3; M.car = c; c.noDespawn = true; p.car = c; p.m.root.visible = false; dropMark(M.mark); M.mark = null; Snd.sfx('door'); toast('HE\'S IN. LOSE THE COPS', '#7dff8a'); return; }
+      if (!c && by) getAway(M, M.pay, { lines: [['boss', 'He\'s home. You did a good thing today. Illegal. But good.']] });   // lost them on foot, with him next to you
       return;
     }
     if (M.car.dead || M.car.burning > 0) { MX.fail(M, 'THE CAR WENT UP WITH HIM IN IT'); return; }
-    obj(M, pl.car === M.car ? 'LOSE THE HEAT' : 'GET BACK IN THE CAR');
-    if (pl.car === M.car) getAway(M, M.pay, { lines: [['boss', 'He\'s home. You did a good thing today. Illegal. But good.']] });
+    if (pl.car !== M.car) {   // you got out: so does he, and he sticks with you. Any car works, he gets in the next one
+      const k = M.car, r = pushOut(k.x + Math.cos(k.a) * 1.9, k.z - Math.sin(k.a) * 1.9, 0.35);
+      p.car = null; p.x = r.x; p.z = r.z; p.m.root.visible = true; k.noDespawn = false; M.stage = 2; M.mark = addMark(p.x, p.z); return;
+    }
+    obj(M, 'LOSE THE HEAT. HE\'S WITH YOU');
+    getAway(M, M.pay, { lines: [['boss', 'He\'s home. You did a good thing today. Illegal. But good.']] });
   },
 };
 

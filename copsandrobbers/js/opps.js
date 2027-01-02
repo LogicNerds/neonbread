@@ -227,13 +227,13 @@ const KINDS = {
     O.p.faceP = true; O.p.noFlee = true;
     O.msg = 'A GUY ON THE RUN NEEDS A RIDE OUT OF ' + HOOD_NAME[hoodAt(S.x, S.z)] + '. HE\'S PAYING';
     return true;
-  }, obj: O => { const pl = G.player; return O.stage === 0 ? (pl.car ? 'PULL UP AND LET HIM IN' : 'GET A CAR AND PICK HIM UP') : pl.car !== O.car ? 'GET BACK IN THE CAR. HE\'S WAITING' : heatLevel() ? 'LOSE THE COPS. HE\'S NOT GETTING OUT WITH THEM BEHIND YOU' : 'DROP HIM OFF'; },
+  }, obj: O => { const pl = G.player; return O.stage === 0 ? (pl.car ? 'PULL UP AND LET HIM IN' : 'GET A CAR AND PICK HIM UP') : pl.car !== O.car ? 'GO BACK TO THE CAR (MARKED). HE\'S WAITING IN IT' : heatLevel() ? 'LOSE THE COPS. HE\'S NOT GETTING OUT WITH THEM BEHIND YOU' : 'DROP HIM OFF'; },
   update(O) {
     const p = O.p, pl = G.player, c = pl.car;
     if (O.stage === 0) {
       if (p.dead) { end(O, null, null, 'HE\'S DEAD. NO RIDE, NO MONEY'); return; }
       if (c && !c.dead && Math.abs(c.v) < 4 && near(p.x, p.z, 9)) {
-        O.stage = 1; O.car = c; p.car = c; p.m.root.visible = false; Snd.sfx('door'); setHeat(Math.max(G.heat, 2));
+        O.stage = 1; O.car = c; c.noDespawn = true; p.car = c; p.m.root.visible = false; Snd.sfx('door'); setHeat(Math.max(G.heat, 2));
         toast('"GO, GO, GO! THEY\'RE RIGHT BEHIND ME!"', '#ffd23a');
         const far = CITY.parking.filter(q => { const d = dist(q.x, q.z, c.x, c.z); return d > 200 && d < 420; });
         O.drop = pick(far.length ? far : CITY.parking); moveMark(O.mark, O.drop.x, O.drop.z); O.x = O.drop.x; O.z = O.drop.z;
@@ -242,6 +242,7 @@ const KINDS = {
     }
     const k = O.car;
     if (k.dead || k.burning > 0 || !G.cars.includes(k)) { end(O, null, null, 'YOU LOST THE CAR WITH HIM IN IT'); return; }
+    if (c !== k) moveMark(O.mark, k.x, k.z); else if (O.mark.x !== O.drop.x || O.mark.z !== O.drop.z) moveMark(O.mark, O.drop.x, O.drop.z);   // out of the car: the marker shows where you left him
     if (c === k && !heatLevel() && Math.abs(k.v) < 4 && dist2(k.x, k.z, O.drop.x, O.drop.z) < 64) {
       letOut(O); G.save.cash += O.amt; end(O, fmt$(O.amt), '"YOU NEVER SAW ME."');
     }
@@ -333,7 +334,7 @@ KINDS.nobody = nobody({ finish, end, money });
 KINDS.shoplifter = shoplifter({ finish, end, money }); KINDS.shopbags = shopbags({ finish, end, money });
 // the passenger gets out next to the car
 function letOut(O) {
-  const p = O.p, k = O.car; if (!p || !p.car) return;
+  const p = O.p, k = O.car; if (k) k.noDespawn = false; if (!p || !p.car) return;
   p.car = null; p.x = k.x + Math.cos(k.a) * 1.9; p.z = k.z - Math.sin(k.a) * 1.9; p.m.root.visible = true; p.home = null; p.kind = 'ped'; p.state = 'walk'; p.noFlee = false;
 }
 function lose(b) { const i = G.pickups.indexOf(b); if (i >= 0) { if (b.m.parent) b.m.parent.remove(b.m); G.pickups.splice(i, 1); } }
