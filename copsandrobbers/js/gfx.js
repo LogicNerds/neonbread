@@ -132,7 +132,13 @@ export function tileTex() {
   return TEX.tile;
 }
 // sign boards drawn on demand
-export function signTex(text, bg, fg) {
+// hi = a sharper board for long names, shaped w:h like the sign it goes on
+export function signTex(text, bg, fg, hi) {
+  if (hi) return tex(512, Math.round(512 / hi), (g, w, h) => {
+    g.fillStyle = bg; g.fillRect(0, 0, w, h); g.strokeStyle = fg; g.globalAlpha = 0.6; g.lineWidth = 3; g.strokeRect(5, 5, w - 10, h - 10); g.globalAlpha = 1;
+    let q = h * 0.62; g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = 'bold ' + q + 'px Georgia, serif'; while (g.measureText(text).width > w - 36 && q > 12) { q--; g.font = 'bold ' + q + 'px Georgia, serif'; }
+    g.fillText(text, w / 2, h / 2 + 2);
+  }, false);
   return tex(128, 32, (g, w, h) => {
     g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(0,0,0,.35)'; g.fillRect(0, h - 4, w, 4);
     g.fillStyle = fg; g.font = 'bold 18px monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';

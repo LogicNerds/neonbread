@@ -421,6 +421,7 @@ const armored = {
   start(M) {
     const dp = CITY.places.depot, sp = roadSpotNear(dp.x, dp.z, 10, 60) || roadSpotNear(G.player.x, G.player.z, 80, 200);
     M.truck = own(M, addCar('armored', sp[0], sp[1], sp[2], { ai: 'traffic', color: '#5a6a5a', mission: true, noDespawn: true, driverLook: SECURITY_LOOK() }));
+    M.truck.soft = true;   // you have to wreck this one: full damage
     M.truck.armored = true; driveTraffic(M.truck);
     M.mark = addMark(M.truck.x, M.truck.z);
     M.pay = irand(20000, 40000); M.stage = 0;
@@ -714,7 +715,7 @@ const repo = {
       MX.say([['debtor', pick(['HEY! THAT\'S MY CAR!', 'Oh, you\'re DEAD!', 'I PAID! I SWEAR I PAID!'])]]);
       const sp2 = roadSpotNear(c.x, c.z, 25, 60) || [c.x + 20, c.z, 0];
       const ch = M.chaser = tag(M, addCar(pick(['pickup', 'sedan']), sp2[0], sp2[1], sp2[2], { ai: 'script', mission: true, noDespawn: true, driverLook: randomLook() }));
-      ch.driver = 'npc'; ch.m.head.visible = true; ch.script = chaseScript; ch.giveUp = 140; ch.shooter = G.save.level >= 6;
+      ch.driver = 'npc'; ch.m.head.visible = true; ch.script = chaseScript; ch.soft = true; ch.giveUp = 140; ch.shooter = G.save.level >= 6;
       ch.onGiveUp = () => toast('HE GAVE UP', '#7dff8a');
       ch.onFoot = k => { const g = tag(M, addPerson('gang', k.x + 2, k.z, randomLook(), { mission: true, noDespawn: true, weapon: 'pistol', cash: irand(20, 80) })); g.enemy = true; g.aggro = true; };
     }
@@ -828,19 +829,20 @@ const hijack = {
   start(M) {
     const sp = roadSpotNear(G.player.x, G.player.z, 80, 180) || [CITY.parking[0].x, CITY.parking[0].z, 0];
     const t = M.truck = own(M, addCar('van', sp[0], sp[1], sp[2], { ai: 'traffic', mission: true, noDespawn: true, color: '#e8e8e8', driverLook: randomLook() }));
-    t.hp = t.hpMax = 260; driveTraffic(t);
+    t.hp = t.hpMax = 260; t.soft = true; driveTraffic(t);   // soft until it's yours to deliver
     M.mark = addMark(t.x, t.z); M.stage = 0; M.pay = payOf(5000); M.usesChop = true;
     M.W = CITY.places.warehouse;
   },
   onEnterCar(M, c) {
     if (c !== M.truck) return;
+    c.soft = false;
     dropMark(M.mark); M.mark = addMark(M.W.x, M.W.z);
     if (M.stage === 0) {
       M.stage = 1; setHeat(Math.max(G.heat, 1)); toast('THE DRIVER CALLED IT IN', '#ff6a6a');
       if (G.save.level >= 10) {
         const sp = roadSpotNear(c.x, c.z, 30, 70) || [c.x + 25, c.z, 0];
         const e = own(M, addCar('sedan', sp[0], sp[1], sp[2], { ai: 'script', mission: true, noDespawn: true, color: '#1e2228', driverLook: SECURITY_LOOK() }));
-        e.driver = 'npc'; e.m.head.visible = true; e.script = chaseScript; e.giveUp = 160; e.shooter = true;
+        e.driver = 'npc'; e.m.head.visible = true; e.script = chaseScript; e.giveUp = 160; e.shooter = true; e.soft = true;
         e.onGiveUp = () => toast('THE ESCORT GAVE UP', '#7dff8a');
         e.onFoot = k => { for (let i = 0; i < 2; i++) { const g = own(M, addPerson('gang', k.x + (i ? 2 : -2), k.z, SECURITY_LOOK(), { mission: true, noDespawn: true, weapon: 'pistol', cash: irand(40, 120) })); g.enemy = true; g.aggro = true; } };
         toast('AN ESCORT CAR IS COMING', '#ff6a6a');
@@ -1095,7 +1097,7 @@ const prison = {
   start(M) {
     const sp = roadSpotNear(G.player.x, G.player.z, 100, 200) || [CITY.parking[0].x, CITY.parking[0].z, 0];
     const v = M.van = own(M, addCar('van', sp[0], sp[1], sp[2], { ai: 'traffic', mission: true, noDespawn: true, color: '#26304a', driverLook: COP_LOOK() }));
-    v.hp = v.hpMax = 300; v.noEnter = true; driveTraffic(v);
+    v.hp = v.hpMax = 300; v.soft = true; v.noEnter = true; driveTraffic(v);
     M.mark = addMark(v.x, v.z); M.stage = 0; M.pay = payOf(8000);
   },
   actions(M) {
@@ -1160,7 +1162,7 @@ const hit = {
     sentries(M, M, G.save.level >= 22 ? 4 : 3, x, z, SECURITY_LOOK, () => { M.spotted = true; });
     const c = curbOf(P, -5);
     M.car = own(M, addCar('muscle', c.x, c.z, c.a, { ai: 'parked', mission: true, noDespawn: true, color: '#101010', driverLook: VIP_LOOK() }));
-    M.car.noEnter = true;
+    M.car.noEnter = true; M.car.soft = true;
     M.mark = addMark(x, z, 0xff3a3a); M.stage = 0; M.pay = payOf(12000);
   },
   update(M, dt) {

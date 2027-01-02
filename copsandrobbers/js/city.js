@@ -15,14 +15,15 @@ export const CITY = {
   buyers: [],          // corners where buyers hang out
   lamps: [],
   yards: [],           // container yards: { L, stacks: [{ x, z0, z1, col }] }
+  porches: [],         // front doors of houses: { x, z, sx, sz (where a car stops outside), block }
   lots: [],            // parking lots (ground level, no curb): { x0, z0, x1, z1 }
 };
 const CELL = 16;
 const ck = (cx, cz) => cx * 1000 + cz;
 let building_ = false;   // true while the city itself is being built (shop and home walls are added later and outlive it)
-// car: only cars bump into it (the walking street)
-export function addCol(x0, z0, x1, z1, h = 10, car = false) {
-  const i = CITY.cols.length; CITY.cols.push({ x0, z0, x1, z1, h, car, city: building_ });
+// car: only cars bump into it (the walking street). post: a lamp post or a trunk, solid but too thin to hide behind
+export function addCol(x0, z0, x1, z1, h = 10, car = false, post = false) {
+  const i = CITY.cols.length; CITY.cols.push({ x0, z0, x1, z1, h, car, post, city: building_ });
   for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++) for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) {
     const k = ck(cx, cz); if (!CITY.hash.has(k)) CITY.hash.set(k, []); CITY.hash.get(k).push(i);
   }
@@ -68,7 +69,7 @@ export function rayHit(x0, z0, x1, z1, y = 1) {
   let best = 1;
   const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
   for (const c of colsNear(mx, mz, len / 2 + 1)) {
-    if (c.car || y > c.h) continue;
+    if (c.car || c.post || y > c.h) continue;
     // slab test
     let t0 = 0, t1 = 1;
     if (Math.abs(dx) < 1e-9) { if (x0 < c.x0 || x0 > c.x1) continue; }
@@ -88,6 +89,17 @@ export function groundY(x, z) {
   if (blockAt(x, z)) { for (const L of CITY.lots) if (x > L.x0 && x < L.x1 && z > L.z0 && z < L.z1) return 0; return 0.12; }
   return onWalk(x, z) ? 0.12 : 0;   // the walking street is paved at curb height
 }
+// can a car go straight from a to b without clipping a lamp post or a tree? (drivers use it before they cut a corner)
+export function clearOfPosts(x0, z0, x1, z1, pad = 1.25) {
+  const dx = x1 - x0, dz = z1 - z0, L2 = dx * dx + dz * dz || 1;
+  for (const c of colsNear((x0 + x1) / 2, (z0 + z1) / 2, Math.sqrt(L2) / 2 + 2)) {
+    if (!c.post) continue;
+    const px = (c.x0 + c.x1) / 2, pz = (c.z0 + c.z1) / 2, t = ((px - x0) * dx + (pz - z0) * dz) / L2;
+    if (t <= 0 || t >= 1) continue;
+    if (Math.hypot(x0 + dx * t - px, z0 + dz * t - pz) < pad) return false;
+  }
+  return true;
+}
 export function onWalk(x, z) {
   const i = Math.round((x + HALFX) / (BLK + ROAD)), j = Math.floor((z + HALFZ - ROAD / 2) / (BLK + ROAD));
   return segKind('v', i, j) === 'walk' && Math.abs(x - roadX(i)) <= ROAD / 2 && z >= blkMinZ(j) && z <= blkMinZ(j) + BLK;
@@ -101,9 +113,9 @@ export function unloadCity() {
   R.scene.remove(CITY.group); CITY.group = null;
   for (const k in CITY.mats) MAT[k] = (MAT[k] || []).filter(m => !CITY.mats[k].includes(m));
   const keep = CITY.cols.filter(c => !c.city);
-  for (const k of ['cols', 'loops', 'parking', 'stores', 'buyers', 'lamps', 'yards', 'lots']) CITY[k].length = 0;
+  for (const k of ['cols', 'loops', 'parking', 'stores', 'buyers', 'lamps', 'yards', 'lots', 'porches']) CITY[k].length = 0;
   CITY.hash.clear(); CITY.places = {}; CITY.id = null;
-  for (const c of keep) addCol(c.x0, c.z0, c.x1, c.z1, c.h, c.car);
+  for (const c of keep) addCol(c.x0, c.z0, c.x1, c.z1, c.h, c.car, c.post);
 }
 export function buildCity() {
   unloadCity(); building_ = true;
@@ -148,7 +160,7 @@ export function buildCity() {
   }
 
   // ---- blocks
-  const lampAt = (x, z) => { props.box(x - 0.08, 0.12, z - 0.08, x + 0.08, 5.2, z + 0.08, '#2e3034'); CITY.lamps.push([x, z]); };
+  const lampAt = (x, z) => { props.box(x - 0.08, 0.12, z - 0.08, x + 0.08, 5.2, z + 0.08, '#2e3034'); CITY.lamps.push([x, z]); addCol(x - 0.12, z - 0.12, x + 0.12, z + 0.12, 5, false, true); };
   for (const B of MAP.blocks) {
     const { x0, z0, x1, z1, spot: sp, fill } = B, [bx, bz] = B.b, hood = hoodOf(bx, bz), down = hood === 'down';
     const ix0 = x0 + WALK, iz0 = z0 + WALK, ix1 = x1 - WALK, iz1 = z1 - WALK;
@@ -174,13 +186,13 @@ export function buildCity() {
     if (fill === 'mountain') { buildMountain(ix0, iz0, ix1, iz1, props); continue; }
     if (fill === 'hotel') { buildHotel(ix0, iz0, ix1, iz1, mb, props, signs); continue; }
     if (fill === 'rail') { buildRail(ix0, iz0, ix1, iz1, mb, props); continue; }
-    const lots = sp ? buildSpecial(sp, bx, bz, ix0, iz0, ix1, iz1, mb, signs) : splitLots(ix0, iz0, ix1, iz1, 2);
+    const lots = sp ? buildSpecial(sp, bx, bz, ix0, iz0, ix1, iz1, mb, signs) : splitLots(ix0, iz0, ix1, iz1, 2, fill === 'hillhomes');
     if (sp === 'golf') { buildGolf(lots.flatMap(L => L.x1 - L.x0 > 60 ? splitLots(L.x0, L.z0, L.x1, L.z1, 2, true) : [L]), props); continue; }
     // no gaps next to the walking street, so cars can't cut through a lot onto it
     const full = MAP.walk.some(([i, j]) => j === bz && (i === bx || i === bx + 1));
     for (const L of lots) {
       if (hood === 'docks') { dockLot(L, mb, props, !sp, fill === 'yard'); continue; }
-      if (hood === 'hills') { hillsLot(L, mb, props, !sp); continue; }
+      if (hood === 'hills') { hillsLot(L, mb, props, !sp, fill === 'hillhomes' ? B : null); continue; }
       if (down) {
         if (Math.random() < 0.12 && !sp && !full) continue;           // a small plaza
         const apt = fill === 'apartments', h = apt ? rand(12, 20) : rand(16, 58), glass = Math.random() < 0.4;
@@ -230,10 +242,10 @@ export function buildCity() {
 const own = t => { t.userData = Object.assign(t.userData || {}, { own: true }); return t; };   // a texture only this city uses
 
 // ---------------------------------------------------------------- Riverside's pieces
-// a fan palm (no collider: it's on the curb line, like the street lamps)
+// a fan palm
 function palm(b, x, z) {
   const h = rand(6, 9);
-  b.box(x - 0.14, 0.12, z - 0.14, x + 0.14, h, z + 0.14, '#7a6448');
+  b.box(x - 0.14, 0.12, z - 0.14, x + 0.14, h, z + 0.14, '#7a6448'); addCol(x - 0.16, z - 0.16, x + 0.16, z + 0.16, 6, false, true);
   b.box(x - 1.3, h - 0.1, z - 0.22, x + 1.3, h + 0.12, z + 0.22, '#3e6a2e'); b.box(x - 0.22, h - 0.1, z - 1.3, x + 0.22, h + 0.12, z + 1.3, '#47753a');
   b.box(x - 0.8, h - 0.75, z - 0.8, x + 0.8, h - 0.1, z + 0.8, '#5a6a34'); b.box(x - 0.5, h + 0.1, z - 0.5, x + 0.5, h + 0.55, z + 0.5, '#4a7a3a');
 }
@@ -266,6 +278,7 @@ function buildHouses(x0, z0, x1, z1, mb, props) {
     // front door, driveway
     const nx = -ox, nz = -oz, fx = hx + nx * (w / 2 + 0.03), fz = hz + nz * (d / 2 + 0.03), px = ns ? 1 : 0, pz = ns ? 0 : 1;
     props.box(fx - px * 0.5 - Math.abs(nx) * 0.04, 0.12, fz - pz * 0.5 - Math.abs(nz) * 0.04, fx + px * 0.5 + Math.abs(nx) * 0.04, 2.3, fz + pz * 0.5 + Math.abs(nz) * 0.04, pick(['#5a2a1e', '#2a4a5a', '#3a5a3a', '#e8e0d0']));
+    CITY.porches.push({ x: fx + nx * 1.1, z: fz + nz * 1.1, sx: nx ? (nx < 0 ? x0 - WALK - 2.6 : x1 + WALK + 2.6) : fx, sz: nz ? (nz < 0 ? z0 - WALK - 2.6 : z1 + WALK + 2.6) : fz, block: x0 + ',' + z0 });
     const ex = side === 'e' ? x1 : side === 'w' ? x0 : 0, ez = side === 's' ? z1 : side === 'n' ? z0 : 0;
     if (ns) props.box(hx + 2, 0.126, Math.min(fz, ez), hx + 4.6, 0.15, Math.max(fz, ez), '#a8a49a'); else props.box(Math.min(fx, ex), 0.126, hz + 2, Math.max(fx, ex), 0.15, hz + 4.6, '#a8a49a');
   });
@@ -406,7 +419,7 @@ function buildHotel(x0, z0, x1, z1, mb, props, signs) {
   const wm = (m, e) => { const mat = new THREE.MeshLambertMaterial({ color: 0x3a4a58, emissive: e, emissiveIntensity: 0 }); if (e) MAT.glow.push(mat); if (!m.empty) signs.push(new THREE.Mesh(m.geo(), mat)); };
   wm(lit, 0xffc070); wm(unlit, 0x000000);
   // signs over the gate and on Main St
-  const sign = (x, y, z, ry) => { const sm = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.15), new THREE.MeshBasicMaterial({ map: own(signTex('HOTEL', '#5a2a1a', '#ffe0a0')) })); sm.position.set(x, y, z); sm.rotation.y = ry; signs.push(sm); };
+  const sign = (x, y, z, ry) => { const sm = new THREE.Mesh(new THREE.PlaneGeometry(8.4, 1.05), new THREE.MeshBasicMaterial({ map: own(signTex('MISSION BELL HOTEL', '#5a2a1a', '#ffe0a0', 8)) })); sm.position.set(x, y, z); sm.rotation.y = ry; signs.push(sm); };
   sign(gm, 10.62, z1 + 0.22, 0); sign(x0 - 0.3, 5.9, (z0 + z1 - 10) / 2, -Math.PI / 2);
   addCol(x0, z0, x1, z1, 13);
 }
@@ -533,7 +546,7 @@ function buildStreetSigns(props, scene) {
     for (const [dx, dz] of [[1, 1], [-1, -1], [1, -1], [-1, 1]]) {
       const x = cx + dx * o, z = cz + dz * o; if (n >= 2 || !blockAt(x, z) || (n === 1 && dx * dz < 0 && blockAt(cx + o, cz + o) && blockAt(cx - o, cz - o))) continue;
       n++; if (ew) blade(x + dx * (L / 2 + 0.1), z, 3.55, ew, true); if (ns) blade(x, z + dz * (L / 2 + 0.1), 4.2, ns, false);   // hung off the side of the post
-      if (!CITY.lamps.some(l => Math.abs(l[0] - x) < 0.3 && Math.abs(l[1] - z) < 0.3)) props.box(x - 0.06, 0.12, z - 0.06, x + 0.06, 4.8, z + 0.06, '#8a8a8a');
+      if (!CITY.lamps.some(l => Math.abs(l[0] - x) < 0.3 && Math.abs(l[1] - z) < 0.3)) { props.box(x - 0.06, 0.12, z - 0.06, x + 0.06, 4.8, z + 0.06, '#8a8a8a'); addCol(x - 0.1, z - 0.1, x + 0.1, z + 0.1, 4, false, true); }
     }
   }
   scene.add(new THREE.Mesh(b.geo(), new THREE.MeshBasicMaterial({ map: t })));
@@ -586,13 +599,15 @@ function dockLot(L, mb, props, filler, yard0) {
   for (let x = L.x0 + 2; x + 3 < L.x1; x += 6) { props.box(x, 0.12, L.z0 - 0.04, x + 3, 3.4, L.z0, '#5a5e62'); props.box(x, 0.12, L.z1, x + 3, 3.4, L.z1 + 0.04, '#5a5e62'); }
 }
 // CANYON CREST: a mansion on a lawn, hedges and trees
-function hillsLot(L, mb, props, filler) {
+function hillsLot(L, mb, props, filler, B) {
   const cx = (L.x0 + L.x1) / 2, cz = (L.z0 + L.z1) / 2;
   const w = (L.x1 - L.x0) * 0.62, d = (L.z1 - L.z0) * 0.55;
   if (filler) {
     const H = { x0: cx - w / 2, z0: cz - d / 2, x1: cx + w / 2, z1: cz + d / 2 };
     const brick = Math.random() < 0.4;
     building(mb[brick ? 'brick' : 'stucco'], mb.roof, H, rand(6, 9), brick ? pick(['#f0e0d0', '#e0c8b8']) : pick(['#ffffff', '#f4ecd8', '#e8eef4']), 4);
+    // the front door faces the closest side street
+    if (B) { const e = cx > (B.x0 + B.x1) / 2, hx = e ? H.x1 : H.x0, q = e ? 1 : -1; props.box(Math.min(hx, hx + q * 0.06), 0.12, cz - 0.55, Math.max(hx, hx + q * 0.06), 2.4, cz + 0.55, '#4a2a18'); CITY.porches.push({ x: hx + q * 1.1, z: cz, sx: e ? B.x1 + 2.6 : B.x0 - 2.6, sz: cz, block: B.x0 + ',' + B.z0 }); }
     // a pool or a fountain out front
     if (Math.random() < 0.5) props.box(L.x0 + 1.5, 0.13, L.z0 + 1.5, L.x0 + 6.5, 0.16, L.z0 + 4.5, '#4ab8e8');
   }

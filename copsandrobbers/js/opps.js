@@ -2,13 +2,14 @@
 // A toast + a cyan map marker; it goes away after 90s if you don't get within 30 units. Each one has a goal that stays
 // in the objective bar until it's done, then a big OPPORTUNITY COMPLETE with the payout in the middle of the screen.
 // If you have stars at the end, you lose them first (going home counts; the banner shows when you come back out).
-// Five kinds: keys in it (deliver to [CHOP] +50%), high roller, ATM refill, deal gone bad, dropped package.
+// Nine kinds: keys in it (deliver to [CHOP] +50%), high roller, ATM refill, deal gone bad, dropped package, robbery in
+// progress, need a ride, pull up, porch pirate. They come up in random order and none repeats until you've seen them all.
 import { CITY } from './city.js';
-import { G, dist, dist2, irand, rand, pick, fmt$ } from './state.js';
-import { NAMES, HOOD_NAME, hoodAt, WEAPONS, DRUG_KEYS, PRODUCT } from './config.js';
-import { drugOpen } from './economy.js';
+import { G, dist, dist2, irand, rand, pick, fmt$, lsGet, lsSet } from './state.js';
+import { NAMES, HOOD_NAME, hoodAt, DRUG_KEYS, PRODUCT, NBX, NBZ, roadX, roadZ, isCorner, hopsTo, nearestCorner } from './config.js';
+import { drugOpen, pay } from './economy.js';
 import { Snd } from './audio.js';
-import { addPerson, addCar, removePerson, removeCar, setHeat, toast, randomLook, GANG_LOOK, dropCash, lis, fire } from './world.js';
+import { addPerson, addCar, removePerson, removeCar, setHeat, toast, randomLook, GANG_LOOK, dropCash, lis, fire, goScript, driveTraffic } from './world.js';
 import { addMark, moveMark, dropMark } from './jobs.js';
 import { chopPrice, chopSpot, exitCar } from './play.js';
 import { heatLevel } from './world.js';
@@ -184,7 +185,152 @@ const KINDS = {
     const left = O.buds.filter(g => !g.dead), [px, pz] = lis();
     if (!left.length || left.every(g => dist(g.x, g.z, px, pz) > 70)) finish(O, fmt$(O.amt));
   } },
+
+  // ROBBERY IN PROGRESS: somebody else is sticking up a store. He comes out running when you get close: take his bag.
+  robbery: { setup(O) {
+    const P = O.P = placeAway(['store']); if (!P) return false;
+    O.x = P.x; O.z = P.z; O.stage = 0; O.amt = money(900, 2000); O.wait = 3;
+    O.msg = 'SOMEBODY ELSE IS STICKING UP A CORNER STORE IN ' + HOOD_NAME[hoodAt(P.x, P.z)];
+    return true;
+  }, obj: O => O.stage === 0 ? 'GET TO THE STORE BEFORE THE ROBBER COMES OUT' : O.stage === 'run' ? 'CATCH THE ROBBER: KNOCK HIM DOWN OR TAKE HIM OUT' : 'GRAB HIS BAG',
+  update(O, dt) {
+    if (O.stage === 0) {
+      if (!near(O.x, O.z, 34)) return;
+      O.wait -= dt; if (O.wait > 0) return;
+      const p = O.p = own(O, addPerson('ped', O.P.x, O.P.z, Object.assign(randomLook(), { top: 'hoodie', shirt: '#1a1a1e', hat: 'beanie', capCol: '#111', face: 'shades' }), { mission: true, noDespawn: true, cash: 0 }));
+      p.noOffer = true; O.stage = 'run'; Snd.sfx('scream', 0.6); toast('"OUT OF MY WAY!" HE\'S GOT THE REGISTER IN THAT BAG', '#ff6a6a');
+      return;
+    }
+    const p = O.p;
+    if (O.stage === 'run') {
+      const [px, pz] = lis();
+      moveMark(O.mark, p.x, p.z); O.x = p.x; O.z = p.z;
+      if (p.dead || p.knock > 0) {
+        O.stage = 'bag'; moveMark(O.mark, p.x, p.z);
+        O.bag = dropCash(p.x + 0.7, p.z, 0, { env: true, label: 'GOT HIS BAG', onPick: () => { G.save.cash += O.amt; O.bagged = true; setHeat(Math.max(G.heat, 1)); toast('THE CLERK THINKS IT WAS YOU', '#ff6a6a'); } });
+        return;
+      }
+      if (dist(p.x, p.z, px, pz) > 110) { end(O, null, null, 'HE GOT AWAY WITH IT'); return; }
+      p.state = 'flee'; p.flee = 3; p.fx = px; p.fz = pz;
+      return;
+    }
+    if (O.bagged) finish(O, fmt$(O.amt));
+  }, track: O => O.stage !== 0 },
+
+  // NEED A RIDE: a guy on the run flags you down. Pick him up in a car, lose the cops, drop him across town.
+  ride: { setup(O) {
+    const S = sidewalkAway(); if (!S) return false;
+    O.x = S.x; O.z = S.z; O.stage = 0; O.amt = money(900, 1800);
+    O.p = own(O, addPerson('npc', S.x, S.z, Object.assign(randomLook(), { top: 'track' }), { state: 'stand', home: [S.x, S.z], mission: true, noDespawn: true }));
+    O.p.faceP = true; O.p.noFlee = true;
+    O.msg = 'A GUY ON THE RUN NEEDS A RIDE OUT OF ' + HOOD_NAME[hoodAt(S.x, S.z)] + '. HE\'S PAYING';
+    return true;
+  }, obj: O => { const pl = G.player; return O.stage === 0 ? (pl.car ? 'PULL UP AND LET HIM IN' : 'GET A CAR AND PICK HIM UP') : pl.car !== O.car ? 'GET BACK IN THE CAR. HE\'S WAITING' : heatLevel() ? 'LOSE THE COPS. HE\'S NOT GETTING OUT WITH THEM BEHIND YOU' : 'DROP HIM OFF'; },
+  update(O) {
+    const p = O.p, pl = G.player, c = pl.car;
+    if (O.stage === 0) {
+      if (p.dead) { end(O, null, null, 'HE\'S DEAD. NO RIDE, NO MONEY'); return; }
+      if (c && !c.dead && Math.abs(c.v) < 4 && near(p.x, p.z, 9)) {
+        O.stage = 1; O.car = c; p.car = c; p.m.root.visible = false; Snd.sfx('door'); setHeat(Math.max(G.heat, 2));
+        toast('"GO, GO, GO! THEY\'RE RIGHT BEHIND ME!"', '#ffd23a');
+        const far = CITY.parking.filter(q => { const d = dist(q.x, q.z, c.x, c.z); return d > 200 && d < 420; });
+        O.drop = pick(far.length ? far : CITY.parking); moveMark(O.mark, O.drop.x, O.drop.z); O.x = O.drop.x; O.z = O.drop.z;
+      }
+      return;
+    }
+    const k = O.car;
+    if (k.dead || k.burning > 0 || !G.cars.includes(k)) { end(O, null, null, 'YOU LOST THE CAR WITH HIM IN IT'); return; }
+    if (c === k && !heatLevel() && Math.abs(k.v) < 4 && dist2(k.x, k.z, O.drop.x, O.drop.z) < 64) {
+      letOut(O); G.save.cash += O.amt; end(O, fmt$(O.amt), '"YOU NEVER SAW ME."');
+    }
+  }, track: O => O.stage === 1, over: letOut },
+
+  // PULL UP: a driver wants to race you to a marker for $500.
+  pullup: { setup(O) {
+    const P = placeAway(['store', 'diner', 'pizza', 'taco', 'laundromat', 'pharmacy']); if (!P) return false;
+    const c = curb(P, 4);
+    O.car = own(O, addCar('muscle', c.x, c.z, c.a, { ai: 'parked', mission: true, noDespawn: true, color: pick(['#e8c030', '#7a3ac8', '#e87a1a', '#1a6ae8']), driverLook: randomLook() }));
+    O.car.noEnter = true; O.car.driver = 'npc'; O.car.m.head.visible = true;
+    O.x = c.x; O.z = c.z; O.stage = 0; O.msg = 'A DRIVER IN ' + HOOD_NAME[hoodAt(c.x, c.z)] + ' WANTS TO RACE SOMEBODY FOR $500';
+    return true;
+  }, obj: O => O.stage === 0 ? (G.player.car ? 'PULL UP NEXT TO HIM' : 'GET A CAR AND PULL UP NEXT TO HIM') : O.stage === 'count' ? 'GET READY · ' + Math.ceil(O.count) : 'BEAT HIM TO THE MARKER' + (G.player.car ? '' : ' · GET IN A CAR!'),
+  actions(O) {
+    const pl = G.player; if (O.stage !== 0 || !pl.car || Math.abs(pl.car.v) > 5 || !near(O.car.x, O.car.z, 11)) return [];
+    return [{ label: 'RACE HIM FOR $500', pri: 6, fn: () => {
+      if (heatLevel()) { toast('"NOT WITH COPS ON YOU, MAN."', '#ffd23a'); Snd.sfx('deny'); return; }
+      if (!pay(500)) { toast('YOU NEED $500', '#ff6a6a'); Snd.sfx('deny'); return; }
+      // a finish line 5 to 8 blocks away by road
+      const H = hopsTo(...nearestCorner(O.car.x, O.car.z)), ok = [];
+      for (let i = 0; i <= NBX; i++) for (let j = 0; j <= NBZ; j++) if (isCorner(i, j) && H[i + ',' + j] >= 5 && H[i + ',' + j] <= 8) ok.push([roadX(i), roadZ(j)]);
+      O.goal = pick(ok); moveMark(O.mark, O.goal[0], O.goal[1]); O.stage = 'count'; O.count = 3; O.paid = true;
+      Snd.sfx('click'); toast('FIRST ONE TO THE MARKER', '#ffd23a');
+    } }];
+  },
+  update(O, dt) {
+    const c = O.car, pl = G.player;
+    if (c.dead || c.burning > 0) { if (O.paid) G.save.cash += 500; end(O, null, null, O.paid ? 'HIS CAR\'S WRECKED. YOU GOT YOUR $500 BACK' : 'HIS CAR\'S WRECKED. NO RACE'); return; }
+    if (O.stage === 'count') {
+      if (pl.car) pl.car.v = 0;
+      const n = Math.ceil(O.count); O.count -= dt; if (Math.ceil(O.count) !== n) Snd.sfx('click');
+      if (O.count <= 0) { O.stage = 'race'; toast('GO!', '#7dff8a'); Snd.sfx('star'); c.ai = 'script'; c.script = goScript; c.goal = O.goal; }
+      return;
+    }
+    if (O.stage !== 'race') return;
+    const [px, pz] = lis(), me = dist(px, pz, O.goal[0], O.goal[1]), him = dist(c.x, c.z, O.goal[0], O.goal[1]);
+    c.goalK = him < me - 60 ? 0.82 : him < me - 20 ? 0.92 : him > me + 50 ? 1.06 : 0.98;   // eases off when he's way ahead, pushes when he's behind
+    if (me < 12) { G.save.cash += 1000; end(O, '$500', 'YOU WON. HE PAID UP'); driveTraffic(c); }
+    else if (him < 13) { end(O, null, null, 'HE BEAT YOU. YOUR $500 IS GONE'); driveTraffic(c); }
+  }, track: O => O.stage !== 0 },
+
+  // PORCH PIRATE: a delivery van leaves packages at three houses. Grab each one before somebody comes to the door.
+  porch: { setup(O) {
+    const [px, pz] = lis(), blocks = {};
+    for (const q of CITY.porches) { const d = dist(q.x, q.z, px, pz); if (d > 40 && d < 420) (blocks[q.block] = blocks[q.block] || []).push(q); }
+    const ids = Object.keys(blocks).sort((a, b) => dist(blocks[a][0].x, blocks[a][0].z, px, pz) - dist(blocks[b][0].x, blocks[b][0].z, px, pz)).filter(k => blocks[k].length >= 3).slice(0, 2);
+    if (!ids.length) return false;
+    O.list = blocks[pick(ids)].slice().sort(() => Math.random() - 0.5).slice(0, 3); O.i = 0; O.got = 0; O.n = 0;
+    const q = O.list[0], a = Math.abs(q.sx - q.x) > Math.abs(q.sz - q.z) ? 0 : Math.PI / 2;
+    O.van = own(O, addCar('van', q.sx, q.sz, a, { ai: 'script', mission: true, noDespawn: true, color: '#6a4426', driverLook: randomLook() }));
+    O.van.noEnter = true; O.van.driver = 'npc'; O.van.m.head.visible = true;
+    O.x = q.x; O.z = q.z; O.stage = 0; O.drops = []; O.stop = 2;
+    O.msg = 'A DELIVERY VAN IS LEAVING PACKAGES ON PORCHES IN ' + HOOD_NAME[hoodAt(q.x, q.z)];
+    return true;
+  }, obj: O => { const w = O.drops.filter(d => !d.done), t = w.length ? Math.ceil(Math.min(...w.map(d => d.t))) : 0; return 'STEAL THE PACKAGES OFF THE PORCHES (' + O.n + '/3)' + (O.engaged ? (w.length ? ' · SOMEBODY\'S HOME IN ' + t + 'S' : ' · FOLLOW THE VAN') : ''); },
+  update(O, dt) {
+    if (!O.engaged) return;   // he waits at the first house until you're around
+    const v = O.van, q = O.list[O.i];
+    if (q) {
+      if (v.dead || v.burning > 0) O.i = 3;
+      else if (dist2(v.x, v.z, q.sx, q.sz) < 49) {
+        v.goal = null; v.v *= Math.max(0, 1 - dt * 6); O.stop -= dt;   // brake and hold
+        if (O.stop <= 0) {
+          const D = { q, t: 40, amt: money(250, 600), done: false };
+          D.b = dropCash(q.x, q.z, 0, { env: true, label: 'GOT A PACKAGE', onPick: () => {
+            D.done = true; O.n++; O.got += D.amt; G.save.cash += D.amt; toast('+' + fmt$(D.amt) + ' IN IT', '#7dff8a');
+            if (Math.random() < 0.35) { setHeat(Math.max(G.heat, 1)); toast('"HEY! THIEF!" A NEIGHBOR CALLED IT IN', '#ff6a6a'); }
+          } });
+          O.drops.push(D); O.i++; O.stop = 2.5;
+          if (O.list[O.i]) { v.ai = 'script'; v.script = goScript; v.goal = [O.list[O.i].sx, O.list[O.i].sz]; v.goalK = 0.5; } else driveTraffic(v);
+        }
+      }
+    }
+    for (const D of O.drops) {
+      if (D.done) continue;
+      D.t -= dt; if (D.t > 0) continue;
+      D.done = true; lose(D.b);
+      own(O, addPerson('ped', D.q.x, D.q.z, randomLook(), { mission: true })); toast('"OH GOOD, MY PACKAGE."', '#c8cce0');
+    }
+    const w = O.drops.find(d => !d.done);
+    if (w) moveMark(O.mark, w.q.x, w.q.z); else moveMark(O.mark, v.x, v.z);
+    if (O.i >= 3 && !w) { O.stage = 1; if (O.n) finish(O, fmt$(O.got)); else end(O, null, null, 'THEY ALL GOT THEIR PACKAGES'); }
+  }, track: () => true, over: O => { for (const D of O.drops || []) if (!D.done) lose(D.b); if (O.van && O.van.ai === 'script') driveTraffic(O.van); } },
 };
+// the passenger gets out next to the car
+function letOut(O) {
+  const p = O.p, k = O.car; if (!p || !p.car) return;
+  p.car = null; p.x = k.x + Math.cos(k.a) * 1.9; p.z = k.z - Math.sin(k.a) * 1.9; p.m.root.visible = true; p.home = null; p.kind = 'ped'; p.state = 'walk'; p.noFlee = false;
+}
+function lose(b) { const i = G.pickups.indexOf(b); if (i >= 0) { if (b.m.parent) b.m.parent.remove(b.m); G.pickups.splice(i, 1); } }
 function shoot(s, t) {
   s.a = Math.atan2(t.x - s.x, t.z - s.z);
   fire(s, s.weapon || 'pistol', s.x + Math.sin(s.a) * 0.5, 1.35, s.z + Math.cos(s.a) * 0.5, t.x, 1.1, t.z, 2.2);
@@ -200,6 +346,7 @@ function drop(O) {
 function end(O, done, note, missed) {
   if (G.opp !== O) return;
   dropMark(O.mark); G.opp = null; nextT = rand(180, 300);
+  if (O.K.over) O.K.over(O);
   if (!G.mission) G.hud.objective = '';
   if (done) { G.hud.banner = { text: 'OPPORTUNITY COMPLETE', amt: done, sub: note || '', col: '#7dff8a', t: 4.5, big: true }; Snd.sfx('cash'); Snd.sfx('star', 0.7); }
   else if (missed) G.hud.banner = { text: 'OPPORTUNITY MISSED', sub: missed, col: '#9aa0b8', t: 3.5, big: true };
@@ -209,6 +356,7 @@ function end(O, done, note, missed) {
 // drop it right away (a job started, wasted/busted, quit to title). Going home does NOT drop it
 export function clearOpp() {
   const O = G.opp; if (!O) return;
+  if (O.paid) G.save.cash += 500;   // a called-off race gives the bet back
   end(O);
   for (const t of O.owned) { if (t === G.player.car) continue; if (t.C) removeCar(t); else removePerson(t); }
 }
@@ -219,7 +367,7 @@ export function updateOpps(dt) {
     if (G.mission || G.route) return;
     nextT -= dt; if (nextT > 0) return;
     nextT = rand(180, 300);
-    spawn(pick(Object.keys(KINDS)));
+    if (!nextOpp()) nextT = 20;   // nothing could start here: try again soon
     return;
   }
   if (G.mission) { clearOpp(); return; }
@@ -240,8 +388,24 @@ export function updateOpps(dt) {
     G.hud.objective = 'OPPORTUNITY: ' + O.K.obj(O) + left;
   }
 }
+// the order they come up in: shuffled, and none comes back until every one has been offered. Kept on the device, so
+// quitting doesn't start it over. One that can't start where you are right now stays in line for next time
+const BAG = 'copsrobbers_opps';
+function nextOpp() {
+  let b = null; try { b = JSON.parse(lsGet(BAG)); } catch (e) { }
+  if (!b || !Array.isArray(b.left)) b = { left: [], seen: [] };
+  const all = Object.keys(KINDS); b.seen = (b.seen || []).filter(k => all.includes(k));
+  b.left = b.left.filter(k => all.includes(k)); for (const k of all) if (!b.left.includes(k) && !b.seen.includes(k)) b.left.splice(irand(0, b.left.length), 0, k);   // new kinds join in
+  if (!b.left.length) {
+    const last = b.seen[b.seen.length - 1]; b.seen = [];
+    b.left = all.slice(); for (let i = b.left.length - 1; i > 0; i--) { const j = irand(0, i); [b.left[i], b.left[j]] = [b.left[j], b.left[i]]; }
+    if (b.left[0] === last) b.left.push(b.left.shift());   // never the same one twice in a row
+  }
+  for (const k of b.left) { const N = spawn(k); if (N) { b.left = b.left.filter(q => q !== k); b.seen.push(k); lsSet(BAG, JSON.stringify(b)); return N; } }
+  return null;
+}
 function spawn(kind) {
-  const N = { kind, K: KINDS[kind], owned: [], life: 90, engaged: false };
+  const N = { kind, K: KINDS[kind], owned: [], life: kind === 'porch' ? 150 : 90, engaged: false };
   if (!N.K.setup(N)) { for (const t of N.owned) { if (t.C) removeCar(t); else removePerson(t); } return null; }
   G.opp = N; N.mark = addMark(N.x, N.z, OPP_COL);
   toast('OPPORTUNITY: ' + N.msg, '#3ae0ff'); Snd.sfx('star', 0.5);
@@ -250,5 +414,4 @@ function spawn(kind) {
 export function oppActions() { const O = G.opp; return O && O.K.actions ? O.K.actions(O) : []; }
 export function oppEnterCar(c) { const O = G.opp; if (O && O.K.onEnterCar) O.K.onEnterCar(O, c); }
 // test hook: start one now
-if (typeof window !== 'undefined') window.__OPP = { start: kind => { clearOpp(); const N = spawn(kind || pick(Object.keys(KINDS))); return N && N.kind; } };
-void WEAPONS;
+if (typeof window !== 'undefined') window.__OPP = { next: () => { clearOpp(); const N = nextOpp(); return N && N.kind; }, start: kind => { clearOpp(); const N = spawn(kind || pick(Object.keys(KINDS))); return N && N.kind; } };

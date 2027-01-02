@@ -67,7 +67,7 @@ export const RIVERSIDE = {
     { b: [1, 4], kind: 'houses', label: 'HOUSES' }, { b: [1, 5], kind: 'houses', label: 'HOUSES' },
     { b: [0, 5], kind: 'park', label: 'LA SIERRA PARK' }, { b: [6, 3], kind: 'park', label: 'WHITE PARK' },
     { b: [5, 1], kind: 'mountain', w: 1, h: 2, label: 'MT. RUBIDOUX' },
-    { b: [7, 1], kind: 'hotel', label: 'HOTEL' },
+    { b: [7, 1], kind: 'hotel', label: 'MISSION BELL HOTEL' },
     { b: [8, 0], kind: 'offices', label: 'OFFICES' }, { b: [5, 5], kind: 'offices', label: 'OFFICES' }, { b: [7, 5], kind: 'offices', label: 'OFFICES' },
     { b: [8, 5], kind: 'apartments', label: 'APARTMENTS' },
     { b: [11, 0], kind: 'rail', w: 2, h: 1, label: 'RAIL YARD + CONTAINERS' }, { b: [12, 1], kind: 'yard', label: 'CONTAINER YARD' },

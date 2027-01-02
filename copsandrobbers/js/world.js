@@ -1,7 +1,7 @@
 // Everyone in the city: pedestrians, traffic, parked cars, cops, the rival, gangs.
 // Movement, collisions, AI, shooting, damage, gore, pickups, explosions and Heat.
 import { THREE, R, makePerson, animPerson, setHandsUp, makeCar, burst, tracer, flash, bloodPool, burnCar, disposeGroup } from './gfx.js';
-import { CITY, pushOut, rayHit, colsNear, groundY, onWalk } from './city.js';
+import { CITY, pushOut, rayHit, colsNear, groundY, onWalk, clearOfPosts } from './city.js';
 import { NBX, NBZ, HALFX, HALFZ, hoodAt, ROAD, PITCH, LANE, roadX, roadZ, hasRoad, allSegs, segDist, hopsTo, nearestCorner, T, CARS, TRAFFIC_TYPES, CAR_COLORS, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, WEAPONS, CRIME, NAMES, ARSENAL_MAX, SILENCED } from './config.js';
 import { G, rand, irand, pick, clamp, dist, dist2, angWrap, angTo } from './state.js';
 import { Snd } from './audio.js';
@@ -457,8 +457,11 @@ export function scare(p, x, z) {
 }
 
 // ---------------------------------------------------------------- cars: damage + explosions
+// regular cars take a third of the damage. Cop cars and anything you're supposed to wreck for a job (c.soft) take all of it
+const CAR_TOUGH = 3;
 export function damageCar(c, d, by) {
   if (c.dead) return;
+  if (!c.cop && !c.soft) d /= CAR_TOUGH;
   c.hp -= d;
   if (by === G.player && c.driver === 'npc' && c.ai === 'traffic') c.flee = 8;
   if (c.hp <= 0 && !c.burning) { c.hp = 0; c.burning = 3.2; c.burnBy = by; }
@@ -753,10 +756,10 @@ function drive(c, steer, target, dt, gas = 1) {
 export function moveCar(c, dt) {
   const [fx, fz] = fwd(c.a);
   let nx = c.x + fx * c.v * dt, nz = c.z + fz * c.v * dt;
-  // building collisions (two circles)
+  // building collisions: circles at the front, the back and the middle (so a lamp post can't slip in between)
   const o = c.C.len / 2 - c.C.wid / 2, r = carR(c);
   let hit = false, nnx = 0, nnz = 0;
-  for (const s of [1, -1]) {
+  for (const s of [1, -1, 0]) {
     const cx = nx + fx * o * s, cz = nz + fz * o * s;
     const q = pushOut(cx, cz, r);
     if (q.hit) { nx += q.x - cx; nz += q.z - cz; hit = true; nnx += q.nx; nnz += q.nz; }
@@ -846,7 +849,7 @@ function aiTraffic(c, dt) {
   if (!block) for (const p of G.peds) if (!p.dead && !p.car && dist2(p.x, p.z, c.x, c.z) < 100) chk(p.x, p.z, 1.3);
   if (block && c.flee <= 0) { target = 0; c.honkT -= dt; if (c.honkT <= 0 && c.v < 1 && Math.random() < 0.02) { Snd.sfx(HORN[c.type] || 'horn3', vol(c.x, c.z) * 0.6); c.honkT = 4; } }
   stuck(c, dt, target);
-  if (c.revT > 0) { c.revT -= dt; drive(c, -Math.sign(da) || 1, -4, dt); return; }
+  if (c.revT > 0) { c.revT -= dt; drive(c, c.revS || -Math.sign(da) || 1, -5, dt); return; }
   drive(c, clamp(da * 2.2, -1, 1), target, dt);
 }
 function aiCop(c, dt) {
@@ -861,7 +864,7 @@ function aiCop(c, dt) {
   c.dumped = false;
   const los = d < 34 && rayHit(c.x, c.z, tx, tz, 1) >= 0.98;
   let wx, wz;
-  if (los) { wx = tx; wz = tz; c.node = null; }
+  if (los && clearOfPosts(c.x, c.z, tx, tz)) { wx = tx; wz = tz; c.node = null; }   // straight at you; otherwise along the streets
   else {
     if (!c.node) routeFrom(c);
     if (dist2(c.x, c.z, c.wp[0], c.wp[1]) < 8) advanceRoute(c, [tx, tz]);
@@ -872,7 +875,7 @@ function aiCop(c, dt) {
   if (Math.abs(da) > 0.6) target *= 0.55;
   if (los && pl.car && d < 8) target = Math.max(6, Math.abs(pl.car.v) + 2);
   stuck(c, dt, target);
-  if (c.revT > 0) { c.revT -= dt; drive(c, -Math.sign(da) || 1, -6, dt); return; }
+  if (c.revT > 0) { c.revT -= dt; drive(c, c.revS || -Math.sign(da) || 1, -6, dt); return; }
   drive(c, clamp(da * 2.5, -1, 1), target, dt);
   // cops in the passenger seat shoot at a fleeing car from 2 stars
   if (pl.car && los && d < 20 && heatLevel() >= 2) {
@@ -893,13 +896,13 @@ export function chaseScript(c, dt) {
   }
   const los = d < 34 && rayHit(c.x, c.z, tx, tz, 1) >= 0.98;
   let wx, wz;
-  if (los) { wx = tx; wz = tz; c.node = null; }
+  if (los && clearOfPosts(c.x, c.z, tx, tz)) { wx = tx; wz = tz; c.node = null; }   // straight at you; otherwise along the streets
   else { if (!c.node) routeFrom(c); if (dist2(c.x, c.z, c.wp[0], c.wp[1]) < 8) advanceRoute(c, [tx, tz]); wx = c.wp[0]; wz = c.wp[1]; }
   const da = angWrap(angTo(c.x, c.z, wx, wz) - c.a);
   let target = c.C.spd * (c.chaseK || 0.85);
   if (Math.abs(da) > 0.6) target *= 0.55;
   stuck(c, dt, target);
-  if (c.revT > 0) { c.revT -= dt; drive(c, -Math.sign(da) || 1, -6, dt); return; }
+  if (c.revT > 0) { c.revT -= dt; drive(c, c.revS || -Math.sign(da) || 1, -6, dt); return; }
   drive(c, clamp(da * 2.5, -1, 1), target, dt);
   if (c.shooter && los && d < 20 && !pl.dead) {
     c.shootT = (c.shootT || rand(1, 2)) - dt;
@@ -912,13 +915,13 @@ export function goScript(c, dt) {
   const [tx, tz] = c.goal, d = dist(c.x, c.z, tx, tz);
   const los = d < 40 && rayHit(c.x, c.z, tx, tz, 1) >= 0.98;
   let wx, wz;
-  if (los) { wx = tx; wz = tz; c.node = null; }
+  if (los && clearOfPosts(c.x, c.z, tx, tz)) { wx = tx; wz = tz; c.node = null; }   // straight at you; otherwise along the streets
   else { if (!c.node) routeFrom(c); if (dist2(c.x, c.z, c.wp[0], c.wp[1]) < 10) advanceRoute(c, [tx, tz]); wx = c.wp[0]; wz = c.wp[1]; }
   const da = angWrap(angTo(c.x, c.z, wx, wz) - c.a);
   let target = c.C.spd * (c.goalK || 1);
   if (Math.abs(da) > 0.6) target *= 0.55;
   stuck(c, dt, target);
-  if (c.revT > 0) { c.revT -= dt; drive(c, -Math.sign(da) || 1, -6, dt); return; }
+  if (c.revT > 0) { c.revT -= dt; drive(c, c.revS || -Math.sign(da) || 1, -6, dt); return; }
   drive(c, clamp(da * 2.5, -1, 1), target, dt);
 }
 function spawnCrewFor(c) {
@@ -931,9 +934,22 @@ function spawnCrewFor(c) {
     if (c.rival) p.onFended = () => { };
   }
 }
+// wedged against something: back up, a bit further each time and at a different angle. If that keeps failing, get back
+// into the nearest lane (when you aren't looking, or after a good while)
 function stuck(c, dt, target) {
-  if (target > 2 && Math.abs(c.v) < 0.8) { c.stuckT += dt; if (c.stuckT > 1.4) { c.revT = 1.1; c.stuckT = 0; } }
-  else c.stuckT = 0;
+  if (Math.abs(c.v) > 4) { c.freeT = (c.freeT || 0) + dt; if (c.freeT > 2.5) c.stuckN = 0; }
+  if (target > 2 && Math.abs(c.v) < 0.8) {
+    c.stuckT += dt;
+    if (c.stuckT > 1.4) {
+      const n = c.stuckN = (c.stuckN || 0) + 1; c.freeT = 0; c.stuckT = 0;
+      c.revT = 1.1 + 0.45 * Math.min(n - 1, 3); c.revS = n > 1 ? (Math.random() < 0.5 ? -1 : 1) : 0;
+      if (n >= 4 && (n >= 9 || !inView(c.x, c.z))) {
+        routeFrom(c);
+        const D = DIRS[c.d], [rx, rz] = right(dirAng(c.d)), [nx, nz] = nodePos(c.node[0], c.node[1]), k = clamp((nx - c.x) * D[0] + (nz - c.z) * D[1], ROAD / 2 + 6, PITCH - ROAD / 2 - 6);
+        c.x = nx - D[0] * k + rx * LANE; c.z = nz - D[1] * k + rz * LANE; c.a = dirAng(c.d); c.v = 0; c.revT = 0; c.stuckN = 0;
+      }
+    }
+  } else c.stuckT = 0;
 }
 export function ejectDriver(c, panic) {
   if (c.driver !== 'npc') return null;
@@ -948,7 +964,7 @@ export function ejectDriver(c, panic) {
 }
 function settle(c) {
   const [fx, fz] = fwd(c.a), o = c.C.len / 2 - c.C.wid / 2, r = carR(c);
-  for (const s of [1, -1]) { const cx = c.x + fx * o * s, cz = c.z + fz * o * s, q = pushOut(cx, cz, r); if (q.hit) { c.x += q.x - cx; c.z += q.z - cz; } }
+  for (const s of [1, -1, 0]) { const cx = c.x + fx * o * s, cz = c.z + fz * o * s, q = pushOut(cx, cz, r); if (q.hit) { c.x += q.x - cx; c.z += q.z - cz; } }
 }
 const bumps = {};   // pair -> last time they touched
 function collideCars() {
