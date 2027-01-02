@@ -636,6 +636,30 @@ function hillsLot(L, mb, props, filler, B) {
     addCol(x - 0.3, z - 0.3, x + 0.3, z + 0.3, 4);
   }
 }
+// the gas station's front yard: a driveway across the sidewalk, two pumps on an island, a canopy over them and a price sign.
+// (u, v) = along the front, out from the store's front wall
+function buildPumps(door, dx, dz, cfg, signs) {
+  const b = new MB(), D = cfg.back + cfg.trim, box = (u0, y0, v0, u1, y1, v1, c) => { const p = [door.x + dz * u0 + dx * v0, door.z - dx * u0 + dz * v0], q = [door.x + dz * u1 + dx * v1, door.z - dx * u1 + dz * v1]; const r = [Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1])]; if (c) b.box(r[0], y0, r[1], r[2], y1, r[3], c); return r; };
+  box(-8.4, 0.12, 0, 8.4, 0.14, D, '#4a4a4e'); box(-7.6, 0.12, D, 7.6, 0.14, D + WALK, '#8a8a88');   // the yard, and the driveway over the sidewalk
+  for (const u of [-5.4, 5.4]) box(u - 0.06, 0.14, 0.5, u + 0.06, 0.15, D - 0.3, '#e8c030');
+  const v = D - 1.4;   // the pump island: a car fits on both sides of it
+  box(-4.6, 0.12, v - 0.5, 4.6, 0.3, v + 0.5, '#c8c4b8');
+  for (const u of [-2.7, 2.7]) {
+    box(u - 0.45, 0.3, v - 0.3, u + 0.45, 1.85, v + 0.3, '#f0f0ec'); box(u - 0.47, 1.45, v - 0.32, u + 0.47, 1.85, v + 0.32, '#e81e1e');
+    for (const s of [-1, 1]) { box(u - 0.28, 1.0, v + s * 0.3, u + 0.28, 1.35, v + s * 0.33, '#1a2a2e'); box(u - 0.2, 0.55, v + s * 0.3, u + 0.2, 0.85, v + s * 0.33, '#3a3a40'); }
+    box(u + 0.45, 0.8, v - 0.08, u + 0.55, 1.3, v + 0.08, '#1a1a1e'); box(u + 0.5, 0.45, v - 0.03, u + 0.56, 0.85, v + 0.03, '#1a1a1e');
+    addCol(...box(u - 0.5, 0, v - 0.35, u + 0.5, 0, v + 0.35), 1.85);
+  }
+  for (const u of [-4.2, 4.2]) { box(u - 0.16, 0.3, v - 0.16, u + 0.16, 4.5, v + 0.16, '#d8d8d4'); addCol(...box(u - 0.2, 0, v - 0.2, u + 0.2, 0, v + 0.2), 5, false, true); }
+  box(-6.4, 4.5, v - 2.5, 6.4, 5.2, v + 2.5, '#f4f4f0'); for (const s of [-1, 1]) box(-6.42, 4.62, v + s * 2.5, 6.42, 4.8, v + s * 2.53, '#e81e1e');
+  for (const u of [-3.2, 3.2]) box(u - 0.9, 4.46, v - 0.5, u + 0.9, 4.5, v + 0.5, '#fffbe0');
+  // the price sign on its pole, by the sidewalk
+  box(-7.9, 0.12, D - 0.6, -7.7, 7.9, D - 0.4, '#8a8e96'); box(-8.3, 6, D - 0.62, -5.7, 7.9, D - 0.38, '#f4f4f0'); addCol(...box(-7.95, 0, D - 0.65, -7.65, 0, D - 0.35), 5, false, true);
+  signs.push(new THREE.Mesh(b.geo(), VC));
+  const at = (u, y, v, t, w, h, bg, fg) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: own(signTex(t, bg, fg, w / h)) })); m.position.set(door.x + dz * u + dx * v, y, door.z - dx * u + dz * v); m.rotation.y = Math.atan2(dx, dz); signs.push(m); };
+  at(0, 4.98, v + 2.56, 'GAS + GO', 4.4, 0.95, '#e81e1e', '#ffffff'); at(-7, 7.4, D - 0.36, 'GAS + GO', 2.4, 0.8, '#e81e1e', '#ffffff'); at(-7, 6.5, D - 0.36, 'REGULAR 5.49', 2.4, 0.8, '#1a1a1e', '#ffd23a');
+  at(0, 3.3, 0.06, 'SNACKS · ICE · LOTTO', 4.6, 0.6, '#1a3a6a', '#ffffff');
+}
 // the golf club's lots are fairways: grass, a flag, sand traps
 function buildGolf(lots, props) {
   for (const L of lots) {
@@ -684,7 +708,7 @@ function buildSpecial(name, bx, bz, ix0, iz0, ix1, iz1, mb, signs) {
     phones: { w: 12, d: 10, h: 8, mat: 'tower', tint: '#e0e4ec', sign: ['PHONE REPAIR', '#1a2a4a', '#3ad8ff'] },
     liquor: { w: 12, d: 10, h: 6, mat: 'stucco', tint: '#b8b0a0', sign: ['LIQUOR', '#1a1a1a', '#ffd23a'] },
     tattoo: { w: 12, d: 10, h: 6, mat: 'brick', tint: '#a89890', sign: ['TATTOO', '#0a0a0a', '#ff3a3a'] },
-    gas: { w: 14, d: 10, h: 5, mat: 'stucco', tint: '#e8e8e0', sign: ['GAS + GO', '#e81e1e', '#ffffff'] },
+    gas: { w: 14, d: 10, h: 5, mat: 'stucco', tint: '#e8e8e0', sign: null, back: 4, trim: 2 },   // set back from the street, with pumps out front (buildPumps)
     motel: { w: 22, d: 10, h: 7, mat: 'stucco', tint: '#d8c8a0', sign: ['MOTEL · VACANCY', '#1a3a5a', '#ff8a3a'] },
     speedwash: { w: 18, d: 12, h: 6, mat: 'stucco', tint: '#f0e8a0', sign: ['SPEED WASH', '#e8c030', '#1a1a1a'] },
     checks: { w: 12, d: 10, h: 7, mat: 'stucco', tint: '#e8e8d8', sign: ['CHECKS CASHED', '#1a6a2a', '#ffffff'] },
@@ -700,9 +724,15 @@ function buildSpecial(name, bx, bz, ix0, iz0, ix1, iz1, mb, signs) {
   if (side === 's') { L = { x0: cxm - cfg.w / 2, z0: iz1 - cfg.d, x1: cxm + cfg.w / 2, z1: iz1 }; door = { x: cxm, z: iz1 }; out = { x: cxm, z: iz1 + 2.2 }; a = 0; }
   if (side === 'w') { L = { x0: ix0, z0: czm - cfg.w / 2, x1: ix0 + cfg.d, z1: czm + cfg.w / 2 }; door = { x: ix0, z: czm }; out = { x: ix0 - 2.2, z: czm }; a = -Math.PI / 2; }
   if (side === 'e') { L = { x0: ix1 - cfg.d, z0: czm - cfg.w / 2, x1: ix1, z1: czm + cfg.w / 2 }; door = { x: ix1, z: czm }; out = { x: ix1 + 2.2, z: czm }; a = Math.PI / 2; }
+  const dx = Math.sin(a), dz = Math.cos(a), px = -dz, pz = dx;   // outward normal and along-face direction
+  const L0 = Object.assign({}, L);   // where it would stand on the sidewalk: the neighbors line up with this
+  if (cfg.back) {   // moved back into the alley (and a little shallower), leaving room out front
+    const f = cfg.back + cfg.trim, mv = (k, n, q) => { L[k] -= n * q; };
+    if (dz > 0.5) { mv('z0', 1, cfg.back); mv('z1', 1, f); } else if (dz < -0.5) { mv('z1', -1, cfg.back); mv('z0', -1, f); } else if (dx > 0.5) { mv('x0', 1, cfg.back); mv('x1', 1, f); } else { mv('x1', -1, cfg.back); mv('x0', -1, f); }
+    door = { x: door.x - dx * f, z: door.z - dz * f }; out = { x: out.x - dx * f, z: out.z - dz * f };
+  }
   building(mb[cfg.mat], mb.roof, L, cfg.h, cfg.tint, 4);
   // door + sign on the front face
-  const dx = Math.sin(a), dz = Math.cos(a), px = -dz, pz = dx;   // outward normal and along-face direction
   const dw = name === 'warehouse' || name === 'chop' ? 3 : 0.8, dh = name === 'warehouse' || name === 'chop' ? 4 : 2.3;
   const door3 = new MB();
   const fx = door.x + dx * 0.03, fz = door.z + dz * 0.03;
@@ -720,16 +750,17 @@ function buildSpecial(name, bx, bz, ix0, iz0, ix1, iz1, mb, signs) {
   CITY.places[name] = place;
   // the gun fence works the back alley behind the bar
   if (name === 'bar' && side === 's') CITY.places.fence = { x: ix1 - 2.6, z: L.z0 - 2.75, a: Math.PI / 2, name: 'fence', alley: true };
+  if (name === 'gas') buildPumps(door, dx, dz, cfg, signs);
   // filler buildings on the far half of the block
   const lots = [];
   const f = 1.5;
-  if (side === 'n') lots.push({ x0: ix0, z0: L.z1 + f + 4, x1: ix1, z1: iz1 });
-  if (side === 's') lots.push({ x0: ix0, z0: iz0, x1: ix1, z1: L.z0 - f - 4 });
-  if (side === 'w') lots.push({ x0: L.x1 + f + 4, z0: iz0, x1: ix1, z1: iz1 });
-  if (side === 'e') lots.push({ x0: ix0, z0: iz0, x1: L.x0 - f - 4, z1: iz1 });
+  if (side === 'n') lots.push({ x0: ix0, z0: L0.z1 + f + 4, x1: ix1, z1: iz1 });
+  if (side === 's') lots.push({ x0: ix0, z0: iz0, x1: ix1, z1: L0.z0 - f - 4 });
+  if (side === 'w') lots.push({ x0: L0.x1 + f + 4, z0: iz0, x1: ix1, z1: iz1 });
+  if (side === 'e') lots.push({ x0: ix0, z0: iz0, x1: L0.x0 - f - 4, z1: iz1 });
   // side lots beside the special building
-  if (side === 'n' || side === 's') { if (L.x0 - ix0 > 8) lots.push({ x0: ix0, z0: L.z0, x1: L.x0 - f, z1: L.z1 }); if (ix1 - L.x1 > 8) lots.push({ x0: L.x1 + f, z0: L.z0, x1: ix1, z1: L.z1 }); }
-  else { if (L.z0 - iz0 > 8) lots.push({ x0: L.x0, z0: iz0, x1: L.x1, z1: L.z0 - f }); if (iz1 - L.z1 > 8) lots.push({ x0: L.x0, z0: L.z1 + f, x1: L.x1, z1: iz1 }); }
+  if (side === 'n' || side === 's') { if (L0.x0 - ix0 > 8) lots.push({ x0: ix0, z0: L0.z0, x1: L0.x0 - f, z1: L0.z1 }); if (ix1 - L0.x1 > 8) lots.push({ x0: L0.x1 + f, z0: L0.z0, x1: ix1, z1: L0.z1 }); }
+  else { if (L0.z0 - iz0 > 8) lots.push({ x0: L0.x0, z0: iz0, x1: L0.x1, z1: L0.z0 - f }); if (iz1 - L0.z1 > 8) lots.push({ x0: L0.x0, z0: L0.z1 + f, x1: L0.x1, z1: iz1 }); }
   return lots.filter(l => l.x1 - l.x0 > 6 && l.z1 - l.z0 > 6);
 }
 // parking: along the curb, mid-block, both sides of every road
