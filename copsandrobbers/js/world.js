@@ -417,7 +417,7 @@ export function hitPerson(p, dmg, by, x, y, z, a) {
   if (byPlayer && (p.kind === 'cop' || p.kind === 'rival')) crime('hitCop', p.x, p.z);
   if (p.kind === 'rival' && p.hp < p.hpMax * 0.2) { rivalFendedOff(p); return; }
   if (p.hp <= 0) killPerson(p, by, a);
-  else if (p.room && (p.kind === 'clerk' || p.kind === 'customer' || p.kind === 'guard')) { if (G.roomHit) G.roomHit(p, by); }
+  else if (p.room && (p.kind === 'clerk' || p.kind === 'customer' || p.kind === 'guard' || p.kind === 'owner')) { if (G.roomHit) G.roomHit(p, by); }
   else if (p.kind === 'debtor') { p.knock = 1.6; }
   else if (p.kind === 'ped' || p.kind === 'buyer') { scare(p, by ? by.x : p.x, by ? by.z : p.z); if (dmg < 15) { p.knock = 1.2; } }
   else if (p.kind === 'cop' || p.kind === 'gang') { p.state = 'fight'; p.aggro = true; }
@@ -577,6 +577,7 @@ export function updateWorld(dt) {
 
 // ---- people
 function walkTo(p, tx, tz, speed, dt) {
+  if (p.room && G.navTo) [tx, tz] = G.navTo(p.x, p.z, tx, tz);   // around walls and furniture in houses
   const a = angTo(p.x, p.z, tx, tz);
   p.a += angWrap(a - p.a) * Math.min(1, dt * 10);
   p.spd = speed;
@@ -602,6 +603,11 @@ function updatePerson(p, dt) {
     return;
   }
   p.t += dt; p.punch = Math.max(0, p.punch - dt * 2.5);
+  if (p.state === 'sleep' && !(p.knock > 0)) {   // flat on the bed, breathing
+    m.body.rotation.x = -Math.PI / 2; m.body.position.y = 0.15 + Math.sin(p.t * 1.6) * 0.015; m.shadow.visible = false;
+    m.root.position.set(p.x, p.bedY || 0.5, p.z); m.root.rotation.y = p.a; return;
+  }
+  if (p.kind === 'owner') m.shadow.visible = true;
   if (p.knock > 0) {
     // fall over fast, lie there, get up in the last 0.3s
     p.knock -= dt; p.knockT = (p.knockT || 0) + dt;
@@ -620,7 +626,8 @@ function updatePerson(p, dt) {
   // don't walk through the player
   if (!pl.car && !pl.dead) { const d2p = dist2(p.x, p.z, pl.x, pl.z); if (d2p < 0.49 && d2p > 0.0001) { const d = Math.sqrt(d2p), k = (0.7 - d) / d * 0.5; p.x += (p.x - pl.x) * k; p.z += (p.z - pl.z) * k; } }
   p.y = groundY(p.x, p.z);
-  if (p.state === 'handsup') setHandsUp(m);
+  if (p.state === 'march') { p.ph += dt * 7; animPerson(m, p.ph, clamp(p.spd / 4, 0, 1), 0, 0); m.armL.rotation.set(Math.PI * 0.95, 0, 0.2); m.armR.rotation.set(Math.PI * 0.95, 0, -0.2); }   // walking with his hands up
+  else if (p.state === 'handsup') setHandsUp(m);
   else if (p.state === 'cower') { setHandsUp(m); m.legL.rotation.x = m.legR.rotation.x = -1.4; m.body.position.y = -0.42; }
   else { p.ph += dt * (p.spd > 3 ? 11 : 7); animPerson(m, p.ph, clamp(p.spd / 4, 0, 1), p.aim, p.punch); }
   m.root.position.set(p.x, p.y, p.z); m.root.rotation.y = p.a;
@@ -726,6 +733,7 @@ function sentryLook(p, tx, tz, d) {
 function updateGang(p, dt) {
   const pl = G.player; const [tx, tz] = lis();
   const d = dist(p.x, p.z, tx, tz);
+  if (!p.aggro && p.blind) { p.spd = 0; return; }   // WRONG HOUSE: they look up when the job says so
   if (!p.aggro && p.sentry) {
     // guards on watch: they see what's in front of them, and a bottle pulls them away from their post
     if (sentryLook(p, tx, tz, d) && !pl.dead) { p.aggro = true; for (const q of p.group || []) if (!q.dead) q.aggro = true; if (p.onSpot) p.onSpot(p); }

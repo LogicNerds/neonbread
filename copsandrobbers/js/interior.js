@@ -302,6 +302,34 @@ export const ROOMS = {
     walk: [[-3, -1.4], [3, -1.4], [-3, 2.6], [3, 2.6], [0, 3.4]],
     guardSpots: [[4.6, 3.4]],
   },
+  // ---- people's houses (houses.js). inner: walls inside. items: things worth taking (at = where it sits, from = where you stand)
+  house: {
+    ox: 700, oz: 600, w: 16, d: 13, name: 'SOMEBODY\'S HOUSE', wall: '#e4d8c0', floor: '#b08a5a', back: 'bare', noRob: true, noRegister: true, noCounter: true, windows: [[-4, -2.6], [2.6, 4.6]],
+    clerk: [0, 0], counter: [0, 0, 0, 0], register: [99, 99], shelves: [], loot: [], walk: [[0, 3]], guardSpots: [[0, 3]],
+    inner: [[-8, -0.6, -4.9, -0.4], [-3.2, -0.6, 3.2, -0.4], [4.9, -0.6, 8, -0.4], [-0.1, -6.5, 0.1, -0.6], [2.5, -0.4, 2.7, 1.6]],
+    fixtures: [[-7.7, -0.35, -5.5, 0.25, 'stand'], [-7.6, 2.8, -5, 3.7, 'couch'], [4.3, 2.8, 6.1, 4, 'table'], [7.2, -0.3, 7.95, 2.9, 'kitchen'], [7, 3.3, 7.95, 4.3, 'fridge'],
+      [-7.7, -6.4, -5.5, -3.6, 'bed'], [-5.3, -6.4, -4.7, -5.8, 'dresser'], [-2.4, -6.4, -0.4, -5.7, 'dresser'], [5.5, -6.4, 7.6, -3.6, 'bed'], [0.2, -5, 0.95, -2.8, 'dresser'], [-7.95, 4.5, -7.9, 6, 'art']],
+    bed: [-6.6, -3.85], bedside: [-4.3, -3.6],
+    items: [{ t: 'tv', at: [-6.6, 0.55, -0.05], from: [-6.6, 1.1], label: 'TAKE THE TV', got: 'THE TV' }, { t: 'jar', at: [7.55, 0.95, 1.2], from: [6.6, 1.2], label: 'TAKE THE CASH JAR', got: 'THE RAINY DAY JAR' }, { t: 'laptop', at: [0.58, 0.85, -3.9], from: [1.6, -3.9], a: Math.PI / 2, label: 'TAKE THE LAPTOP', got: 'A LAPTOP' },
+      { t: 'jewels', at: [-1.4, 0.85, -6.05], from: [-1.4, -5], label: 'TAKE THE JEWELRY BOX', got: 'THE JEWELRY BOX' }, { t: 'wallet', at: [-5, 0.85, -6.1], from: [-4.7, -5.1], label: 'TAKE HIS WALLET', got: 'HIS WALLET' }],
+  },
+  villa: {
+    ox: 800, oz: 600, w: 22, d: 15, name: 'A HILLSIDE HOME', wall: '#f0ece4', floor: '#a8845c', back: 'bare', noRob: true, noRegister: true, noCounter: true, windows: [[-6.3, -4.9], [-1.4, -0.6], [1.9, 2.6], [4, 6.5]],
+    clerk: [0, 0], counter: [0, 0, 0, 0], register: [99, 99], shelves: [], loot: [], walk: [[0, 3]], guardSpots: [[0, 3]],
+    inner: [[-11, -1.6, -7.4, -1.4], [-5.6, -1.6, -2, -1.4], [-2.1, -7.5, -1.9, -1.4], [2.9, -7.5, 3.1, -1.4], [3.1, -1.6, 6.1, -1.4], [7.9, -1.6, 11, -1.4]],
+    fixtures: [[-10.7, -1.3, -8, -0.7, 'stand'], [-10.4, 2.2, -7.6, 3.1, 'couch'], [-4.9, 2.6, -2.6, 3.5, 'couch'], [-1, -5.6, 1.9, -4, 'table'], [10.2, -1.2, 10.95, 3.4, 'kitchen'], [10, 3.8, 10.95, 4.8, 'fridge'], [5.2, 1.6, 7.6, 3, 'table'],
+      [-10.6, -7.4, -8, -4.3, 'bed'], [-4.7, -7.4, -2.4, -6.7, 'dresser'], [-7.7, -7.4, -7, -6.8, 'dresser'], [3.2, -5.6, 4, -3, 'dresser'], [-10.95, 4.6, -10.9, 6.6, 'art'], [10.9, 5.4, 10.95, 7, 'art']],
+    safe: [9.4, -6.9], safeFront: [9.4, -5.5], gunAt: [-3.5, -5.9], people: [[-5.6, 1], [4, 1.2], [-8.9, 1]],
+    items: [{ t: 'painting', at: [0.3, 1.3, -7.42], from: [0.3, -6.4], label: 'TAKE THE PAINTING', got: 'A PAINTING' }, { t: 'jewels', at: [-3.9, 0.85, -7.05], from: [-4.6, -5.9], label: 'TAKE THE JEWELRY', got: 'THE JEWELRY' }, { t: 'watch', at: [-7.35, 0.85, -7.1], from: [-6.9, -6], label: 'TAKE HIS WATCH', got: 'A GOLD WATCH' }, { t: 'laptop', at: [3.6, 0.85, -4.3], from: [4.8, -4.3], a: Math.PI / 2, label: 'TAKE THE LAPTOP', got: 'A LAPTOP' }],
+  },
+  // WRONG HOUSE: a crew's stash house
+  trap: {
+    ox: 900, oz: 600, w: 18, d: 14, name: 'THE WRONG HOUSE', wall: '#8f8672', trim: '#5a5040', floor: '#6a5a48', back: 'bare', noRob: true, noRegister: true, noCounter: true, windows: [[3, 5]],
+    clerk: [0, 0], counter: [0, 0, 0, 0], register: [99, 99], shelves: [], loot: [], walk: [[0, 3]], guardSpots: [[0, 3]],
+    inner: [[-9, -1.1, -5.4, -0.9], [-3.6, -1.1, 3.6, -0.9], [5.4, -1.1, 9, -0.9], [0, -7, 0.2, -1.1]],
+    fixtures: [[-8.6, -0.8, -6, -0.2, 'stand'], [-8.4, 2.6, -5.4, 3.5, 'couch'], [4.4, 1.6, 6.6, 3, 'table'], [8.2, -0.8, 8.95, 2.2, 'kitchen'], [-6.3, -5.9, -3.5, -4.7, 'table'], [-8.8, -6.8, -7.4, -5.6, 'dresser'], [5.8, -6.8, 8.4, -4.2, 'bed'], [0.4, -6.8, 2.2, -6.1, 'dresser'], [8.9, 3.4, 8.95, 5.4, 'art']],
+    stash: [-4.9, -3.8], stashTop: [-4.9, -5.3], crew: [[-3, 1.2], [3.4, 0.9], [-6.6, -3.4], [3, -3.6], [-1.6, -3.2]],
+  },
   // the corner store's back office (THE BACK ROOM job): a desk and the safe
   office: {
     ox: 1800, oz: 0, w: 9, d: 8, name: 'BACK OFFICE', wall: '#d8c8a8', back: 'none', noRob: true,
@@ -324,14 +352,15 @@ export function buildRooms() {
   for (const k in ROOMS) {
     const rm = ROOMS[k], ox = rm.ox, oz = rm.oz, hw = rm.w / 2, hd = rm.d / 2, t = 0.3;
     const fb = new MB(), wb = new MB(), pb = new MB();
-    fb.flat(ox - hw, oz - hd, ox + hw, oz + hd, 0, '#ffffff', 2);
+    fb.flat(ox - hw, oz - hd, ox + hw, oz + hd, 0, rm.floor || '#ffffff', 2);
     // walls (door gap 2.4 wide in the +z wall)
-    const wall = (x0, z0, x1, z1) => { wb.box(x0, 0, z0, x1, WALL_H, z1, rm.wall || (k === 'pharmacy' ? '#e8eef0' : '#f0e0c0'), 4); addCol(x0, z0, x1, z1, WALL_H); };
+    const wall = (x0, z0, x1, z1) => { if (rm.inner) { pb.box(x0, 0, z0, x1, WALL_H, z1, rm.wall); pb.box(x0 - 0.02, 0, z0 - 0.02, x1 + 0.02, 0.14, z1 + 0.02, rm.trim || '#f4f0e6'); } else wb.box(x0, 0, z0, x1, WALL_H, z1, rm.wall || (k === 'pharmacy' ? '#e8eef0' : '#f0e0c0'), 4); addCol(x0, z0, x1, z1, WALL_H); };
     wall(ox - hw - t, oz - hd - t, ox + hw + t, oz - hd);
     wall(ox - hw - t, oz - hd, ox - hw, oz + hd + t);
     wall(ox + hw, oz - hd, ox + hw + t, oz + hd + t);
     wall(ox - hw - t, oz + hd, ox - 1.2, oz + hd + t);
     wall(ox + 1.2, oz + hd, ox + hw + t, oz + hd + t);
+    for (const [x0, z0, x1, z1] of rm.inner || []) wall(ox + x0, oz + z0, ox + x1, oz + z1);
     // ceiling with light panels, and a dark doorway
     pb.box(ox - hw - t, WALL_H, oz - hd - t, ox + hw + t, WALL_H + 0.2, oz + hd + t, '#d8d4c8', 0, 'b');
     for (let x = -hw + 3; x < hw - 1; x += 5) for (let z = -hd + 2.5; z < hd - 1; z += 4) pb.box(ox + x - 0.9, WALL_H - 0.06, oz + z - 0.3, ox + x + 0.9, WALL_H - 0.01, oz + z + 0.3, '#fffbe8', 0, 'b');
@@ -343,9 +372,9 @@ export function buildRooms() {
     const cut = (a, b, len, f) => { const n = Math.max(1, Math.round((b - a) / len)); for (let i = 0; i < n; i++) f(a + (b - a) * i / n, a + (b - a) * (i + 1) / n); };
     // counter + register (+ a hinge piece so nobody walks behind it)
     const [c0, cz0, c1, cz1] = rm.counter;
-    cut(c0, c1, 2, (a, b) => prop('counter', a, cz0, b, cz1, 1.1, q => { q.box(ox + a, 0, oz + cz0, ox + b, 1.05, oz + cz1, '#5a3a24'); q.box(ox + a - 0.01, 1.05, oz + cz0 - 0.02, ox + b + 0.01, 1.12, oz + cz1 + 0.02, '#c8c0b0'); }));
-    pb.box(ox + c1, 0, oz - hd, ox + c1 + 0.4, 1.05, oz + cz1, '#5a3a24'); addCol(ox + c1, oz - hd, ox + c1 + 0.4, oz + cz1, 1.1);
-    pb.box(ox + c0 - 0.4, 0, oz - hd, ox + c0, 1.05, oz + cz1, '#5a3a24'); addCol(ox + c0 - 0.4, oz - hd, ox + c0, oz + cz1, 1.1);
+    if (!rm.noCounter) cut(c0, c1, 2, (a, b) => prop('counter', a, cz0, b, cz1, 1.1, q => { q.box(ox + a, 0, oz + cz0, ox + b, 1.05, oz + cz1, '#5a3a24'); q.box(ox + a - 0.01, 1.05, oz + cz0 - 0.02, ox + b + 0.01, 1.12, oz + cz1 + 0.02, '#c8c0b0'); }));
+    if (!rm.noCounter) { pb.box(ox + c1, 0, oz - hd, ox + c1 + 0.4, 1.05, oz + cz1, '#5a3a24'); addCol(ox + c1, oz - hd, ox + c1 + 0.4, oz + cz1, 1.1);
+    pb.box(ox + c0 - 0.4, 0, oz - hd, ox + c0, 1.05, oz + cz1, '#5a3a24'); addCol(ox + c0 - 0.4, oz - hd, ox + c0, oz + cz1, 1.1); }
     const [rx, rz] = rm.register;
     if (rm.noRegister) { }
     else if (rm.crates) { for (let i = -2; i <= 2; i++) pb.box(ox + rx + i * 0.5 - 0.2, 1.12, oz + rz - 0.6, ox + rx + i * 0.5 + 0.2, 1.3, oz + rz - 0.2, i % 2 ? '#e8e8e0' : '#4a8a3a'); }
@@ -369,6 +398,7 @@ export function buildRooms() {
         for (let y = 0.5; y < 2.5; y += 0.6) for (let x = a + 0.12; x < b - 0.3; x += 0.45) q.box(ox + x, y, oz - hd + 0.05, ox + x + 0.35, y + 0.32, oz - hd + 0.53, pick(rm.backCols || (k === 'pharmacy' ? ['#e8e8f0', '#d84a4a', '#4a8ad8', '#f0f0f0'] : ['#d84a2a', '#e8c030', '#2a7ad8', '#4aa84a', '#e8e8e8', '#8a2a8a'])));
       }, false));
     }
+    for (const [a, b] of rm.windows || []) prop('window', a, -hd, b, -hd + 0.1, 2.5, q => { q.box(ox + a, 1.1, oz - hd + 0.01, ox + b, 2.5, oz - hd + 0.03, '#e8e4dc'); q.box(ox + a + 0.08, 1.18, oz - hd + 0.03, (ox + a + ox + b) / 2 - 0.04, 2.42, oz - hd + 0.05, '#2a3c58'); q.box((ox + a + ox + b) / 2 + 0.04, 1.18, oz - hd + 0.03, ox + b - 0.08, 2.42, oz - hd + 0.05, '#2a3c58'); }, false);
     // aisle shelves with products (or wooden crate stacks)
     for (const [x0, z0, x1, z1] of rm.shelves) {
       const long = z1 - z0 >= x1 - x0;
@@ -401,12 +431,12 @@ export function buildRooms() {
     }
     // a drinks cooler in the store
     if (k === 'store') cut(4.8, 7.9, 1.6, (a, b) => prop('cooler', a, -hd + 0.1, b, -hd + 1, 2.3, q => { q.box(ox + a, 0, oz - hd + 0.1, ox + b, 2.3, oz - hd + 1.0, '#c8d8e8'); q.box(ox + a + 0.08, 0.2, oz - hd + 1.0, ox + b - 0.08, 2.2, oz - hd + 1.02, '#6a9ac8'); }));
-    R.scene.add(new THREE.Mesh(fb.geo(), floor), new THREE.Mesh(wb.geo(), walls), new THREE.Mesh(pb.geo(), VC));
+    R.scene.add(new THREE.Mesh(fb.geo(), floor), new THREE.Mesh(pb.geo(), VC)); if (!wb.empty) R.scene.add(new THREE.Mesh(wb.geo(), walls));
   }
 }
 
 // how each kind of fixture is made breakable: [height, do you bump into it, cut into pieces about this long]
-const FIX = { washer: [1.1, true, 0.95], table: [0.8, true], chairs: [0.6, true, 1.6], case: [1.15, true], couch: [0.6, true], barber: [0.7, true], mirror: [2.4, false, 1.7], art: [2.6, false], tv: [3.3, false], vending: [2, true] };
+const FIX = { bed: [0.6, true], dresser: [0.85, true], kitchen: [0.95, true, 1.6], fridge: [1.9, true], stand: [0.55, true], washer: [1.1, true, 0.95], table: [0.8, true], chairs: [0.6, true, 1.6], case: [1.15, true], couch: [0.6, true], barber: [0.7, true], mirror: [2.4, false, 1.7], art: [2.6, false], tv: [3.3, false], vending: [2, true] };
 function fixture(pb, ox, oz, x0, z0, x1, z1, type) {
   const X0 = ox + x0, Z0 = oz + z0, X1 = ox + x1, Z1 = oz + z1, alongX = x1 - x0 > z1 - z0;
   if (type === 'washer') {
@@ -447,6 +477,17 @@ function fixture(pb, ox, oz, x0, z0, x1, z1, type) {
     pb.box(X0, 2, Z0, X1, 3.3, Z1 + 0.04, '#1a1a1e');
     const hx = (X1 - X0) > (Z1 - Z0);
     if (hx) pb.box(X0 + 0.1, 2.1, Z1 + 0.04, X1 - 0.1, 3.2, Z1 + 0.06, '#3a9a3a'); else pb.box(X0 - 0.02, 2.1, Z0 + 0.1, X1 + 0.02, 3.2, Z1 - 0.1, '#3a9a3a');
+  } else if (type === 'bed') {   // headboard against the back wall
+    pb.box(X0, 0, Z0, X1, 0.32, Z1, '#5a3a24'); pb.box(X0 + 0.05, 0.32, Z0 + 0.1, X1 - 0.05, 0.56, Z1 - 0.05, '#e8e4dc'); pb.box(X0, 0.32, Z0, X1, 1.2, Z0 + 0.1, '#4a2e1c');
+    pb.box(X0 + 0.02, 0.5, Z0 + 1.1, X1 - 0.02, 0.6, Z1, pick(['#4a5a8a', '#7a4a5a', '#4a6a5a'])); for (const t of [0.12, 0.55]) pb.box(X0 + (X1 - X0) * t, 0.56, Z0 + 0.2, X0 + (X1 - X0) * (t + 0.34), 0.68, Z0 + 0.75, '#ffffff');
+  } else if (type === 'dresser') {
+    pb.box(X0, 0, Z0, X1, 0.85, Z1, '#7a5232'); for (const y of [0.12, 0.38, 0.62]) { if (alongX) pb.box(X0 + 0.06, y, Z1, X1 - 0.06, y + 0.18, Z1 + 0.03, '#8e6440'); else pb.box(X1, y, Z0 + 0.06, X1 + 0.03, y + 0.18, Z1 - 0.06, '#8e6440'); }
+  } else if (type === 'kitchen') {   // cupboards along a side wall, doors facing into the room
+    pb.box(X0 + 0.05, 0, Z0, X1, 0.88, Z1, '#d8d4c8'); pb.box(X0, 0.88, Z0, X1, 0.95, Z1, '#5a5a60'); pb.box(X0 + 0.02, 0.15, Z0 + 0.08, X0 + 0.05, 0.8, Z1 - 0.08, '#c4bfb0'); pb.box(X0 + 0.45, 1.6, Z0, X1, 2.3, Z1, '#d8d4c8');
+  } else if (type === 'fridge') {
+    pb.box(X0, 0, Z0, X1, 1.9, Z1, '#c8ccd2'); pb.box(X0 - 0.02, 0.68, Z0, X0, 0.71, Z1, '#6a6e76'); pb.box(X0 - 0.06, 0.85, Z0 + 0.12, X0, 1.5, Z0 + 0.18, '#8a8e96');
+  } else if (type === 'stand') {   // the TV stand
+    pb.box(X0, 0, Z0, X1, 0.55, Z1, '#4a3424'); pb.box(X0 + 0.1, 0.12, Z1, (X0 + X1) / 2 - 0.05, 0.45, Z1 + 0.03, '#5e4430'); pb.box((X0 + X1) / 2 + 0.05, 0.12, Z1, X1 - 0.1, 0.45, Z1 + 0.03, '#5e4430');
   } else if (type === 'vending') {
     pb.box(X0, 0, Z0, X1, 2, Z1, '#c82a2a'); pb.box(X0 - 0.03, 0.8, Z0 + 0.15, X0, 1.85, Z1 - 0.15, '#9ad8ff');
   }
@@ -464,6 +505,7 @@ export function enterRoom(kind, place, opt = {}) {
     setInside(true, opt.dim || rm.dark);
     showProps(rm, place);
     spawnPeople(rm, opt);
+    if (opt.onEnter) opt.onEnter(G.inside);
     G.frozen = false; G.hud.fade = 0;
     G.hud.area = rm.name; G.hud.areaT = 2;
   }, 380);
@@ -472,7 +514,7 @@ export function leaveRoom(silent) {
   const I = G.inside; if (!I) return;
   const finish = () => {
     for (const p of G.peds.slice()) if (p.room) removePerson(p);
-    hideProps(I.rm, I.place);
+    hideProps(I.rm, I.place); for (const m of I.extra || []) { if (m.parent) m.parent.remove(m); m.geometry.dispose(); }
     // trash a place badly enough and it shuts for a while
     if (!G.mission && (I.damage || 0) > 4000 && I.place) I.place.cool = Math.max(I.place.cool || 0, G.t + 300);
     G.inside = null;
@@ -656,9 +698,38 @@ function clerkFights() {
 export function roomHit(p, by) {
   const I = G.inside; if (!I) return;
   I.panic = true;
+  if (p.kind === 'owner') { if (p.onHit) p.onHit(by); return; }
   if (p.kind === 'guard') { p.hostile = true; p.state = 'fight'; }
   if (p.kind === 'customer') { if (p.pers === 'hero') { p.state = 'cower'; p.pers = 'cower'; } }
   if (by === G.player && !(G.player.quietT > 0)) aggroGuards();   // a silenced hit only sets off the one you hit
+}
+
+// ---------------------------------------------------------------- finding the way around a house: through doorways, around furniture
+// A half-unit grid of where a person fits, and the steps from every cell to the one you're headed for.
+const NC = 0.5;
+export function navTo(x, z, tx, tz) {
+  const I = G.inside, rm = I && I.rm; if (!rm || !rm.inner) return [tx, tz];
+  const W = Math.round(rm.w / NC), D = Math.round(rm.d / NC), x0 = rm.ox - rm.w / 2, z0 = rm.oz - rm.d / 2;
+  const dead = rm.props.reduce((n, p) => n + (p.dead ? 1 : 0), 0);
+  if (!I.nav || I.nav.dead !== dead) { const ok = new Uint8Array(W * D); for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) ok[j * W + i] = pushOut(x0 + (i + 0.5) * NC, z0 + (j + 0.5) * NC, 0.34).hit ? 0 : 1; I.nav = { dead, ok, F: new Map() }; }
+  const N = I.nav, cell = (px, pz) => {   // the closest cell a person fits in
+    const ci = Math.floor((px - x0) / NC), cj = Math.floor((pz - z0) / NC); let b = -1, bd = 1e9;
+    for (let j = cj - 3; j <= cj + 3; j++) for (let i = ci - 3; i <= ci + 3; i++) if (i >= 0 && j >= 0 && i < W && j < D && N.ok[j * W + i]) { const d = dist2(px, pz, x0 + (i + 0.5) * NC, z0 + (j + 0.5) * NC); if (d < bd) { bd = d; b = j * W + i; } }
+    return b;
+  };
+  const clear = (ax, az, bx, bz) => { const L = dist(ax, az, bx, bz), n = Math.ceil(L / 0.3); for (let k = 1; k < n; k++) if (pushOut(ax + (bx - ax) * k / n, az + (bz - az) * k / n, 0.33).hit) return false; return true; };
+  if (clear(x, z, tx, tz)) return [tx, tz];
+  const t = cell(tx, tz), s = cell(x, z); if (t < 0 || s < 0) return [tx, tz];
+  let F = N.F.get(t);
+  if (!F) {
+    F = new Int16Array(W * D).fill(-1); F[t] = 0; const q = [t];
+    for (let h = 0; h < q.length; h++) { const c = q[h], i = c % W, j = (c / W) | 0; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ni = i + a, nj = j + b, n = nj * W + ni; if (ni >= 0 && nj >= 0 && ni < W && nj < D && N.ok[n] && F[n] < 0) { F[n] = F[c] + 1; q.push(n); } } }
+    if (N.F.size > 60) N.F.clear(); N.F.set(t, F);
+  }
+  if (F[s] < 0) return [tx, tz];
+  // follow the steps and head for the farthest one you can walk straight to
+  let c = s, best = s; for (let k = 0; k < 10 && F[c] > 0; k++) { const i = c % W, j = (c / W) | 0; let n = -1; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ni = i + a, nj = j + b, m = nj * W + ni; if (ni >= 0 && nj >= 0 && ni < W && nj < D && F[m] === F[c] - 1) { n = m; break; } } if (n < 0) break; c = n; if (k === 0 || clear(x, z, x0 + (c % W + 0.5) * NC, z0 + (((c / W) | 0) + 0.5) * NC)) best = c; else break; }
+  return [x0 + (best % W + 0.5) * NC, z0 + (((best / W) | 0) + 0.5) * NC];
 }
 
 // ---------------------------------------------------------------- AI for clerk / customers / guards
@@ -673,6 +744,7 @@ export function roomAI(p, dt) {
     p.shootT -= dt;
     if (p.shootT <= 0 && !pl.dead && rayHit(p.x, p.z, tx, tz, 1.3) >= 0.99) { p.shootT = every(); const [fx, fz] = fwd(p.a); fire(p, wk, p.x + fx * 0.5, 1.35, p.z + fz * 0.5, tx, 1.1, tz, acc); }
   };
+  if (p.brain) { p.brain(p, dt, { walk: (x, z, sp) => walk(...navTo(p.x, p.z, x, z), sp), face, d, sees: d < 30 && rayHit(p.x, p.z, tx, tz, 1.3) >= 0.99 }); return; }   // people in houses (houses.js)
   if (p.kind === 'clerk') {
     if (p.state === 'fight') shoot('shotgun', 2.2, () => rand(1.2, 1.8));
     else if (p.state === 'handsup' || (I.robbed && p.state !== 'fight')) { p.state = 'handsup'; face(); }

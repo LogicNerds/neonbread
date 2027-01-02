@@ -11,6 +11,7 @@ const KINDS = {
   window: { hp: 30, val: 600, mat: 'glass' }, mirror: { hp: 30, val: 300, mat: 'glass' }, tv: { hp: 30, val: 1200, mat: 'glass' }, case: { hp: 34, val: 1500, mat: 'glass' }, cooler: { hp: 60, val: 1800, mat: 'glass' },
   register: { hp: 40, val: 800, mat: 'metal' }, table: { hp: 45, val: 250, mat: 'wood' }, chairs: { hp: 40, val: 200, mat: 'wood' }, art: { hp: 20, val: 200, mat: 'wood' }, couch: { hp: 70, val: 600, mat: 'wood' },
   shelf: { hp: 80, val: 500, mat: 'metal' }, goods: { hp: 70, val: 600, mat: 'wood' }, counter: { hp: 110, val: 700, mat: 'wood' }, washer: { hp: 110, val: 900, mat: 'metal' }, vending: { hp: 120, val: 2500, mat: 'glass' },
+  bed: { hp: 90, val: 700, mat: 'wood' }, dresser: { hp: 70, val: 400, mat: 'wood' }, kitchen: { hp: 110, val: 900, mat: 'wood' }, fridge: { hp: 110, val: 1100, mat: 'metal' }, stand: { hp: 50, val: 200, mat: 'wood' },
   oven: { hp: 200, val: 4000, mat: 'metal' }, barber: { hp: 90, val: 1200, mat: 'metal' }, crates: { hp: 40, val: 150, mat: 'wood' },
 };
 // add one to a room. box = its bounds (world units), build(b) draws it into a mesh builder, solid = you bump into it

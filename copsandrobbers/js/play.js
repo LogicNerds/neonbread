@@ -409,7 +409,7 @@ function onFoot(dt) {
   const [fx, fz] = fwd(G.camYaw), [rx, rz] = right(G.camYaw);
   let wx = fx * In.my + rx * In.mx, wz = fz * In.my + rz * In.mx;
   const mag = Math.min(1, Math.hypot(In.mx, In.my));
-  const speed = mag < 0.05 ? 0 : (mag > 0.7 || G.dev !== 'pad' ? T.run : T.walk);   // phone + keyboard always run; a controller walks on a light push
+  const speed = mag < 0.05 ? 0 : (G.creep ? (G.dev === 'key' ? In.sprint : mag > 0.7) : mag > 0.7 || G.dev !== 'pad') ? T.run : T.walk;   // G.creep: sneaking around a house, so a light push walks on phones too and the keyboard walks unless you hold SHIFT
   if (mag > 0.05) { wx /= mag; wz /= mag; }
   const armed = isGun(pl.weapon);
   // aim + shoot

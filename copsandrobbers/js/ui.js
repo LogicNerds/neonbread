@@ -402,6 +402,10 @@ export function drawHud(dt) {
     for (const q of G.pops) { const p = project(q.x, q.y + (1.1 - q.t) * 0.7, q.z); if (!p.ok) continue; g.globalAlpha = Math.min(1, q.t * 2); txt(g, '-' + fmt$(q.amt), p.x, p.y, 15 * S, q.p.dead ? '#ff6a4a' : '#ffd23a', 'center', true, 800); g.globalAlpha = 1; }
   }
   // ---- progress + meters
+  if (G.hud.gauge) {   // how much noise you're making (NIGHT CREEP)
+    const q = G.hud.gauge, pw = 300 * S, px = W / 2 - pw / 2, py = objBottom + 32 * S;
+    txt(g, q.label, W / 2, py - 24 * S, 13 * S, q.col, 'center'); bar(g, px, py, pw, 14 * S, clamp(q.k, 0, 1), q.col);
+  }
   if (G.hud.progress) {
     const pw = 360 * S, ph = 16 * S, px = W / 2 - pw / 2, py = G.hud.progress.top ? objBottom + 32 * S : H * 0.64;   // the damage bar stays up top, out of the way of what you're hitting
     txt(g, G.hud.progress.label, W / 2, py - 26 * S, 13 * S, '#ffffff', 'center');

@@ -342,6 +342,13 @@ body.playing #view{cursor:crosshair}
 #titleIcons .ico svg,#pauseIcons .ico svg{width:100%;height:100%}
 #titleIcons em,#pauseIcons em{font-style:normal;font-size:17px;font-weight:700;letter-spacing:.5px;color:#c8cce0;white-space:nowrap}
 #title .note{margin-top:16px;font-size:22px;color:#fff;text-shadow:0 2px 8px #000}
+/* our own heads-up (not an official rating): a yellow evidence marker and what's in the game */
+#title .grown{position:absolute;left:48px;bottom:40px;display:flex;align-items:center;gap:20px;text-align:left;text-shadow:0 2px 8px #000}
+#title .tent{width:112px;height:118px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding-bottom:12px;box-sizing:border-box;background:linear-gradient(#ffd84a,#f2b91c);clip-path:polygon(13% 0,87% 0,100% 100%,0 100%);color:#14120a;text-shadow:none;font-family:var(--cond);line-height:1}
+#title .tent small{font-size:16px;font-weight:800;letter-spacing:1.5px}
+#title .tent b{font-size:54px;font-weight:900;letter-spacing:-1px}
+#title .why{font-size:21px;line-height:1.3;color:#d8dae6}
+#title .why strong{display:block;font-size:23px;color:#ffd84a;letter-spacing:.5px}
 #title .legal{bottom:14px;font-size:18px;text-shadow:0 2px 8px #000}
 </style>
 <script id="nb-scores">
@@ -1911,6 +1918,7 @@ body.playing #view{cursor:crosshair}
     <div class="menu" id="titleIcons"></div>
     <div class="note" id="titleNote"></div>
     <div class="legal">Violence, crime and bad decisions.<br>Neon Bread Studios &copy; 2026</div>
+    <div class="grown" role="note"><div class="tent"><small>EXHIBIT</small><b>17+</b></div><div class="why"><strong>RECOMMENDED FOR MATURE AUDIENCES</strong>Violence, blood, drugs, gambling<br>and a lot of crime</div></div>
   </div>
   <div class="screen dim" id="confirm">
     <div class="note" id="confirmMsg" style="font-size:30px;margin-bottom:40px"></div>

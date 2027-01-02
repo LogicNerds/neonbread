@@ -15,17 +15,17 @@ import { enterRoom, leaveRoom, ROOMS, aggroGuards } from './interior.js';
 // set by main.js: say(lines, done), complete(M, result), fail(M, reason)
 export const MX = { say: null, complete: null, fail: null };
 const lvlMul = () => 1 + 0.07 * (G.save.level - 1);   // pay grows with your level
-const payOf = n => Math.round(n * lvlMul() / 10) * 10;
+export const payOf = n => Math.round(n * lvlMul() / 10) * 10;
 
 // ---------------------------------------------------------------- helpers
 export function addMark(x, z, col) { const m = makeMarker(col); m.position.set(x, 0, z); R.scene.add(m); const k = { x, z, m, col }; G.markers.push(k); return k; }
 export function moveMark(k, x, z) { k.x = x; k.z = z; k.m.position.set(x, 0, z); }
 export function dropMark(k) { if (!k) return; R.scene.remove(k.m); const i = G.markers.indexOf(k); if (i >= 0) G.markers.splice(i, 1); }
 export function clearMarks() { for (const k of G.markers) R.scene.remove(k.m); G.markers.length = 0; }
-const pry = s => G.save.weapons.crowbar && G.save.weapons.crowbar.own ? s * 0.55 : s;   // a crowbar makes short work of locks and doors
-const picks = () => pry(1) < 1 ? 2 : 3;
-const near = (x, z, r) => { const [px, pz] = lis(); return dist2(px, pz, x, z) < r * r; };
-const obj = (M, t) => { M.objective = t; G.hud.objective = t; };
+export const pry = s => G.save.weapons.crowbar && G.save.weapons.crowbar.own ? s * 0.55 : s;   // a crowbar makes short work of locks and doors
+export const picks = () => pry(1) < 1 ? 2 : 3;
+export const near = (x, z, r) => { const [px, pz] = lis(); return dist2(px, pz, x, z) < r * r; };
+export const obj = (M, t) => { M.objective = t; G.hud.objective = t; };
 function roadSpotNear(x, z, minD, maxD) {
   for (let k = 0; k < 400; k++) {
     const i = irand(0, NBX), j = irand(0, NBZ), d = irand(0, 3);
@@ -39,12 +39,12 @@ function roadSpotNear(x, z, minD, maxD) {
 }
 function forceRival(x, z) { const sp = roadSpotNear(x, z, 30, 60); if (sp && !G.rivalOut) spawnRival(sp); }
 // night jobs: if it isn't dark yet, you wait for it (the clock jumps to 11 PM)
-function waitForDark() { const h = G.save.clock || 8; if (h >= 20 || h < 5) return; G.save.clock = 23; toast('YOU WAIT FOR DARK. 11:00 PM', '#9aaad8'); }
-function own(M, thing) { (M.owned = M.owned || []).push(thing); return thing; }
-function newZone(w) { const a = rand(0.1, 0.9 - w); return [a, a + w]; }
-function meterTick(m, dt) { m.pos += m.dir * dt * m.speed; if (m.pos > 1) { m.pos = 1; m.dir = -1; } if (m.pos < 0) { m.pos = 0; m.dir = 1; } }
+export function waitForDark() { const h = G.save.clock || 8; if (h >= 20 || h < 5) return; G.save.clock = 23; toast('YOU WAIT FOR DARK. 11:00 PM', '#9aaad8'); }
+export function own(M, thing) { (M.owned = M.owned || []).push(thing); return thing; }
+export function newZone(w) { const a = rand(0.1, 0.9 - w); return [a, a + w]; }
+export function meterTick(m, dt) { m.pos += m.dir * dt * m.speed; if (m.pos > 1) { m.pos = 1; m.dir = -1; } if (m.pos < 0) { m.pos = 0; m.dir = 1; } }
 // "lose the heat" finish used by several jobs
-function getAway(M, pay, extra) {
+export function getAway(M, pay, extra) {
   if (heatLevel() === 0 && G.heat < 0.5 && !G.inside) MX.complete(M, Object.assign({ cash: pay }, extra || {}));
 }
 
@@ -801,7 +801,7 @@ const snitch = {
 };
 
 // ================================================================ batch 2: mid street jobs (Dec 29 2026)
-const hold = (label, dur, x, z, r, done) => { G.player.hold = { label, t: 0, dur, x, z, r, onFoot: true, done, fail: () => toast('YOU STEPPED AWAY', '#ff6a6a') }; };
+export const hold = (label, dur, x, z, r, done) => { G.player.hold = { label, t: 0, dur, x, z, r, onFoot: true, done, fail: () => toast('YOU STEPPED AWAY', '#ff6a6a') }; };
 // businesses with a room that you don't own (racket + insurance targets)
 // is there anything left to hit? (you never shake down or trash your own businesses)
 export const jobAvail = id => id === 'racket' || id === 'insurance' ? bizTargets().length > 0 : true;
@@ -1144,7 +1144,7 @@ const prison = {
 
 // ================================================================ batch 3: big street jobs (Dec 29 2026)
 const curbOf = (P, side, out = 4) => { const a = P.a || 0; return { x: P.x + Math.sin(a) * out + Math.cos(a) * side, z: P.z + Math.cos(a) * out - Math.sin(a) * side, a: a + Math.PI / 2 }; };
-function roomPed(kind, x, z, look, opt) { const p = addPerson(kind, x, z, look, Object.assign({ noDespawn: true }, opt || {})); p.room = true; return p; }
+export function roomPed(kind, x, z, look, opt) { const p = addPerson(kind, x, z, look, Object.assign({ noDespawn: true }, opt || {})); p.room = true; return p; }
 
 // ---------------------------------------------------------------- THE HIT (big)
 // A target outside a club or bar with 3 bodyguards (4 from Lv 22) and his car at the curb. Once they spot you, he runs for
@@ -1374,6 +1374,6 @@ export function cleanupJob(M) {
   if (M.def.cleanup) M.def.cleanup(M);
   clearMarks();
   for (const t of M.owned || []) { if (t.C) { if (G.player.car === t) continue; removeCar(t); } else removePerson(t); }
-  G.hud.objective = ''; G.hud.meter = null; G.actionLock = false; G.noCops = false; G.god = false; G.hud.carHp = null;
+  G.hud.objective = ''; G.hud.meter = null; G.actionLock = false; G.noCops = false; G.god = false; G.hud.carHp = null; G.hud.gauge = null; G.creep = false;
 }
 void fmt$;

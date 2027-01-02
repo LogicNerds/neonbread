@@ -168,7 +168,7 @@ export function pollInput(dt, inCar) {
   if (P) { mx += P.lx; my -= P.ly; }
   mx += T.mx; my += T.my;
   const m = Math.hypot(mx, my); if (m > 1) { mx /= m; my /= m; }
-  In.mx = mx; In.my = my;
+  In.mx = mx; In.my = my; In.sprint = !!(K.ShiftLeft || K.ShiftRight);
   // look (on a phone in a car the right thumb is the gas pedal, so its drags don't turn the camera)
   if (inCar) { T.lookX = 0; T.lookY = 0; }
   let lxx = In.lookX + T.lookX, lyy = In.lookY + T.lookY;

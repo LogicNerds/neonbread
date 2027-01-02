@@ -11,7 +11,7 @@ import { ownedHomes, gar, capOf, hasRoom, newRec, takeOut, returnCar, returnAllO
 import { makePlayer, buildPlayerModel, updatePlayer, updateCamera, garageSpot, updateBuyers, updateFence, exitCar, enterCar, homePlace } from './play.js';
 import { JOB_DEFS, MX, cleanupJob, clearMarks, jobInfo, jobAvail } from './jobs.js';
 import { updateOpps, clearOpp, oppActions, oppEnterCar } from './opps.js';
-import { buildRooms, updateRoom, roomAI, roomHit, resetRoom } from './interior.js';
+import { buildRooms, updateRoom, roomAI, navTo, roomHit, resetRoom } from './interior.js';
 import { propRay, hitProp } from './smash.js';
 import { buildHomes, enterHomeRoom, clearHomeRoom, updateHome, swimIn } from './home.js';
 import { startSales, startSpree, salesLock, spreeLock, updateRoute, skipStop, quitRoute, routeLostRows, dropRoute } from './routes.js';
@@ -30,7 +30,7 @@ function boot() {
   buildTextures();
   buildCity();
   buildRooms(); buildHomes();
-  G.roomAI = roomAI; G.roomHit = roomHit; G.propRay = propRay; G.propHit = hitProp;
+  G.navTo = navTo; G.roomAI = roomAI; G.roomHit = roomHit; G.propRay = propRay; G.propHit = hitProp;
   initFX();
   initInput();
   initHud();

@@ -2,7 +2,7 @@
 // A toast + a cyan map marker; it goes away after 90s if you don't get within 30 units. Each one has a goal that stays
 // in the objective bar until it's done, then a big OPPORTUNITY COMPLETE with the payout in the middle of the screen.
 // If you have stars at the end, you lose them first (going home counts; the banner shows when you come back out).
-// Nine kinds: keys in it (deliver to [CHOP] +50%), high roller, ATM refill, deal gone bad, dropped package, robbery in
+// Ten kinds: nobody's home (houses.js), keys in it (deliver to [CHOP] +50%), high roller, ATM refill, deal gone bad, dropped package, robbery in
 // progress, need a ride, pull up, porch pirate. They come up in random order and none repeats until you've seen them all.
 import { CITY } from './city.js';
 import { G, dist, dist2, irand, rand, pick, fmt$, lsGet, lsSet } from './state.js';
@@ -13,6 +13,7 @@ import { addPerson, addCar, removePerson, removeCar, setHeat, toast, randomLook,
 import { addMark, moveMark, dropMark } from './jobs.js';
 import { chopPrice, chopSpot, exitCar } from './play.js';
 import { heatLevel } from './world.js';
+import { nobody } from './houses.js';
 
 const OPP_COL = 0x3ae0ff;
 const lvlMul = () => 1 + 0.07 * (G.save.level - 1);
@@ -325,6 +326,8 @@ const KINDS = {
     if (O.i >= 3 && !w) { O.stage = 1; if (O.n) finish(O, fmt$(O.got)); else end(O, null, null, 'THEY ALL GOT THEIR PACKAGES'); }
   }, track: () => true, over: O => { for (const D of O.drops || []) if (!D.done) lose(D.b); if (O.van && O.van.ai === 'script') driveTraffic(O.van); } },
 };
+// NOBODY'S HOME: an empty house, 45 seconds before the neighbor calls (houses.js)
+KINDS.nobody = nobody({ finish, end, money });
 // the passenger gets out next to the car
 function letOut(O) {
   const p = O.p, k = O.car; if (!p || !p.car) return;
@@ -361,7 +364,7 @@ export function clearOpp() {
   for (const t of O.owned) { if (t === G.player.car) continue; if (t.C) removeCar(t); else removePerson(t); }
 }
 export function updateOpps(dt) {
-  if (!G.save || G.inside) return;
+  if (!G.save || (G.inside && !(G.opp && G.inside.opt && G.inside.opt.opp === G.opp))) return;
   const O = G.opp;
   if (!O) {
     if (G.mission || G.route) return;
