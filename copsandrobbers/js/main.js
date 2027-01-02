@@ -61,7 +61,7 @@ function boot() {
   G.onBuyHome = id => buyHome(id, null); G.onBuyBiz = id => buyBiz(id, null); G.onCollect = collectAt; G.onCarLost = c => { const r = c.rec; c.rec = null; const at = returnCar(r); toast('YOUR ' + CARS[r.type].name + (at ? ' WILL BE BACK IN THE ' + HOMES[at].name + ' GARAGE' : ' IS BACK, BUT EVERY GARAGE IS FULL. DECIDE AT ANY HOME'), '#ffd23a'); writeSave(); }; G.onFood = k => foodMenu(k); G.onSnacks = () => snackShop(); G.onHospital = hospital; G.onGolf = () => { G.mode = 'paused'; releaseLock(); hideTouch(); gameMenu('golf'); }; G.onFence = pawn => fenceMenu(0, !!pawn);
   R.camera.position.set(0, 60, 120); R.camera.lookAt(0, 0, 0);
   titleScreen();
-  $('loading').style.display = 'none';
+  $('loading').style.display = 'none'; window.__booted = true;
   requestAnimationFrame(loop);
 }
 function layout() {

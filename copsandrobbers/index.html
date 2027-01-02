@@ -149,6 +149,34 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700;800&family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;0,900;1,800;1,900&family=Press+Start+2P&display=swap" rel="stylesheet">
+<!-- FILE VERSIONS: every js file is loaded with a tag made from its contents, so a browser can never mix old saved files with
+     new ones. Made by tools/stamp.py: run it before every push. -->
+<script type="importmap" id="vers">{"imports":{"./js/audio.js":"./js/audio.js?v=620cf95f09","./js/cities/riverside.js":"./js/cities/riverside.js?v=620cf95f09","./js/city.js":"./js/city.js?v=620cf95f09","./js/config.js":"./js/config.js?v=620cf95f09","./js/economy.js":"./js/economy.js?v=620cf95f09","./js/garage.js":"./js/garage.js?v=620cf95f09","./js/gfx.js":"./js/gfx.js?v=620cf95f09","./js/home.js":"./js/home.js?v=620cf95f09","./js/houses.js":"./js/houses.js?v=620cf95f09","./js/input.js":"./js/input.js?v=620cf95f09","./js/interior.js":"./js/interior.js?v=620cf95f09","./js/jobs.js":"./js/jobs.js?v=620cf95f09","./js/mall.js":"./js/mall.js?v=620cf95f09","./js/marks.js":"./js/marks.js?v=620cf95f09","./js/minigames.js":"./js/minigames.js?v=620cf95f09","./js/opps.js":"./js/opps.js?v=620cf95f09","./js/play.js":"./js/play.js?v=620cf95f09","./js/routes.js":"./js/routes.js?v=620cf95f09","./js/save.js":"./js/save.js?v=620cf95f09","./js/smash.js":"./js/smash.js?v=620cf95f09","./js/state.js":"./js/state.js?v=620cf95f09","./js/ui.js":"./js/ui.js?v=620cf95f09","./js/world.js":"./js/world.js?v=620cf95f09"}}</script>
+<script>
+// if the game's files still don't fit together (an old saved copy), get fresh ones and start over, once
+(function () {
+  var K = 'copsrobbers_heal';
+  function get(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } }
+  function set(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { } }
+  window.addEventListener('error', function (e) {
+    if (window.__booted) return;
+    // only the game's own files: a blocked font or ad blocker has nothing to do with this
+    var mine = e.target && e.target.id === 'mainjs' || e.message && (/module|import|export/i.test(e.message) || /\/copsandrobbers\/js\//.test(e.filename || ''));
+    if (!mine) return;
+    var box = document.getElementById('loading'), msg = box && box.querySelector('span');
+    if (window.__healing) return; window.__healing = true;
+    if (Date.now() - (+get(K) || 0) < 60000) {   // just tried that: let the player decide
+      if (msg) { msg.textContent = 'SOMETHING WENT WRONG LOADING. TAP TO TRY AGAIN'; box.style.pointerEvents = 'auto'; box.addEventListener('click', function () { set(K, 0); location.reload(); }); }
+      return;
+    }
+    set(K, Date.now()); if (msg) msg.textContent = 'GETTING THE LATEST VERSION...';
+    var m = {}; try { m = JSON.parse(document.getElementById('vers').textContent).imports || {}; } catch (e) { }
+    var list = [location.href.split('#')[0], 'js/main.js', document.getElementById('mainjs') && document.getElementById('mainjs').src].filter(Boolean);
+    Object.keys(m).forEach(function (k) { list.push(k); list.push(m[k]); });
+    Promise.all(list.map(function (u) { return fetch(u, { cache: 'reload' }).catch(function () { }); })).then(function () { location.reload(); });
+  }, true);
+})();
+</script>
 <link rel="modulepreload" href="js/three.min.js">
 <style>
 *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -1958,6 +1986,6 @@ body.playing #view{cursor:crosshair}
   </div>
   <div id="dialog"><canvas id="dlgFace"></canvas><div id="dlgBody"><div id="dlgName"></div><div id="dlgText"></div><div id="dlgOpts"></div><div id="dlgMore"></div></div></div>
 </div>
-<script type="module" src="js/main.js"></script>
+<script type="module" id="mainjs" src="js/main.js?v=620cf95f09"></script>
 </body>
 </html>
