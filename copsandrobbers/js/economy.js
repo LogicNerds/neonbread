@@ -1,7 +1,7 @@
 // Open-world economy: XP + levels, Street Cred, paying (cash on hand first, then the stash),
 // the housing market, drug prices that drift, and businesses that earn in real time.
 import { G, rand, clamp, fmt$ } from './state.js';
-import { RANKS, xpFor, CRED_BANDS, HOMES, BUSINESSES, BIZ_CAP_HOURS, PRODUCT, HOODS, DRUG_KEYS, DEMAND } from './config.js';
+import { RANKS, xpFor, CRED_BANDS, HOMES, BUSINESSES, BIZ_CAP_HOURS, PRODUCT, HOODS, DRUG_KEYS, DEMAND, yourName } from './config.js';
 import { Snd } from './audio.js';
 
 const toast = (msg, col) => { G.hud.toast.push({ msg, col: col || '#ffffff', t: 2.8 }); if (G.hud.toast.length > 4) G.hud.toast.shift(); };
@@ -151,7 +151,7 @@ export function tickRaids(dt, stars) {
     if (!ids.length) return;
     const id = ids[Math.floor(Math.random() * ids.length)], b = s.biz[id];
     b.bank = bizEarned(id); b.raidUntil = Date.now() + 30 * 60 * 1000; b.last = b.raidUntil;
-    toast('COPS RAIDED YOUR ' + BUSINESSES[id].name + '. IT\'S CLOSED FOR A WHILE', '#ff6a6a');
+    toast('COPS RAIDED ' + yourName(BUSINESSES[id].name) + '. IT\'S CLOSED FOR A WHILE', '#ff6a6a');
   }
 }
 void fmt$;

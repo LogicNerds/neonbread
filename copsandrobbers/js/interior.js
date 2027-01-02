@@ -7,7 +7,7 @@ import { frame, faceOf, PIECES, shopCounter, register, backShelf, aisle, cooler,
 import { homeTex } from './home.js';
 import { addCol, pushOut, rayHit } from './city.js';
 import { G, rand, irand, pick, clamp, dist, dist2, angWrap, angTo, fmt$ } from './state.js';
-import { NAMES, SKINS, HAIR_COLS, BUSINESSES, FOOD, HOSPITAL_PRICE, ROB_BIZ, isGun } from './config.js';
+import { NAMES, SKINS, HAIR_COLS, BUSINESSES, FOOD, HOSPITAL_PRICE, ROB_BIZ, isGun, theName } from './config.js';
 import { addProp, showProps, hideProps, updateSmash } from './smash.js';
 import { level } from './economy.js';
 import { clearHomeRoom } from './home.js';
@@ -21,7 +21,7 @@ const fwd = a => [Math.sin(a), Math.cos(a)];
 // Each room: origin (ox, oz), size, door on the +z wall. Positions below are local to the origin.
 export const ROOMS = {
   store: {
-    ox: 700, oz: 0, w: 16, d: 12, name: 'CORNER STORE',
+    ox: 700, oz: 0, w: 16, d: 12, name: 'DAY N NITE',
     clerk: [-1, -4.8], counter: [-4, -4.2, 2, -3.4], register: [-1, -3.4],
     shelves: [[-4.2, 0, -3.2, 3.6], [3.2, 0, 4.2, 3.6], [-7.7, -3, -7.1, 4.5], [7.1, -3, 7.7, 4.5]],
     loot: [[-2.6, 1.8], [2.6, 1.8], [-6.4, 2.5], [6.4, 2.5]],
@@ -58,7 +58,7 @@ export const ROOMS = {
     guardSpots: [[-5.8, -4.6]],
   },
   pizza: {
-    ox: 1020, oz: 0, w: 14, d: 12, name: 'PIZZA PLACE', wall: '#f0dcc0', shirt: '#c81e1e', hat: 'cap', back: 'oven',
+    ox: 1020, oz: 0, w: 14, d: 12, name: 'CHECKER\'S PIZZA', wall: '#f0dcc0', shirt: '#c81e1e', hat: 'cap', back: 'oven',
     clerk: [-1.5, -4.5], counter: [-5, -3.6, 5, -2.8], register: [-1.5, -2.8],
     shelves: [],
     fixtures: [[-5.8, -0.6, -4, 0.8, 'table'], [-0.9, 0, 0.9, 1.4, 'table'], [4, -0.6, 5.8, 0.8, 'table'], [-5.8, 2.8, -4, 4.2, 'table'], [4, 2.8, 5.8, 4.2, 'table']],
@@ -67,7 +67,7 @@ export const ROOMS = {
     guardSpots: [[5.6, -1.8]],
   },
   diner: {
-    ox: 1100, oz: 0, w: 16, d: 12, name: 'DINER', wall: '#f0e8d8', shirt: '#1a8a9a', back: 'shelf', backCols: ['#e8e8e8', '#c81e1e', '#e8c030', '#7a4a2a'],
+    ox: 1100, oz: 0, w: 16, d: 12, name: 'ROSE\'S CAFE', wall: '#f0e8d8', shirt: '#1a8a9a', back: 'shelf', backCols: ['#e8e8e8', '#c81e1e', '#e8c030', '#7a4a2a'],
     clerk: [-2, -4.8], counter: [-6, -4.2, 3, -3.4], register: [-2, -3.4],
     shelves: [],
     fixtures: [[-7.9, -1.4, -6.5, 0.4, 'table'], [-7.9, 1.6, -6.5, 3.4, 'table'], [6.5, -1.4, 7.9, 0.4, 'table'], [6.5, 1.6, 7.9, 3.4, 'table'], [-0.9, 0.2, 0.9, 1.6, 'table']],
@@ -112,7 +112,7 @@ export const ROOMS = {
     guardSpots: [[-5.8, -4.6]],
   },
   golf: {
-    ox: 1500, oz: 0, w: 18, d: 12, name: 'GOLF CLUB', wall: '#e8e0c8', shirt: '#1a4a2a', back: 'shelf', backCols: ['#7a4a2a', '#e8c030', '#2a5a2a', '#c8c8c8'],
+    ox: 1500, oz: 0, w: 18, d: 12, name: 'SNOOTY CANYON GOLF CLUB', wall: '#e8e0c8', shirt: '#1a4a2a', back: 'shelf', backCols: ['#7a4a2a', '#e8c030', '#2a5a2a', '#c8c8c8'],
     clerk: [-3, -4.8], counter: [-7, -4.2, 1, -3.4], register: [-3, -3.4],
     shelves: [],
     fixtures: [[3, -1, 5, 0.6, 'table'], [6.4, -1, 8.4, 0.6, 'table'], [3, 2.4, 5, 4, 'table'], [6.4, 2.4, 8.4, 4, 'table'], [-8.9, 0.5, -8.1, 4.8, 'chairs']],
@@ -187,7 +187,7 @@ export const ROOMS = {
   },
   // ---- businesses you can only rob / shake down (a second row of rooms at oz 300)
   barber: {
-    ox: 700, oz: 300, w: 14, d: 10, name: 'BARBER SHOP', wall: '#e8e0d8', shirt: '#1a1a1a', back: 'shelf', backCols: ['#3a7ad8', '#e8e8e8', '#c81e1e', '#2a2a2e'],
+    ox: 700, oz: 300, w: 14, d: 10, name: 'CUT ME BARBER SHOP', wall: '#e8e0d8', shirt: '#1a1a1a', back: 'shelf', backCols: ['#3a7ad8', '#e8e8e8', '#c81e1e', '#2a2a2e'],
     clerk: [3, -3.8], counter: [1, -3.2, 5, -2.4], register: [3, -2.4],
     shelves: [],
     fixtures: [[-6.4, -3.4, -5.4, -2.4, 'barber'], [-6.4, -0.9, -5.4, 0.1, 'barber'], [-6.4, 1.6, -5.4, 2.6, 'barber'], [6.2, -1, 6.9, 3.6, 'chairs'], [-6.9, -4.9, -2, -4.85, 'mirror']],
@@ -196,7 +196,7 @@ export const ROOMS = {
     guardSpots: [[5.5, 3.8]],
   },
   nails: {
-    ox: 800, oz: 300, w: 14, d: 10, name: 'NAIL SALON', wall: '#f8e0ec', shirt: '#ff6ab8', back: 'shelf', backCols: ['#ff3a6a', '#ff8ac8', '#c83ad8', '#e8e8e8', '#ff8a3a'],
+    ox: 800, oz: 300, w: 14, d: 10, name: 'KAYLA\'S HAIR & NAILS', wall: '#f8e0ec', shirt: '#ff6ab8', back: 'shelf', backCols: ['#ff3a6a', '#ff8ac8', '#c83ad8', '#e8e8e8', '#ff8a3a'],
     clerk: [-3, -3.8], counter: [-6, -3.2, -0.5, -2.4], register: [-3, -2.4],
     shelves: [],
     fixtures: [[1, -3.6, 3, -2.6, 'table'], [4.5, -3.6, 6.5, -2.6, 'table'], [1, -0.6, 3, 0.4, 'table'], [4.5, -0.6, 6.5, 0.4, 'table'], [-6.9, 0.5, -6.2, 4.5, 'chairs']],
@@ -205,7 +205,7 @@ export const ROOMS = {
     guardSpots: [[6, 3.6]],
   },
   phones: {
-    ox: 900, oz: 300, w: 12, d: 10, name: 'PHONE REPAIR', wall: '#e4e8f0', shirt: '#1a2a4a', back: 'shelf', backCols: ['#1a1a1e', '#e8e8f0', '#3a3a40', '#3ad8ff'],
+    ox: 900, oz: 300, w: 12, d: 10, name: 'CRACK HOUSE PHONE REPAIR', wall: '#e4e8f0', shirt: '#1a2a4a', back: 'shelf', backCols: ['#1a1a1e', '#e8e8f0', '#3a3a40', '#3ad8ff'],
     clerk: [0, -3.8], counter: [-3, -3.2, 3, -2.4], register: [1, -2.4],
     shelves: [[-5.9, -1.5, -5.3, 3.5], [5.3, -1.5, 5.9, 3.5]],
     fixtures: [[-1.5, 0.3, 1.5, 1.1, 'case']],
@@ -231,7 +231,7 @@ export const ROOMS = {
     guardSpots: [[5, 3.8]],
   },
   gas: {
-    ox: 1200, oz: 300, w: 14, d: 10, name: 'GAS STATION', wall: '#eceae0', shirt: '#c81e1e', hat: 'cap', back: 'shelf', backCols: ['#e8e8e8', '#c81e1e', '#2a2a2e', '#e8c030'],
+    ox: 1200, oz: 300, w: 14, d: 10, name: 'PASS THE GAS', wall: '#eceae0', shirt: '#c81e1e', hat: 'cap', back: 'shelf', backCols: ['#e8e8e8', '#c81e1e', '#2a2a2e', '#e8c030'],
     clerk: [2, -3.8], counter: [-1, -3.2, 5, -2.4], register: [2, -2.4],
     shelves: [[-4.5, -0.5, -3.7, 3], [-1.7, -0.5, -0.9, 3], [-6.9, -3, -6.3, 4]],
     fixtures: [[6.1, -1, 6.9, 0.2, 'vending'], [6.1, 0.8, 6.9, 2, 'vending']],
@@ -240,7 +240,7 @@ export const ROOMS = {
     guardSpots: [[4.8, 3.6]],
   },
   motel: {
-    ox: 1300, oz: 300, w: 16, d: 10, name: 'MOTEL OFFICE', wall: '#d8c8a0', shirt: '#6a5a3a', back: 'shelf', backCols: ['#c8a040', '#7a4a1a', '#c8a040', '#3a3a3a'],
+    ox: 1300, oz: 300, w: 16, d: 10, name: 'KNOCKERS MOTEL', wall: '#d8c8a0', shirt: '#6a5a3a', back: 'shelf', backCols: ['#c8a040', '#7a4a1a', '#c8a040', '#3a3a3a'],
     clerk: [-3, -3.8], counter: [-6, -3.2, 0, -2.4], register: [-3, -2.4],
     shelves: [],
     fixtures: [[3, 3.3, 7, 4.2, 'couch'], [7.3, -4.6, 7.9, -3, 'vending'], [3.4, -1.2, 5.4, 0, 'table'], [-7.9, -0.5, -7.2, 3.5, 'chairs']],
@@ -258,7 +258,7 @@ export const ROOMS = {
     guardSpots: [[-5.8, -4.6]],
   },
   checks: {
-    ox: 1500, oz: 300, w: 14, d: 10, name: 'CHECK CASHING', wall: '#e0e8d8', shirt: '#1a6a2a', back: 'none',
+    ox: 1500, oz: 300, w: 14, d: 10, name: 'CASH ME OUTSIDE', wall: '#e0e8d8', shirt: '#1a6a2a', back: 'none',
     clerk: [-1, -3.8], counter: [-6, -3.2, 4, -2.4], register: [-1, -2.4],
     shelves: [],
     fixtures: [[-6.9, 0.5, -6.2, 4.5, 'chairs'], [3, 0.5, 5.6, 1.3, 'table']],
@@ -268,7 +268,7 @@ export const ROOMS = {
     guardSpots: [[5.4, 3.4]],
   },
   sneakers: {
-    ox: 1600, oz: 300, w: 18, d: 12, name: 'SNEAKER STORE', wall: '#f4f4f4', shirt: '#1a1a1a', back: 'shelf', backCols: ['#e8e8e8', '#c81e1e', '#1a1a1a', '#3a7ad8', '#e8c030', '#ff8a2a'],
+    ox: 1600, oz: 300, w: 18, d: 12, name: 'KICK IT', wall: '#f4f4f4', shirt: '#1a1a1a', back: 'shelf', backCols: ['#e8e8e8', '#c81e1e', '#1a1a1a', '#3a7ad8', '#e8c030', '#ff8a2a'],
     clerk: [-4, -4.8], counter: [-7, -4.2, -1, -3.4], register: [-4, -3.4],
     shelves: [[-8.9, -2, -8.3, 4.8], [8.3, -4.5, 8.9, 4.8], [2, -5.9, 7.6, -5.3]],
     fixtures: [[-3.4, 0, -1.4, 1, 'table'], [1.4, 0, 3.4, 1, 'table'], [-1, -1.9, 1, -1.1, 'couch']],
@@ -286,7 +286,7 @@ export const ROOMS = {
     guardSpots: [[-8.4, 5.4], [8.4, 5.4]],
   },
   dispensary: {
-    ox: 1800, oz: 300, w: 16, d: 12, name: 'DISPENSARY', wall: '#f0f6ec', shirt: '#1a5a2a', back: 'shelf', backCols: ['#4aa84a', '#2a6a2a', '#e8e8e8', '#8ad86a'],
+    ox: 1800, oz: 300, w: 16, d: 12, name: 'JUANA SMOKE', wall: '#f0f6ec', shirt: '#1a5a2a', back: 'shelf', backCols: ['#4aa84a', '#2a6a2a', '#e8e8e8', '#8ad86a'],
     clerk: [0, -4.8], counter: [-4, -4.2, 4, -3.4], register: [1.5, -3.4],
     shelves: [],
     fixtures: [[-7.6, -2, -6.6, 1, 'case'], [6.6, -2, 7.6, 1, 'case'], [-2.4, -0.4, 2.4, 0.6, 'case'], [-7.9, 2.4, -7.2, 5.4, 'chairs']],
@@ -562,7 +562,7 @@ export function roomActions() {
   // buy the place (businesses you don't own yet)
   if (I.opt.bizId && !mine) {
     const B = BUSINESSES[I.opt.bizId], [sx, sz] = L(rm.w / 2 - 1.6, rm.d / 2 - 1.4);
-    if (near(sx, sz, 1.9)) out.push({ label: 'BUY THIS ' + B.name + ' ' + fmt$(B.price) + (level() < B.lvl ? ' (LEVEL ' + B.lvl + ')' : ''), pri: 4, fn: () => { if (G.onBuyBiz) G.onBuyBiz(I.opt.bizId); } });
+    if (near(sx, sz, 1.9)) out.push({ label: (theName(B.name) === B.name ? 'BUY ' : 'BUY THIS ') + B.name + ' ' + fmt$(B.price) + (level() < B.lvl ? ' (LEVEL ' + B.lvl + ')' : ''), pri: 4, fn: () => { if (G.onBuyBiz) G.onBuyBiz(I.opt.bizId); } });
   }
   // shelves
   if (!mine) rm.loot.forEach((sp, i) => {

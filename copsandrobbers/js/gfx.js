@@ -253,8 +253,9 @@ export function signTex(text, bg, fg, hi) {
   return tex(512, 128, (g, w, h) => {
     g.fillStyle = bg; g.fillRect(0, 0, w, h); g.fillStyle = 'rgba(0,0,0,.22)'; g.fillRect(0, h - 10, w, 10); g.strokeStyle = fg; g.globalAlpha = 0.5; g.lineWidth = 4; g.strokeRect(8, 8, w - 16, h - 24); g.globalAlpha = 1;
     g.fillStyle = fg; g.textAlign = 'center'; g.textBaseline = 'middle';
-    let s = 76; g.font = '900 ' + s + 'px Arial, sans-serif'; while (g.measureText(text).width > w - 48 && s > 24) { s -= 2; g.font = '900 ' + s + 'px Arial, sans-serif'; }
-    g.fillText(text, w / 2, h / 2 - 2);
+    const ls = text.split('\n');   // long names go on two lines
+    let s = ls.length > 1 ? 54 : 76; g.font = '900 ' + s + 'px Arial, sans-serif'; while (Math.max(...ls.map(t => g.measureText(t).width)) > w - 48 && s > 24) { s -= 2; g.font = '900 ' + s + 'px Arial, sans-serif'; }
+    ls.forEach((t, i) => g.fillText(t, w / 2, h / 2 - 2 + (i - (ls.length - 1) / 2) * s * 0.92));
   }, false);
 }
 

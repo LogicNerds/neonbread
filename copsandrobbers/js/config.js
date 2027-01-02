@@ -216,7 +216,7 @@ export const CRED = {   // how actions move Street Cred
 // street jobs (played in the city). lvl = unlock level, cred = minimum Street Cred (crew jobs)
 // tier: s = small (2.5 min cool-off), m = mid (7.5 min), b = big (15 min). The bank has its own 30 min.
 export const JOBS = [
-  { id: 'stickup', name: 'THE BACK ROOM', lvl: 1, cred: 0, xp: 80, tier: 's', desc: 'Bookie cash in a corner store\'s back-office safe. Make the clerk open it. ' + NAMES.fixer + ' takes 40%.' },
+  { id: 'stickup', name: 'THE BACK ROOM', lvl: 1, cred: 0, xp: 80, tier: 's', desc: 'Bookie cash in a Day n Nite back-office safe. Make the clerk open it. ' + NAMES.fixer + ' takes 40%.' },
   { id: 'corner', name: 'CORNER TAKEOVER', lvl: 1, cred: 0, xp: 70, tier: 's', desc: 'A crew is selling on ' + NAMES.boss + '\'s corner. Run them off, then hold it for a minute. Buyers pay extra.' },
   { id: 'getaway', name: 'GETAWAY DRIVER', lvl: 1, cred: 0, xp: 70, tier: 's', desc: 'A crew just hit a store. Get a car, pick them up with the cops on you, lose them, get them to the drop.' },
   { id: 'cartheft', name: 'THE ORDER', lvl: 2, cred: 0, xp: 150, tier: 'm', desc: NAMES.chop + ' has a buyer for 3 cars. 15 minutes. Every car comes with a problem.' },
@@ -244,7 +244,7 @@ export const JOBS = [
   { id: 'armored', name: 'ARMORED TRUCK', lvl: 15, cred: 50, xp: 400, tier: 'b', desc: 'Stop an armored truck, deal with the guards, crack the back. Lose 4 stars.' },
   { id: 'jewelry', name: 'JEWELRY STORE', lvl: 20, cred: 50, xp: 500, tier: 'b', desc: 'Smash the display cases in the downtown jewelry store. The alarm goes off with the first one. Grab what you can.' },
   { id: 'mansion', name: 'MANSION BURGLARY', lvl: 22, cred: 50, xp: 550, tier: 'b', desc: 'A Canyon Crest estate at night: the alarm panel, guards, a dog, a safe, and two paintings worth stealing.' },
-  { id: 'cards', name: 'THE CARD GAME', lvl: 27, cred: 50, xp: 650, tier: 'b', desc: 'High-stakes poker in the golf club\'s back room. Stick up the table and take the pot. Their bodyguards are armed.' },
+  { id: 'cards', name: 'THE CARD GAME', lvl: 27, cred: 50, xp: 650, tier: 'b', desc: 'High-stakes poker in the back room at Snooty Canyon. Stick up the table and take the pot. Their bodyguards are armed.' },
   { id: 'bank', name: 'THE BANK JOB', lvl: 25, cred: 50, xp: 1000, tier: 'b', desc: 'Hit the bank in ' + NAMES.hills + '. Stick up the lobby, drill the vault, lose 5 stars.' },
 ];
 // job cool-offs (real seconds)
@@ -274,15 +274,20 @@ export const HOMES = {
   mansion: { name: 'CANYON CREST MANSION', hood: 'hills', base: 10000000, next: null, garage: 10, lvl: 35 },
 };
 // businesses: earn per real hour while you're away, up to cap hours. Upgrades: +50% each, 2 levels.
+// Elijah's names for the shops (Jan 1 2027). Real names don't take THE or YOUR in front: theName('DAY N NITE') / theName('LAUNDROMAT') = 'THE LAUNDROMAT'
+export const STORE_NAME = 'DAY N NITE';
+const REAL = new Set([STORE_NAME, 'CHECKER\'S PIZZA', 'ROSE\'S CAFE', 'SNOOTY CANYON GOLF CLUB', 'CUT ME BARBER SHOP', 'KAYLA\'S HAIR & NAILS', 'CRACK HOUSE PHONE REPAIR', 'PASS THE GAS', 'KNOCKERS MOTEL', 'CASH ME OUTSIDE', 'KICK IT', 'JUANA SMOKE']);
+export const theName = n => REAL.has(n) || n.startsWith('THE ') ? n : 'THE ' + n;
+export const yourName = n => REAL.has(n) ? n : 'YOUR ' + n;
 export const BUSINESSES = {
   laundromat: { name: 'LAUNDROMAT', price: 40000, rate: 400, lvl: 3 },
   carwash: { name: 'CAR WASH', price: 120000, rate: 1100, lvl: 8 },
-  pizza: { name: 'PIZZA PLACE', price: 350000, rate: 2800, lvl: 15 },
+  pizza: { name: 'CHECKER\'S PIZZA', price: 350000, rate: 2800, lvl: 15 },
   taco: { name: 'TACO SPOT', price: 80000, rate: 750, lvl: 6 },
-  diner: { name: 'DINER', price: 200000, rate: 1800, lvl: 12 },
+  diner: { name: 'ROSE\'S CAFE', price: 200000, rate: 1800, lvl: 12 },
   pawn: { name: 'PAWN SHOP', price: 750000, rate: 5000, lvl: 18, perk: 'SELL GUNS HERE' },
   autobody: { name: 'AUTO BODY', price: 2000000, rate: 12000, lvl: 22, perk: 'FREE RESPRAY: DRIVE UP TO DROP 2 STARS' },
-  golf: { name: 'GOLF CLUB', price: 5000000, rate: 25000, lvl: 27, guards: 1 },
+  golf: { name: 'SNOOTY CANYON GOLF CLUB', price: 5000000, rate: 25000, lvl: 27, guards: 1 },
   nightclub: { name: 'NIGHTCLUB', price: 10000000, rate: 40000, lvl: 30, guards: 2 },
   // inside the mall (mall.js). mall: true = no door on the street
   pretzel: { name: 'PRETZEL STAND', price: 60000, rate: 550, lvl: 5, mall: true, perk: 'IN THE FASHION CENTER' },
@@ -310,18 +315,18 @@ export const BIZ_CAP_HOURS = 8;
 // businesses you can't buy: rob the register, shake them down (Protection Racket), torch them (Insurance Job).
 // tier s = small, m = mid. rob = register range. racket = what the owner pays a week (before level scaling).
 export const ROB_BIZ = {
-  barber: { name: 'BARBER SHOP', tier: 's', rob: [150, 350], racket: 1000, guards: 0 },
-  nails: { name: 'NAIL SALON', tier: 's', rob: [180, 380], racket: 1000, guards: 0 },
-  phones: { name: 'PHONE REPAIR', tier: 's', rob: [200, 400], racket: 1000, guards: 0 },
+  barber: { name: 'CUT ME BARBER SHOP', tier: 's', rob: [150, 350], racket: 1000, guards: 0 },
+  nails: { name: 'KAYLA\'S HAIR & NAILS', tier: 's', rob: [180, 380], racket: 1000, guards: 0 },
+  phones: { name: 'CRACK HOUSE PHONE REPAIR', tier: 's', rob: [200, 400], racket: 1000, guards: 0 },
   liquor: { name: 'LIQUOR STORE', tier: 's', rob: [220, 400], racket: 1100, guards: 0 },
   tattoo: { name: 'TATTOO SHOP', tier: 's', rob: [180, 380], racket: 1000, guards: 0 },
-  gas: { name: 'GAS STATION', tier: 's', rob: [200, 400], racket: 1100, guards: 0 },
-  motel: { name: 'MOTEL', tier: 's', rob: [150, 350], racket: 1000, guards: 0 },
+  gas: { name: 'PASS THE GAS', tier: 's', rob: [200, 400], racket: 1100, guards: 0 },
+  motel: { name: 'KNOCKERS MOTEL', tier: 's', rob: [150, 350], racket: 1000, guards: 0 },
   speedwash: { name: 'SPEED WASH', tier: 's', rob: [180, 380], racket: 1000, guards: 0 },
-  checks: { name: 'CHECK CASHING', tier: 'm', rob: [900, 1500], racket: 2600, guards: 1 },
-  sneakers: { name: 'SNEAKER STORE', tier: 'm', rob: [600, 1200], racket: 2400, guards: 1 },
+  checks: { name: 'CASH ME OUTSIDE', tier: 'm', rob: [900, 1500], racket: 2600, guards: 1 },
+  sneakers: { name: 'KICK IT', tier: 'm', rob: [600, 1200], racket: 2400, guards: 1 },
   sportsbar: { name: 'SPORTS BAR', tier: 'm', rob: [700, 1300], racket: 2500, guards: 1 },
-  dispensary: { name: 'DISPENSARY', tier: 'm', rob: [900, 1500], racket: 2600, guards: 1 },
+  dispensary: { name: 'JUANA SMOKE', tier: 'm', rob: [900, 1500], racket: 2600, guards: 1 },
   vape: { name: 'VAPE SHOP', tier: 's', rob: [180, 380], racket: 1000, guards: 0, mall: true },
   clothes: { name: 'CLOTHING STORE', tier: 's', rob: [200, 420], racket: 1000, guards: 0, mall: true },
   electronics: { name: 'ELECTRONICS STORE', tier: 'm', rob: [900, 1600], racket: 2500, guards: 1, mall: true },

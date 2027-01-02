@@ -6,7 +6,7 @@
 // While a route runs, street jobs and opportunities wait. Wasted / busted ends it with what you got.
 import { G, dist, dist2, pick, fmt$ } from './state.js';
 import { CITY } from './city.js';
-import { PRODUCT, DRUG_KEYS, HOOD_NAME, hoodAt, BUSINESSES, ROB_BIZ } from './config.js';
+import { PRODUCT, DRUG_KEYS, HOOD_NAME, hoodAt, BUSINESSES, ROB_BIZ, STORE_NAME, theName } from './config.js';
 import { addMark, moveMark, dropMark } from './jobs.js';
 import { robTargets } from './play.js';
 import { carrying } from './economy.js';
@@ -27,7 +27,7 @@ function nearestChain(list, pos) {
   return out;
 }
 export function placeName(t) {
-  if (t.kind === 'store') return 'CORNER STORE';
+  if (t.kind === 'store') return STORE_NAME;
   if (t.kind === 'pharmacy') return 'PHARMACY';
   if (t.kind === 'bank') return 'THE BANK';
   return (BUSINESSES[t.kind] || ROB_BIZ[t.kind] || { name: t.kind.toUpperCase() }).name;
@@ -82,7 +82,7 @@ function objective() {
   const R = G.route; if (!R) return;
   const n = R.stops.length, done = R.stops.filter(s => s.done).length;
   if (R.kind === 'sales') G.hud.objective = 'SALES ROUTE: HIT THE CORNER IN ' + HOOD_NAME[R.cur.hood] + ' (' + (done + 1) + ' OF ' + n + ') · SOLD ' + fmt$(R.cash);
-  else G.hud.objective = 'ROBBERY SPREE: ROB THE ' + R.cur.name + ' IN ' + HOOD_NAME[R.cur.hood] + ' (' + (done + 1) + ' OF ' + n + ') · ' + fmt$(R.cash);
+  else G.hud.objective = 'ROBBERY SPREE: ROB ' + theName(R.cur.name) + ' IN ' + HOOD_NAME[R.cur.hood] + ' (' + (done + 1) + ' OF ' + n + ') · ' + fmt$(R.cash);
 }
 // the next stop not done yet, nearest from where you are
 function advance(msg) {
@@ -109,7 +109,7 @@ export function updateRoute() {
       const c = robTargets().filter(q => !q.closed && !used.includes(q.place));
       const same = c.filter(q => hoodAt(q.place.x, q.place.z) === R.cur.hood);
       const alt = (same.length ? same : c)[0];
-      if (alt) { const was = R.cur.name; Object.assign(R.cur, { x: alt.place.x, z: alt.place.z, t: alt, P: alt.place, hood: hoodAt(alt.place.x, alt.place.z), name: placeName(alt) }); moveMark(R.mark, R.cur.x, R.cur.z); toast('THE ' + was + ' IS CLOSED. NEW SPOT: THE ' + R.cur.name, '#ffd23a'); }
+      if (alt) { const was = R.cur.name; Object.assign(R.cur, { x: alt.place.x, z: alt.place.z, t: alt, P: alt.place, hood: hoodAt(alt.place.x, alt.place.z), name: placeName(alt) }); moveMark(R.mark, R.cur.x, R.cur.z); toast(theName(was) + ' IS CLOSED. NEW SPOT: ' + theName(R.cur.name), '#ffd23a'); }
       else { R.cur.done = true; R.cur.skipped = 'CLOSED'; advance(); }
     }
   }

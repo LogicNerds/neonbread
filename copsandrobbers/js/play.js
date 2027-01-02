@@ -12,7 +12,7 @@ import { roomActions, enterRoom } from './interior.js';
 import { propInFront, hitProp, smashBusy } from './smash.js';
 import { homeActions } from './home.js';
 import { sellPrice, homePrice, bizEarned, canPay, pay, level, carrying, wantFor, recordSale } from './economy.js';
-import { HOMES, BUSINESSES, ROB_BIZ } from './config.js';
+import { HOMES, BUSINESSES, ROB_BIZ, yourName } from './config.js';
 import { routeCorner, routeSale, routeRobbed } from './routes.js';
 import { setHeat, fire, silenced, hurtPlayer, hitPerson, crime, heatLevel, scare, toast, ejectDriver, moveCar, addPerson, randomLook, vol, damageCar, onHeatClear, HEAT, lure } from './world.js';
 
@@ -168,7 +168,7 @@ function interactions() {
     const b = G.save.biz[id], B = BUSINESSES[id];
     if (b) {
       if (b.raidUntil > Date.now()) out.push({ label: B.name + ': CLOSED AFTER A RAID', fn: () => Snd.sfx('deny'), pri: 3 });
-      else out.push({ label: 'COLLECT FROM YOUR ' + B.name + ' (' + fmt$(bizEarned(id)) + ')', fn: () => { if (G.onCollect) G.onCollect(id); }, pri: 3 });
+      else out.push({ label: 'COLLECT FROM ' + yourName(B.name) + ' (' + fmt$(bizEarned(id)) + ')', fn: () => { if (G.onCollect) G.onCollect(id); }, pri: 3 });
     }
   }
   // everything you don't own can be robbed: corner stores, the pharmacy (daytime), businesses

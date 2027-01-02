@@ -3,7 +3,7 @@
 import { THREE, R, initRenderer, resize, buildTextures, initFX, updateFX, clearDecals, setDaylight, dayOf, updateLight, tuneGfx, cycleGfx, gfxLabel, animMarker, makeMarker, disposeGroup } from './gfx.js';
 import { buildCity, CITY } from './city.js';
 import { G, $, fmt$, hpMax, isCoarse, dist2, lsGet, lsSet, pick, irand, rand, dist, angTo } from './state.js';
-import { NAMES, GORE_KEY, GAME_ID, WEAPONS, TOOLS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, DRUG_KEYS, BIZ_CAP_HOURS, CRED, xpFor, HOODS, HOOD_NAME, MAP, ARSENAL_MAX, HOT_SELL, HOT_CLEAN, PAWN_HOT, SILENCER_PRICE, BOTTLE_PACK, DRILL_PRICE, BANK_COOLDOWN, JOB_CD, FOOD, SNACKS, SNACK_MAX, HOSPITAL_PRICE, HALFX, HALFZ } from './config.js';
+import { theName, NAMES, GORE_KEY, GAME_ID, WEAPONS, TOOLS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, DRUG_KEYS, BIZ_CAP_HOURS, CRED, xpFor, HOODS, HOOD_NAME, MAP, ARSENAL_MAX, HOT_SELL, HOT_CLEAN, PAWN_HOT, SILENCER_PRICE, BOTTLE_PACK, DRILL_PRICE, BANK_COOLDOWN, JOB_CD, FOOD, SNACKS, SNACK_MAX, HOSPITAL_PRICE, HALFX, HALFZ } from './config.js';
 import { Snd } from './audio.js';
 import { In, initInput, pollInput, releaseLock, requestLock, resetTouchSticks, takeMenu } from './input.js';
 import { updateWorld, manageSpawns, clearWorld, clearHeat, heatLevel, addCar, addPerson, toast, GANG_LOOK, startCover, endCover, stopAlarms } from './world.js';
@@ -807,7 +807,7 @@ function buyBiz(id, again) {
   if (heatLevel() >= 1 && !again) { toast('LOSE THE HEAT FIRST', '#ff6a6a'); Snd.sfx('deny'); return; }
   if (!pay(B.price)) { toast('NOT ENOUGH MONEY (CASH + STASH)', '#ff6a6a'); Snd.sfx('deny'); return; }
   s.biz[id] = { up: 0, last: Date.now(), bank: 0, paid: B.price };
-  Snd.sfx('clear'); toast('YOU OWN THE ' + B.name + '. COME BACK TO COLLECT', '#7dff8a');
+  Snd.sfx('clear'); toast('YOU OWN ' + theName(B.name) + '. COME BACK TO COLLECT', '#7dff8a');
   autosave('BUSINESS BOUGHT'); if (again) again();
 }
 function collectAt(id) {
@@ -895,8 +895,8 @@ function snackBag(back, foc = 0) {
   for (const [id, S] of Object.entries(SNACKS)) if (s.snacks[id] > 0) items.push({ label: 'EAT ' + S.name + ' (' + s.snacks[id] + ')', sub: '+' + S.hp + ' HEALTH', dis: full, action: () => {
     s.snacks[id]--; heal(S.hp); Snd.sfx('select'); writeSave(); snackBag(back, items.length > 1 ? Math.min(foc, items.length - 1) : 0);
   } });
-  if (!items.length) items.push({ label: 'NO SNACKS. BUY THEM AT A CORNER STORE', dis: true });
-  list('SNACKS', items, back, hpTxt(), full ? 'YOU\'RE AT FULL HEALTH.' : 'YOU CARRY UP TO ' + SNACK_MAX + '. BUY MORE AT ANY CORNER STORE (PUT YOUR GUN AWAY AT THE COUNTER).', foc);
+  if (!items.length) items.push({ label: 'NO SNACKS. BUY THEM AT ANY DAY N NITE', dis: true });
+  list('SNACKS', items, back, hpTxt(), full ? 'YOU\'RE AT FULL HEALTH.' : 'YOU CARRY UP TO ' + SNACK_MAX + '. BUY MORE AT ANY DAY N NITE (PUT YOUR GUN AWAY AT THE COUNTER).', foc);
 }
 function hospital() {
   stopForMenu();

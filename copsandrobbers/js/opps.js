@@ -6,7 +6,7 @@
 // progress, need a ride, pull up, porch pirate. They come up in random order and none repeats until you've seen them all.
 import { CITY } from './city.js';
 import { G, dist, dist2, irand, rand, pick, fmt$, lsGet, lsSet } from './state.js';
-import { NAMES, HOOD_NAME, hoodAt, DRUG_KEYS, PRODUCT, isGun, NBX, NBZ, roadX, roadZ, isCorner, hopsTo, nearestCorner } from './config.js';
+import { BUSINESSES, NAMES, HOOD_NAME, hoodAt, DRUG_KEYS, PRODUCT, isGun, NBX, NBZ, roadX, roadZ, isCorner, hopsTo, nearestCorner } from './config.js';
 import { drugOpen, pay } from './economy.js';
 import { Snd } from './audio.js';
 import { addPerson, addCar, removePerson, removeCar, setHeat, toast, randomLook, GANG_LOOK, dropCash, lis, fire, goScript, driveTraffic } from './world.js';
@@ -87,7 +87,7 @@ const KINDS = {
     const look = Object.assign(randomLook(), { top: 'leather', neck: 'chain', hat: null });
     O.p = own(O, addPerson('ped', P.x, P.z, look, { mission: true, noDespawn: true, cash: money(600, 1500) }));
     O.p.walkSpd = 0.9; O.p.noOffer = true; O.cash0 = O.p.cash; O.x = P.x; O.z = P.z; O.cab = 120; O.stage = 0;
-    O.msg = 'A DRUNK HIGH ROLLER JUST LEFT THE ' + (P.name === 'golf' ? 'GOLF CLUB' : 'NIGHTCLUB') + '. HIS POCKETS ARE FULL';
+    O.msg = 'A DRUNK HIGH ROLLER JUST LEFT ' + (P.name === 'golf' ? BUSINESSES.golf.name : 'THE NIGHTCLUB') + '. HIS POCKETS ARE FULL';
     return true;
   }, obj: O => O.stage === 'grab' ? 'GRAB HIS CASH OFF THE GROUND' : 'MUG THE DRUNK HIGH ROLLER (LEATHER JACKET, GOLD CHAIN) · CAB IN ' + Math.ceil(O.cab) + 'S',
   update(O, dt) {
@@ -192,7 +192,7 @@ const KINDS = {
   robbery: { setup(O) {
     const P = O.P = placeAway(['store']); if (!P) return false;
     O.x = P.x; O.z = P.z; O.stage = 0; O.amt = money(900, 2000); O.wait = 3;
-    O.msg = 'SOMEBODY ELSE IS STICKING UP A CORNER STORE IN ' + HOOD_NAME[hoodAt(P.x, P.z)];
+    O.msg = 'SOMEBODY ELSE IS STICKING UP THE DAY N NITE IN ' + HOOD_NAME[hoodAt(P.x, P.z)];
     return true;
   }, obj: O => O.stage === 0 ? 'GET TO THE STORE BEFORE THE ROBBER COMES OUT' : O.stage === 'run' ? 'CATCH THE ROBBER: KNOCK HIM DOWN OR TAKE HIM OUT' : 'GRAB HIS BAG',
   update(O, dt) {

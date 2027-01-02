@@ -1,6 +1,6 @@
 // Builds the city you're in (cities/*.js, loaded by useCity in config.js): the meshes (merged by material), the colliders,
 // sidewalk loops for pedestrians, parking spots, street signs and the named places. unloadCity() takes it all down again.
-import { THREE, R, MB, TEX, MAT, VC, signTex, casts } from './gfx.js';
+import { THREE, R, MB, TEX, MAT, VC, signTex, tex, casts } from './gfx.js';
 import { NBX, NBZ, BLK, ROAD, HALFX, HALFZ, WALK, MAP, roadX, roadZ, blkMinX, blkMinZ, blkCenterX, blkCenterZ, WORLDX, WORLDZ, SPOTS, NAMES, hoodOf, hoodAt, HOOD_NAME, cellAt, segKind, hasRoad, isCorner, allSegs, streetName } from './config.js';
 import { G, rand, irand, pick } from './state.js';
 
@@ -716,7 +716,7 @@ function buildPumps(door, dx, dz, cfg, signs) {
   box(-7.9, 0.12, D - 0.6, -7.7, 7.9, D - 0.4, '#8a8e96'); box(-8.3, 6, D - 0.62, -5.7, 7.9, D - 0.38, '#f4f4f0'); addCol(...box(-7.95, 0, D - 0.65, -7.65, 0, D - 0.35), 5, false, true);
   signs.push(new THREE.Mesh(b.geo(), VC));
   const at = (u, y, v, t, w, h, bg, fg) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: own(signTex(t, bg, fg, w / h)) })); m.position.set(door.x + dz * u + dx * v, y, door.z - dx * u + dz * v); m.rotation.y = Math.atan2(dx, dz); signs.push(m); };
-  at(0, 4.98, v + 2.56, 'GAS + GO', 4.4, 0.95, '#e81e1e', '#ffffff'); at(-7, 7.4, D - 0.36, 'GAS + GO', 2.4, 0.8, '#e81e1e', '#ffffff'); at(-7, 6.5, D - 0.36, 'REGULAR 5.49', 2.4, 0.8, '#1a1a1e', '#ffd23a');
+  at(0, 4.98, v + 2.56, 'PASS THE GAS', 4.4, 0.95, '#e81e1e', '#ffffff'); at(-7, 7.4, D - 0.36, 'PASS THE GAS', 2.4, 0.8, '#e81e1e', '#ffffff'); at(-7, 6.5, D - 0.36, 'REGULAR 5.49', 2.4, 0.8, '#1a1a1e', '#ffd23a');
   at(0, 3.3, 0.06, 'SNACKS · ICE · LOTTO', 4.6, 0.6, '#1a3a6a', '#ffffff');
 }
 // the golf club's lots are fairways: grass, a flag, sand traps
@@ -747,8 +747,8 @@ function buildSpecial(name, bx, bz, ix0, iz0, ix1, iz1, mb, signs) {
     penthouse: { w: 24, d: 18, h: 62, mat: 'glass', tint: '#f0f0ff', sign: ['THE SUMMIT', '#0a0a0a', '#e8c030'] },
     laundromat: { w: 14, d: 10, h: 6, mat: 'stucco', tint: '#d8e0e8', sign: ['LAUNDROMAT', '#2a6ab8', '#ffffff'] },
     carwash: { w: 20, d: 12, h: 6, mat: 'stucco', tint: '#e0e8f0', sign: ['CAR WASH', '#1a8ac8', '#ffffff'] },
-    pizza: { w: 12, d: 10, h: 7, mat: 'brick', tint: '#e0c8b0', sign: ['PIZZA', '#c81e1e', '#ffe080'] },
-    diner: { w: 16, d: 10, h: 6, mat: 'stucco', tint: '#e8e0d0', sign: ['DINER', '#1a8a9a', '#ffffff'] },
+    pizza: { w: 12, d: 10, h: 7, mat: 'brick', tint: '#e0c8b0', sign: ["CHECKER'S\nPIZZA", '#c81e1e', '#ffe080'] },
+    diner: { w: 16, d: 10, h: 6, mat: 'stucco', tint: '#e8e0d0', sign: ["ROSE'S CAFE", '#1a8a9a', '#ffffff'] },
     taco: { w: 12, d: 10, h: 6, mat: 'stucco', tint: '#f0d890', sign: ['TACOS', '#2a8a3a', '#ffe040'] },
     hospital: { w: 30, d: 18, h: 16, mat: 'tower', tint: '#f0f0f4', sign: ['HOSPITAL', '#ffffff', '#d81e1e'] },
     loft: { w: 16, d: 12, h: 12, mat: 'brick', tint: '#b89888', sign: null },
@@ -758,24 +758,24 @@ function buildSpecial(name, bx, bz, ix0, iz0, ix1, iz1, mb, signs) {
     nightclub: { w: 26, d: 16, h: 12, mat: 'glass', tint: '#3a2a4a', sign: ['NIGHTCLUB', '#0a0a14', '#ff3ad8'] },
     bank: { w: 28, d: 18, h: 14, mat: 'stucco', tint: '#f4f0e4', sign: ['FIRST BANK OF ' + NAMES.city, '#1a2a4a', '#e8c030'] },
     mansion: { w: 26, d: 18, h: 11, mat: 'stucco', tint: '#fff8ec', sign: null },
-    golf: { w: 22, d: 14, h: 8, mat: 'brick', tint: '#f0e8d8', sign: ['GOLF CLUB', '#1a4a2a', '#ffffff'] },
+    golf: { w: 22, d: 14, h: 8, mat: 'brick', tint: '#f0e8d8', sign: ['SNOOTY CANYON\nGOLF CLUB', '#1a4a2a', '#ffffff'] },
     jewelry: { w: 16, d: 10, h: 8, mat: 'glass', tint: '#f4f4f8', sign: ['JEWELRY', '#0a0a14', '#e8c030'] },
     estate: { w: 26, d: 18, h: 10, mat: 'stucco', tint: '#f8f0e0', sign: null },
     // rob-only businesses
-    barber: { w: 12, d: 10, h: 6, mat: 'brick', tint: '#e0c8c0', sign: ['BARBER', '#f4f4f4', '#c81e1e'] },
-    nails: { w: 12, d: 10, h: 7, mat: 'glass', tint: '#fff0f8', sign: ['NAILS', '#ff6ab8', '#ffffff'] },
-    phones: { w: 12, d: 10, h: 8, mat: 'tower', tint: '#e0e4ec', sign: ['PHONE REPAIR', '#1a2a4a', '#3ad8ff'] },
+    barber: { w: 12, d: 10, h: 6, mat: 'brick', tint: '#e0c8c0', sign: ['CUT ME\nBARBER SHOP', '#f4f4f4', '#c81e1e'] },
+    nails: { w: 12, d: 10, h: 7, mat: 'glass', tint: '#fff0f8', sign: ["KAYLA'S\nHAIR & NAILS", '#ff6ab8', '#ffffff'] },
+    phones: { w: 12, d: 10, h: 8, mat: 'tower', tint: '#e0e4ec', sign: ['CRACK HOUSE', '#1a2a4a', '#3ad8ff'], glass: 'PHONE REPAIR' },
     liquor: { w: 12, d: 10, h: 6, mat: 'stucco', tint: '#b8b0a0', sign: ['LIQUOR', '#1a1a1a', '#ffd23a'] },
     tattoo: { w: 12, d: 10, h: 6, mat: 'brick', tint: '#a89890', sign: ['TATTOO', '#0a0a0a', '#ff3a3a'] },
     gas: { w: 14, d: 10, h: 5, mat: 'stucco', tint: '#e8e8e0', sign: null, back: 4, trim: 2 },   // set back from the street, with pumps out front (buildPumps)
-    motel: { w: 22, d: 10, h: 7, mat: 'stucco', tint: '#d8c8a0', sign: ['MOTEL · VACANCY', '#1a3a5a', '#ff8a3a'] },
+    motel: { w: 22, d: 10, h: 7, mat: 'stucco', tint: '#d8c8a0', sign: ['KNOCKERS\nMOTEL', '#1a3a5a', '#ff8a3a'], glass: 'VACANCY' },
     speedwash: { w: 18, d: 12, h: 6, mat: 'stucco', tint: '#f0e8a0', sign: ['SPEED WASH', '#e8c030', '#1a1a1a'] },
-    checks: { w: 12, d: 10, h: 7, mat: 'stucco', tint: '#e8e8d8', sign: ['CHECKS CASHED', '#1a6a2a', '#ffffff'] },
-    sneakers: { w: 16, d: 12, h: 9, mat: 'glass', tint: '#f4f4f4', sign: ['KICKS', '#0a0a0a', '#ffffff'] },
+    checks: { w: 12, d: 10, h: 7, mat: 'stucco', tint: '#e8e8d8', sign: ['CASH ME\nOUTSIDE', '#1a6a2a', '#ffffff'] },
+    sneakers: { w: 16, d: 12, h: 9, mat: 'glass', tint: '#f4f4f4', sign: ['KICK IT', '#0a0a0a', '#ffffff'] },
     sportsbar: { w: 18, d: 14, h: 7, mat: 'brick', tint: '#b89888', sign: ['SPORTS BAR', '#0a2a5a', '#ffd23a'] },
-    dispensary: { w: 16, d: 12, h: 7, mat: 'stucco', tint: '#f4f8f0', sign: ['DISPENSARY', '#1a5a2a', '#c8ff8a'] },
+    dispensary: { w: 16, d: 12, h: 7, mat: 'stucco', tint: '#f4f8f0', sign: ['JUANA SMOKE', '#1a5a2a', '#c8ff8a'] },
     gold: { w: 12, d: 10, h: 8, mat: 'tower', tint: '#e8e0c8', sign: ['WE BUY GOLD', '#1a1a1a', '#e8c030'] },
-  }[name] || { w: 12, d: 10, h: 6, mat: hoodOf(bx, bz) === 'flats' ? 'brick' : 'stucco', tint: '#e0d8d0', sign: ['CORNER STORE', '#c81e1e', '#ffffff'] };
+  }[name] || { w: 12, d: 10, h: 6, mat: hoodOf(bx, bz) === 'flats' ? 'brick' : 'stucco', tint: '#e0d8d0', sign: ['DAY n NITE', '#c81e1e', '#ffffff'] };
   const cxm = (ix0 + ix1) / 2, czm = (iz0 + iz1) / 2;
   let L, door, out, a;
   // front face flush with the inner edge of the sidewalk
@@ -804,6 +804,11 @@ function buildSpecial(name, bx, bz, ix0, iz0, ix1, iz1, mb, signs) {
     MAT.signs = MAT.signs || []; MAT.signs.push(sm.material); own(sm.material.map);
     sm.position.set(door.x + dx * 0.2, sy, door.z + dz * 0.2); sm.rotation.y = a; signs.push(sm);
     const fb = new MB(); F.box(fb, -sw / 2 - 0.08, sy - sh / 2 - 0.08, sw / 2 + 0.08, sy + sh / 2 + 0.08, 0, 0.19, cfg.sign[1]); signs.push(new THREE.Mesh(fb.geo(), VC));
+  }
+  // lettering on the glass, one on each side of the door
+  if (cfg.glass) {
+    const w1 = Math.min(cfg.w / 2 - 0.5, 7) - 0.35, w = Math.min(3.5, w1 - 1.5), map = own(tex(512, 128, (g, tw, th) => { let q = 92; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = '#ffffff'; do { q -= 2; g.font = '900 ' + q + 'px Arial, sans-serif'; } while (g.measureText(cfg.glass).width > tw - 20); g.fillText(cfg.glass, tw / 2, th / 2); }, false));
+    for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 4), new THREE.MeshBasicMaterial({ map, transparent: true, depthWrite: false })), u = s * (1.3 + w1) / 2; m.position.set(door.x + dz * u + dx * 0.15, 1.45, door.z - dx * u + dz * 0.15); m.rotation.y = a; signs.push(m); }
   }
   const place = { x: out.x, z: out.z, a, door, name, b: [bx, bz], hood: hoodOf(bx, bz) };
   if (name.startsWith('store')) { place.store = true; CITY.stores.push(place); }

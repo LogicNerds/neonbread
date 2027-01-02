@@ -569,6 +569,8 @@ const WIDTH = {};   // text widths at 100px, so names can be sized to their bloc
 function fitFont(g, s, want, maxW) { if (!WIDTH[s]) { g.font = '700 100px ' + HUD_FONT; WIDTH[s] = g.measureText(s).width / 100; } return Math.min(want, maxW / WIDTH[s]); }
 // split a name into lines that fit a block
 const LINES = {};
+// the most even way to split a name over two lines
+const twoLines = n => { const w = n.split(' '); let best = null; for (let i = 1; i < w.length; i++) { const q = [w.slice(0, i).join(' '), w.slice(i).join(' ')], m = Math.max(q[0].length, q[1].length); if (!best || m < best.m) best = { q, m }; } return best.q; };
 function nameLines(n, max) { const key = n + max; if (LINES[key]) return LINES[key]; const out = []; for (const w of n.split(' ')) { const l = out[out.length - 1]; if (l != null && (l + ' ' + w).length <= max) out[out.length - 1] = l + ' ' + w; else out.push(w); } return LINES[key] = out; }
 export function drawBigMap(cv, V) {
   const dpr = Math.min(2, window.devicePixelRatio || 1), W = window.innerWidth, H = window.innerHeight;
@@ -592,7 +594,8 @@ export function drawBigMap(cv, V) {
     const cx = X((B.x0 + B.x1) / 2), cy = Y((B.z0 + B.z1) / 2), bw = (B.x1 - B.x0) * k;
     if (I.mine) { g.strokeStyle = '#ffd23a'; g.lineWidth = 2.6 * k; rrect(g, X(B.x0) + 0.6 * k, Y(B.z0) + 0.6 * k, bw - 1.2 * k, (B.z1 - B.z0 - 1.2) * k, 2.6 * k); g.stroke(); }
     // the name
-    const ls = nameLines(I.name, B.w > 1 ? 15 : 10), fs = Math.min(...ls.map(l => fitFont(g, l, (big && B.w > 1 ? 17 : I.plain ? 9.6 : 11.4) * k, bw - (I.plain ? 5 : 7) * k))), up = I.mine || I.note || I.shut;
+    let ls = nameLines(I.name, B.w > 1 ? 15 : 10); if (I.dot && !big && ls.length > 2) ls = twoLines(I.name);   // three lines would run into the dot
+    const fs = Math.min(...ls.map(l => fitFont(g, l, (big && B.w > 1 ? 17 : I.plain ? 9.6 : 11.4) * k, bw - (I.plain ? 5 : 7) * k))), up = I.mine || I.note || I.shut;
     const mid = cy + (I.dot ? (up ? 1 : 4) * k : 0);
     ls.forEach((l, i) => word(l, cx, mid + (i - (ls.length - 1) / 2) * fs * 1.02, fs, I.shut || houses ? '#a9aebb' : I.plain ? '#dfe3d4' : '#ffffff'));
     if (I.dot) { g.fillStyle = I.shut ? '#777c88' : I.dot; g.beginPath(); g.arc(cx, big ? mid - ls.length * fs * 0.5 - 8 * k : Y(B.z0 + 10), (big ? 6 : 4.6) * k, 0, Math.PI * 2); g.fill(); }

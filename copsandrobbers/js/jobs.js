@@ -3,7 +3,7 @@
 import { R, makeMarker, burst } from './gfx.js';
 import { CITY, pushOut } from './city.js';
 import { G, dist, dist2, irand, rand, pick, fmt$, angWrap, angTo } from './state.js';
-import { NAMES, NBX, NBZ, JOBS, CARS, hoodAt, HOOD_NAME, roadX, roadZ, hasRoad, isCorner, BUSINESSES, ROB_BIZ, DRUG_KEYS, isGun } from './config.js';
+import { STORE_NAME, theName, NAMES, NBX, NBZ, JOBS, CARS, hoodAt, HOOD_NAME, roadX, roadZ, hasRoad, isCorner, BUSINESSES, ROB_BIZ, DRUG_KEYS, isGun } from './config.js';
 import { damageGoal, hitProp } from './smash.js';
 import { In } from './input.js';
 import { Snd } from './audio.js';
@@ -56,8 +56,8 @@ const FIXER_CUT = 0.4;
 const stickup = {
   id: 'stickup', giver: 'fixer',
   brief: () => [['fixer', pick([
-    'My guy says the bookies drop their week at a corner store. It sits in the back-office safe till pickup. Get it.',
-    'Back-office safe, corner store. Bookie money. The clerk knows the combo. Make him remember it.',
+    'My guy says the bookies drop their week at a Day n Nite. It sits in the back-office safe till pickup. Get it.',
+    'Back-office safe, Day n Nite. Bookie money. The clerk knows the combo. Make him remember it.',
   ])], ['fixer', 'The register\'s yours if you want it. The safe, I take forty percent. My tip, my guy.']],
   start(M) {
     const open = CITY.stores.filter(st => !(st.cool > G.t));
@@ -65,7 +65,7 @@ const stickup = {
     M.mark = addMark(M.store.x, M.store.z);
     M.bag = Math.round((irand(2000, 3000) + 400 * (G.save.level - 1)) / 10) * 10;
     M.stage = 0;
-    obj(M, 'GO TO THE MARKED CORNER STORE' + (M.store.hood === 'down' ? ' (IT HAS A GUARD)' : '') + ' AND STICK UP THE CLERK');
+    obj(M, 'GO TO THE MARKED DAY N NITE' + (M.store.hood === 'down' ? ' (IT HAS A GUARD)' : '') + ' AND STICK UP THE CLERK');
   },
   actions(M) {
     const rm = ROOMS.store;
@@ -169,7 +169,7 @@ const SCEN = {
     onEnter(M, E) { if (E.sprung) return; E.sprung = true; MX.say([['gang', 'Yo! That\'s OUR ride!']]);
       for (let i = 0; i < 4; i++) { const a = i * 1.6, gx = E.car.x + Math.sin(a) * 16, gz = E.car.z + Math.cos(a) * 16; const g = own(M, addPerson('gang', gx, gz, GANG_LOOK(), { mission: true, noDespawn: true, weapon: i % 2 ? 'smg' : 'pistol', cash: irand(40, 120) })); g.enemy = true; g.aggro = true; } } },
   showroom: { name: 'SHOWROOM CLEAN', hint: 'THE BUYER WANTS IT PERFECT: OVER 80% OR NO PAY. PAYS DOUBLE', setup(M, E) { orderCar(M, E, freeSpot(inHood('down', 'hills')), 'muscle'); E.mult = 2; E.minHp = 0.8; } },
-  offduty: { name: 'OFF-DUTY COP', hint: 'A COP\'S OWN CAR, PARKED BY THE DINER. 3 STARS THE SECOND YOU TAKE IT', setup(M, E) {
+  offduty: { name: 'OFF-DUTY COP', hint: 'A COP\'S OWN CAR, PARKED BY ROSE\'S CAFE. 3 STARS THE SECOND YOU TAKE IT', setup(M, E) {
     const P = CITY.places.diner, a = P.a || 0; orderCar(M, E, { x: P.x + Math.sin(a) * 6 - Math.cos(a) * 6, z: P.z + Math.cos(a) * 6 + Math.sin(a) * 6, a: a + Math.PI / 2 }, 'sedan', { color: '#1e2228' });
   }, onEnter(M, E) { setHeat(Math.max(G.heat, 3)); toast('IT WAS A COP\'S CAR', '#ff6a6a'); } },
   quick: { name: 'QUICK GRAB', hint: 'THE OWNER JUST RAN INSIDE. YOU HAVE 60 SECONDS ONCE YOU GET CLOSE', setup(M, E) { orderCar(M, E, freeSpot(inHood('down', 'flats', 'docks'))); E.clock = null; },
@@ -529,7 +529,7 @@ function enterBank(M) {
 
 // ================================================================ batch 1: small street jobs (Dec 29 2026)
 const clock = t => Math.floor(Math.max(0, t) / 60) + ':' + String(Math.floor(Math.max(0, t) % 60)).padStart(2, '0');
-const placeName = P => P.store ? 'CORNER STORE IN ' + HOOD_NAME[hoodAt(P.x, P.z)] : (P.name || 'SPOT').toUpperCase();
+const placeName = P => P.store ? STORE_NAME + ' IN ' + HOOD_NAME[hoodAt(P.x, P.z)] : (P.name || 'SPOT').toUpperCase();
 // a sidewalk point on some block loop, between minD and maxD from the player
 function walkSpot(minD, maxD, test) {
   const [px, pz] = lis();
@@ -599,7 +599,7 @@ const corner = {
 // Lose the cops, then drop them at the safe spot across town. Wreck the car with them in it and the job's over.
 const getaway = {
   id: 'getaway', giver: 'fixer',
-  brief: () => [['fixer', pick(['My boys are inside a corner store right now. Their driver flaked. You\'re the driver.', 'Crew\'s hitting a store. They need wheels in two minutes or they\'re walking to jail.'])]],
+  brief: () => [['fixer', pick(['My boys are inside a Day n Nite right now. Their driver flaked. You\'re the driver.', 'Crew\'s hitting a store. They need wheels in two minutes or they\'re walking to jail.'])]],
   start(M) {
     const st = CITY.stores.filter(P => !near(P.x, P.z, 70) && near(P.x, P.z, 240));
     const P = M.P = pick(st.length ? st : CITY.stores), a = P.a || 0;
@@ -617,7 +617,7 @@ const getaway = {
       M.wait -= dt;
       if (M.crew.some(p => p.dead)) { MX.fail(M, 'ONE OF THE CREW GOT HIT'); return; }
       if (M.wait <= 0) { MX.fail(M, 'TOO SLOW. THE CREW GOT PINCHED'); return; }
-      obj(M, (c ? 'PICK UP THE CREW AT THE ' : 'GET A CAR. PICK UP THE CREW AT THE ') + placeName(M.P) + ' · ' + clock(M.wait));
+      obj(M, (c ? 'PICK UP THE CREW AT ' : 'GET A CAR. PICK UP THE CREW AT ') + placeName(M.P) + ' · ' + clock(M.wait));
       if (c && !c.dead && Math.abs(c.v) < 4 && near(M.P.x, M.P.z, 8)) {
         M.car = c; M.stage = 1; c.noDespawn = true;
         for (const p of M.crew) { p.car = c; p.m.root.visible = false; }
@@ -1029,7 +1029,7 @@ const racket = {
       if (G.hud.meter && !G.inside) { G.hud.meter = null; G.actionLock = false; }
     }
     if (G.inside) { const B = M.list.find(b => b.id === G.inside.kind && !b.done); if (B && B.state !== 'wreck' && G.inside.clerk && G.inside.clerk.dead) { B.done = true; B.dead = true; toast('THE OWNER\'S DEAD. NOBODY\'S PAYING HERE', '#ff6a6a'); } }
-    { const B = G.inside && M.list.find(b => b.id === G.inside.kind && !b.done && b.state === 'wreck'); if (B) { dmgBar(B.dmg, B.goal); obj(M, 'WRECK THE ' + bizName(B.id) + ' UNTIL HE PAYS'); return; } }
+    { const B = G.inside && M.list.find(b => b.id === G.inside.kind && !b.done && b.state === 'wreck'); if (B) { dmgBar(B.dmg, B.goal); obj(M, 'WRECK ' + theName(bizName(B.id)) + ' UNTIL HE PAYS'); return; } }
     const left = M.list.filter(b => !b.done);
     for (const B of M.list) if (B.done && B.mark) { dropMark(B.mark); B.mark = null; }
     if (left.length) { obj(M, 'SHAKE DOWN ' + left.length + ' MORE: ' + left.map(b => bizName(b.id)).join(', ')); return; }
@@ -1065,7 +1065,7 @@ const insurance = {
     return [];
   },
   update(M, dt) {
-    if (M.stage === 0) { obj(M, 'GET TO THE ' + bizName(M.bid) + '. IT\'S AFTER HOURS'); return; }
+    if (M.stage === 0) { obj(M, 'GET TO ' + theName(bizName(M.bid)) + '. IT\'S AFTER HOURS'); return; }
     if (M.stage === 1 && G.inside) {
       M.clock -= dt;
       if (M.clock <= 0 && !M.late) { M.late = true; buildingAlarm(); setHeat(Math.max(G.heat, 3)); toast('THE ALARM COMPANY CALLED IT IN', '#ff6a6a'); }
@@ -1342,7 +1342,7 @@ function enterMansion(M) {
 // moment you draw. STICK UP THE GAME, TAKE THE POT (5s), get out (3 stars), lose the heat.
 const cards = {
   id: 'cards', giver: 'boss',
-  brief: () => [['boss', pick(['Every Thursday, rich men lose money in the golf club\'s back room. Tonight they lose it to you.', 'The pot on that table is more than most people make in a year. Their bodyguards know that too.'])]],
+  brief: () => [['boss', pick(['Every Thursday, rich men lose money in the back room at Snooty Canyon. Tonight they lose it to you.', 'The pot on that table is more than most people make in a year. Their bodyguards know that too.'])]],
   start(M) { M.P = CITY.places.golf; M.mark = addMark(M.P.x, M.P.z); M.stage = 0; M.pot = payOf(18000); },
   actions(M) {
     const pl = G.player;
@@ -1360,7 +1360,7 @@ const cards = {
   },
   update(M, dt) {
     if (G.inside && G.inside.kind === 'cardroom') { obj(M, M.stage === 0 ? 'STICK UP THE TABLE. THE BODYGUARDS DRAW WHEN YOU DO' : M.stage === 1 ? 'TAKE THE POT' : 'GET OUT'); return; }
-    if (M.stage < 2) { obj(M, 'GO TO THE GOLF CLUB\'S BACK ROOM (' + HOOD_NAME[hoodAt(M.P.x, M.P.z)] + ')'); if (M.stage === 1) M.stage = 0; return; }
+    if (M.stage < 2) { obj(M, 'GO TO THE BACK ROOM AT SNOOTY CANYON GOLF CLUB (' + HOOD_NAME[hoodAt(M.P.x, M.P.z)] + ')'); if (M.stage === 1) M.stage = 0; return; }
     if (!M.out) { M.out = true; setHeat(Math.max(G.heat, 3)); dropMark(M.mark); M.mark = null; }
     obj(M, heatLevel() ? 'LOSE THE HEAT' : 'DONE');
     getAway(M, M.pot, { lines: [['boss', 'Rich men crying over cards. My favorite sound.']] });

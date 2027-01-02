@@ -5,7 +5,7 @@
 // A business you don't own is blue with a red edge: it's for sale AND you can rob it.
 import { CITY } from './city.js';
 import { G, fmt$ } from './state.js';
-import { mallOpen, HOMES, BUSINESSES, NAMES, HOSPITAL_PRICE, ROB_BIZ } from './config.js';
+import { mallOpen, HOMES, BUSINESSES, NAMES, HOSPITAL_PRICE, ROB_BIZ, STORE_NAME, yourName } from './config.js';
 import { homePrice } from './economy.js';
 
 export const MC = { rob: '#ff3a3a', sale: '#3a7aff', mine: '#ffd23a', sell: '#3adf5a', off: '#6a6a70', care: '#ffffff' };
@@ -19,14 +19,14 @@ export function mapPlaces() {
   const pharmacyJob = G.mission && G.mission.id === 'pharmacy';
   CITY.stores.forEach((P, i) => {
     const shut = P.cool > G.t, job = G.mission && G.mission.store === P;
-    out.push({ id: 'store' + i, P, fill: shut ? MC.off : MC.rob, letter: 'S', label: 'CORNER STORE', sub: job ? 'YOUR JOB' : shut ? 'CLOSED FOR NOW' : 'ROB IT OR BUY SNACKS' });
+    out.push({ id: 'store' + i, P, fill: shut ? MC.off : MC.rob, letter: 'S', label: STORE_NAME, sub: job ? 'YOUR JOB' : shut ? 'CLOSED FOR NOW' : 'ROB IT OR BUY SNACKS' });
   });
   const ph = CITY.places.pharmacy;
   if (ph) { const shut = !pharmacyJob && (ph.cool > G.t || G.night); out.push({ id: 'pharmacy', P: ph, fill: shut ? MC.off : MC.rob, letter: 'R', label: 'PHARMACY', sub: pharmacyJob ? 'YOUR JOB' : shut ? 'CLOSED' : 'ROB IT (GUARD)' }); }
   for (const id in BUSINESSES) {
     const P = CITY.places[id]; if (!P || BUSINESSES[id].mall) continue;
     const B = BUSINESSES[id], mine = !!s.biz[id], shut = P.cool > G.t;
-    out.push(mine ? { id, P, fill: MC.mine, letter: BIZ_LETTER[id], label: 'YOUR ' + B.name, sub: 'COLLECT HERE' + (EATS[id] ? ' OR EAT' : '') + (id === 'pawn' ? ' / SELL GUNS' : id === 'autobody' ? ' / RESPRAY' : '') }
+    out.push(mine ? { id, P, fill: MC.mine, letter: BIZ_LETTER[id], label: yourName(B.name), sub: 'YOURS. COLLECT HERE' + (EATS[id] ? ' OR EAT' : '') + (id === 'pawn' ? ' / SELL GUNS' : id === 'autobody' ? ' / RESPRAY' : '') }
       : { id, P, fill: MC.sale, edge: shut ? MC.off : MC.rob, letter: BIZ_LETTER[id], label: B.name, sub: (EATS[id] && !shut ? 'EAT, ' : '') + 'FOR SALE ' + short$(B.price) + (shut ? '' : ' OR ROB IT') });
   }
   // businesses you can't buy: red $ (rob the register, or shake them down on a Protection Racket)
@@ -61,7 +61,7 @@ export function blockInfo(B) {
   const id = B.spot, s = G.save, P = CITY.places[id];
   if (!id) return { name: B.label, plain: true };
   const shut = P && P.cool > G.t;
-  if (id.startsWith('store')) return { name: 'CORNER STORE', dot: KIND.rob, shut };
+  if (id.startsWith('store')) return { name: STORE_NAME, dot: KIND.rob, shut };
   if (id === 'pharmacy') return { name: 'PHARMACY', dot: KIND.rob, shut: !(G.mission && G.mission.id === 'pharmacy') && (shut || G.night) };
   if (id === 'bank') return { name: 'BANK', dot: KIND.rob, shut: !(G.mission && G.mission.id === 'bank') && shut };
   if (id === 'mall') return { name: 'LA SIERRA FASHION CENTER', dot: KIND.buy, mine: !!s.biz.mall, shut: shut || !mallOpen(s.clock || 8) };
