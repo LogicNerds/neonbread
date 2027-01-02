@@ -24,7 +24,7 @@ export const focOf = id => { const m = UI.menus[id]; return m ? m.foc : 0; };
 const LINKS = {}, ACT = {};
 export function setLinks(scr, links, first) { if (!links) { delete LINKS[scr]; delete ACT[scr]; return; } LINKS[scr] = links; if (!ACT[scr] || !links[ACT[scr]]) ACT[scr] = first; markActive(scr); }
 function markActive(scr) { const L = LINKS[scr]; if (!L) return; for (const id in L) { const m = UI.menus[id]; if (m) { m.inactive = id !== ACT[scr]; paint(id); } } }
-// items: { label, sub, action, left, right, cls, dis, value }
+// items: { label, sub, action, left, right, cls, dis, info, value }   info = a row you only read: the cursor stops on it, pressing it does nothing
 // menus that lay out as a grid of cards: always 2 columns (Elijah, Dec 30 2026)
 const GRID = { listMenu: 2, safeMenu: 2 };
 const WIDE = /^(BACK|CLOSE|DONE|RESUME|FORGET IT)$/;
@@ -39,7 +39,7 @@ export function menu(id, items, opt = {}) {
   items.forEach((it, i) => {
     const b = document.createElement('button');
     const lab0 = typeof it.label === 'function' ? '' : it.label;
-    b.className = 'btn' + (it.cls ? ' ' + it.cls : '') + (it.dis ? ' dis' : '') + (it.left ? ' row' : '') + (m.cols > 1 && it.wide !== false && (it.wide || it.left || WIDE.test(lab0)) ? ' wide' : '');
+    b.className = 'btn' + (it.cls ? ' ' + it.cls : '') + (it.dis ? ' dis' : '') + (it.info ? ' info' : '') + (it.left ? ' row' : '') + (m.cols > 1 && it.wide !== false && (it.wide || it.left || WIDE.test(lab0)) ? ' wide' : '');
     b.dataset.i = i;
     paintItem(b, it);
     b.addEventListener('click', e => {
@@ -48,14 +48,17 @@ export function menu(id, items, opt = {}) {
       if (performance.now() - (G.tapT || 0) < 500) return;   // a tap on an in-game button that opened this menu must not also press a button in it (phone ghost tap)
       if (it.left && e.target.dataset.arrow) { m.foc = i; (e.target.dataset.arrow === 'l' ? it.left : it.right)(); Snd.sfx('select'); refresh(id); return; }
       if (it.dis) { Snd.sfx('deny'); return; }
+      if (it.info) return;
       m.foc = i; Snd.sfx('select'); it.action && it.action(); if (it.left && !it.action) { it.right(); refresh(id); }
     });
     b.addEventListener('mouseenter', () => { if (G.dev === 'key') { m.foc = i; if (LINKS[UI.cur] && LINKS[UI.cur][id]) { ACT[UI.cur] = id; markActive(UI.cur); } paint(id); } });
     el.appendChild(b);
   });
   m.foc = Math.min(opt.foc || 0, items.length - 1);
+  const f0 = m.foc;
   while (m.items[m.foc] && m.items[m.foc].dis && m.foc < items.length - 1) m.foc++;
   paint(id);
+  if (f0 === 0 && m.foc > 0 && el.scrollTop > 0 && G.dev !== 'touch') { m.foc = 0; paint(id); el.scrollTop = 0; }   // the first thing you can press is off screen: start at the top of the list anyway
   return m;
 }
 function paintItem(b, it) {
@@ -71,6 +74,12 @@ function paintItem(b, it) {
 }
 export function refresh(id) { const m = UI.menus[id]; if (!m) return; [...m.el.children].forEach((b, i) => { const it = m.items[i]; paintItem(b, it); b.classList.toggle('dis', !!it.dis); }); paint(id); }
 function paint(id) { const m = UI.menus[id]; if (!m) return; [...m.el.children].forEach((b, i) => b.classList.toggle('sel', i === m.foc && !m.inactive && G.dev !== 'touch')); const b = m.el.children[m.foc]; if (b && b.scrollIntoView && G.dev !== 'touch' && !m.inactive) b.scrollIntoView({ block: 'nearest' }); }
+// greyed-out rows get skipped, unless one is scrolled out of view: then the cursor stops on it, so you can always read the whole list
+function skips(m, i) {
+  if (!m.items[i].dis) return false;
+  const b = m.el.children[i], p = m.el; if (!b || p.scrollHeight <= p.clientHeight + 4) return true;
+  const r = b.getBoundingClientRect(), q = p.getBoundingClientRect(); return r.top >= q.top - 4 && r.bottom <= q.bottom + 4;
+}
 // keyboard / controller navigation of the visible screen's first menu (or the dialog)
 export function navMenus() {
   const e = takeMenu();
@@ -105,13 +114,13 @@ export function navMenus() {
     };
     if (e.left && edge('l') && hop('l')) return; if (e.right && edge('r') && hop('r')) return;
     // nothing enabled above / below this card (by position on screen, so it works for grids too)
-    const none = dir => { const R = [...mEl.children].map(b => b.getBoundingClientRect()), c = R[m.foc]; if (!c) return true; return !R.some((r, i) => i !== m.foc && !m.items[i].dis && (dir === 'd' ? r.top > c.top + 4 : r.top < c.top - 4)); };
+    const none = dir => { const R = [...mEl.children].map(b => b.getBoundingClientRect()), c = R[m.foc]; if (!c) return true; return !R.some((r, i) => i !== m.foc && !skips(m, i) && (dir === 'd' ? r.top > c.top + 4 : r.top < c.top - 4)); };
     if (e.down && none('d') && hop('d')) return;
     if (e.up && none('u') && hop('u')) return;
   }
   const n = m.items.length, cols = m.cols || 1;
   const go = i => { if (i !== m.foc) { m.foc = i; Snd.sfx('click'); paint(mEl.id); } };
-  const step = d => { let i = m.foc; for (let k = 0; k < n; k++) { i = (i + d + n) % n; if (!m.items[i].dis) break; } go(i); };
+  const step = d => { let i = m.foc; for (let k = 0; k < n; k++) { i = (i + d + n) % n; if (!skips(m, i)) break; } go(i); };
   // grids: up/down move a row, left/right move a card
   const vstep = d => {
     if (cols < 2) { step(d); return; }
@@ -119,8 +128,8 @@ export function navMenus() {
     const bs = [...mEl.children], R = bs.map(b => b.getBoundingClientRect()), cur = R[m.foc];
     if (!cur) { step(d); return; }
     const cx = cur.left + cur.width / 2;
-    let rows = R.map((r, i) => ({ r, i })).filter(o => !m.items[o.i].dis && (d > 0 ? o.r.top > cur.top + 4 : o.r.top < cur.top - 4));
-    if (!rows.length) rows = R.map((r, i) => ({ r, i })).filter(o => !m.items[o.i].dis && (d > 0 ? o.r.top < cur.top - 4 : o.r.top > cur.top + 4)), rows = rows.length ? rows : [];   // wrap around
+    let rows = R.map((r, i) => ({ r, i })).filter(o => !skips(m, o.i) && (d > 0 ? o.r.top > cur.top + 4 : o.r.top < cur.top - 4));
+    if (!rows.length) rows = R.map((r, i) => ({ r, i })).filter(o => !skips(m, o.i) && (d > 0 ? o.r.top < cur.top - 4 : o.r.top > cur.top + 4)), rows = rows.length ? rows : [];   // wrap around
     if (!rows.length) return;
     const ty = d > 0 ? Math.min(...rows.map(o => o.r.top)) : Math.max(...rows.map(o => o.r.top));
     const pickRow = rows.filter(o => Math.abs(o.r.top - ty) < 4);
@@ -131,7 +140,7 @@ export function navMenus() {
   const it = m.items[m.foc];
   if (it && it.left && (e.left || e.right)) { (e.left ? it.left : it.right)(); Snd.sfx('select'); refresh(mEl.id); }
   else if (cols > 1 && (e.left || e.right)) step(e.left ? -1 : 1);
-  if (e.ok && it && performance.now() - m.born > 250) { if (it.dis) Snd.sfx('deny'); else { Snd.sfx('select'); if (it.action) it.action(); else if (it.right) { it.right(); refresh(mEl.id); } } }
+  if (e.ok && it && !it.info && performance.now() - m.born > 250) { if (it.dis) Snd.sfx('deny'); else { Snd.sfx('select'); if (it.action) it.action(); else if (it.right) { it.right(); refresh(mEl.id); } } }
   if (e.back && m.back) { Snd.sfx('back'); m.back(); }
 }
 

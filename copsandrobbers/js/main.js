@@ -445,10 +445,10 @@ function trophyList() {
   const rows = [
     ['JOBS DONE', total], ['FAVORITE JOB', top ? jobInfo(top[0]).name + ' (' + top[1] + 'x)' : '-'], ['BANK JOBS', jobs.bank || 0],
     ['MONEY (CASH + STASH)', fmt$(s.cash + s.stash)], ['HOMES', ownedHomes().length + ' / ' + Object.keys(HOMES).length], ['BUSINESSES', Object.keys(s.biz || {}).length + ' / ' + Object.keys(BUSINESSES).length],
-    ['CARS IN YOUR GARAGES', ownedHomes().reduce((n, id) => n + gar(id).length, 0)], ['PAINTINGS STOLEN', s.paintings || 0], ['POOL: BEST CLEAR', s.poolBest ? s.poolBest + ' SHOTS' : '-'], ['MAX HEALTH', hpMax()],
+    ['CARS IN YOUR GARAGES', ownedHomes().reduce((n, id) => n + gar(id).length, 0)], ['PAINTINGS STOLEN', s.paintings || 0], ['POOL: WON / LOST', (s.poolWins || 0) + ' / ' + (s.poolLosses || 0)], ['MAX HEALTH', hpMax()],
     ['DRUGS SOLD (LIFETIME)', soldText() || '-'],
   ];
-  list('TROPHIES', rows.map(([a, b]) => ({ label: a + '  ' , sub: String(b), dis: true })), homeMenu, 'LV <b>' + s.level + ' ' + rankName() + '</b>', 'PLAQUES GO UP AT 1, 10, 25, 50 AND 100 JOBS, AND AT $10K, $100K, $1M AND $10M. STOLEN PAINTINGS HANG HERE TOO.', 0, false, true);
+  list('TROPHIES', rows.map(([a, b]) => ({ label: a, sub: String(b), info: true })), homeMenu, 'LV <b>' + s.level + ' ' + rankName() + '</b>', 'PLAQUES GO UP AT 1, 10, 25, 50 AND 100 JOBS, AND AT $10K, $100K, $1M AND $10M. STOLEN PAINTINGS HANG HERE TOO.', 0, false, true);
 }
 // the things you walk up to at home (screens pause the game like the phone does)
 const menuOpen = f => (...a) => { G.mode = 'paused'; releaseLock(); hideTouch(); resetTouchSticks(); Snd.setEngine(false); f(...a); };

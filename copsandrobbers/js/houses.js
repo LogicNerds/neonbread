@@ -177,12 +177,12 @@ const invasion = {
     const rm = ROOMS.villa, o = M.owner, [sx, sz] = at(rm, rm.safeFront);
     if (!M.safeDone && o && !o.dead && o.mode === 'held' && dist(pl.x, pl.z, o.x, o.z) < 3.4) return [{ label: 'MAKE HIM OPEN THE SAFE', pri: 7, fn: () => { o.mode = 'march'; M.away = 0; toast('FOLLOW HIM. KEEP HIM COVERED', '#ffd23a'); } }];
     if (!M.safeDone && o && o.dead && dist(pl.x, pl.z, sx, sz) < 2) return [{ label: 'CRACK THE SAFE YOURSELF', pri: 6, fn: () => hold('CRACKING THE SAFE', pry(18), sx, sz, 2.4, () => safeOpen(M)) }];
-    return itemActions(rm, M.items, 1.2, q => { M.n++; M.got += M.each; toast(q.d.got + ' +' + fmt$(M.each), '#7dff8a'); });
+    return itemActions(rm, M.items, 1.2, q => { M.n++; M.got += M.each; if (q.d.t === 'painting') M.art = (M.art || 0) + 1; toast(q.d.got + ' +' + fmt$(M.each), '#7dff8a'); });
   },
   update(M, dt) {
     if (!G.inside) {
       if (M.stage === 0) { obj(M, 'GET TO THE HOUSE IN ' + HOOD_NAME[hoodAt(M.P.x, M.P.z)] + ' AND KICK IN THE DOOR'); return; }
-      if (M.stage === 2) { obj(M, heatLevel() ? 'LOSE THE HEAT' : 'DONE'); getAway(M, M.got, { partial: M.safeDone ? null : 'YOU NEVER GOT THE SAFE OPEN', rows: [['SAFE', M.safeDone ? fmt$(M.safe$) : 'STILL SHUT'], ['EXTRAS', M.n + '/' + M.items.length]], lines: [['boss', M.safeDone ? 'See? He had it the whole time.' : 'I sent you for a safe. You brought me his watch.']] }); }
+      if (M.stage === 2) { obj(M, heatLevel() ? 'LOSE THE HEAT' : 'DONE'); getAway(M, M.got, { paintings: M.art || 0, partial: M.safeDone ? null : 'YOU NEVER GOT THE SAFE OPEN', rows: [['SAFE', M.safeDone ? fmt$(M.safe$) : 'STILL SHUT'], ['EXTRAS', M.n + '/' + M.items.length]], lines: [['boss', M.safeDone ? 'See? He had it the whole time.' : 'I sent you for a safe. You brought me his watch.']] }); }
       return;
     }
     if (!M.in) return;
@@ -310,7 +310,7 @@ export const nobody = ({ finish, end, money }) => ({
       return [{ label: O.open ? 'GO BACK IN' : 'BREAK IN', pri: 6, fn: () => O.open ? enterEmpty(O, finish, end) : hold('FORCING THE DOOR', pry(3), O.P.x, O.P.z, 2.8, () => { O.open = true; enterEmpty(O, finish, end); }) }];
     }
     if (!O.in) return [];
-    return itemActions(ROOMS[O.room], O.items, 1.2, q => { const a = money(250, 550); O.n++; O.got += a; G.save.cash += a; toast(q.d.got + ' +' + fmt$(a), '#7dff8a'); });
+    return itemActions(ROOMS[O.room], O.items, 1.2, q => { const a = money(250, 550); O.n++; O.got += a; G.save.cash += a; if (q.d.t === 'painting') G.save.paintings = (G.save.paintings || 0) + 1; toast(q.d.got + ' +' + fmt$(a), '#7dff8a'); });
   },
   update(O, dt) {
     if (!O.in || O.clock <= 0) return;

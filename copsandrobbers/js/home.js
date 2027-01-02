@@ -268,12 +268,17 @@ let trophyMesh = null, carMeshes = [];
 function trophies(H) {
   if (trophyMesh) { R.scene.remove(trophyMesh); trophyMesh = null; }
   if (!H.trophyWalls) return;
-  const s = G.save, pb = new MB(), list = [];
+  const s = G.save, pb = new MB(), jobs = [], cash = [], art = [];
   const jobsDone = Object.values(s.jobs || {}).reduce((a, b) => a + b, 0), worth = s.cash + s.stash;
-  for (const [n, c] of [[1, '#c87a3a'], [10, '#c8c8d0'], [25, '#e8c030'], [50, '#e8c030'], [100, '#7ae8ff']]) if (jobsDone >= n) list.push({ kind: 'plaque', col: c });
-  for (const [n, c] of [[10000, '#3a8a4a'], [100000, '#3aa84a'], [1000000, '#e8c030'], [10000000, '#7ae8ff']]) if (worth >= n || (s.bestWorth || 0) >= n) list.push({ kind: 'cash', col: c });
-  for (let i = 0; i < Math.min(6, s.paintings || 0); i++) list.push({ kind: 'art', col: ['#2a4a8a', '#8a2a3a', '#3a6a3a'][i % 3] });
-  if ((s.jobs || {}).bank) list.push({ kind: 'plaque', col: '#e8e8f0' });
+  for (const [n, c] of [[1, '#c87a3a'], [10, '#c8c8d0'], [25, '#e8c030'], [50, '#e8c030'], [100, '#7ae8ff']]) if (jobsDone >= n) jobs.push({ kind: 'plaque', col: c });
+  for (const [n, c] of [[10000, '#3a8a4a'], [100000, '#3aa84a'], [1000000, '#e8c030'], [10000000, '#7ae8ff']]) if (worth >= n || (s.bestWorth || 0) >= n) cash.push({ kind: 'cash', col: c });
+  for (let i = 0; i < Math.min(6, s.paintings || 0); i++) art.push({ kind: 'art', col: ['#2a4a8a', '#8a2a3a', '#3a6a3a'][i % 3] });
+  const bank = (s.jobs || {}).bank ? [{ kind: 'plaque', col: '#e8e8f0' }] : [];
+  // a small wall can't hold it all: the lowest plaques come down first, and at least two paintings stay up
+  const room = H.trophyWalls.reduce((n, w) => n + Math.floor((w.horiz ? w.x1 - w.x0 : w.z1 - w.z0) / 0.9) * 2, 0), over = () => jobs.length + cash.length + bank.length + art.length > room;
+  while (over() && art.length > 2) art.pop();
+  while (over() && jobs.length + cash.length > 2) (jobs.length >= cash.length ? jobs : cash).shift();
+  const list = [...jobs, ...cash, ...art, ...bank];
   let k = 0;
   for (const w of H.trophyWalls) {
     const len = w.horiz ? w.x1 - w.x0 : w.z1 - w.z0, cols = Math.floor(len / 0.9), n = cols * 2, lead = (len - cols * 0.9) / 2;

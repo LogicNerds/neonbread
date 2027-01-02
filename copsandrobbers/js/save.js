@@ -71,6 +71,7 @@ export function writeSave(pos) {
   s.stats = G.stats;
   s.armor = G.player ? Math.round(G.player.armor) : s.armor;
   s.hp = G.player && !G.player.dead ? Math.max(1, Math.ceil(G.player.hp)) : s.hp;   // health carries over, so reloading doesn't heal you either
+  s.bestWorth = Math.max(s.bestWorth || 0, (s.cash || 0) + (s.stash || 0));   // a money plaque you've earned stays up, even after you spend it
   s.pos = pos || null;
   lsSet(SAVE_KEY, JSON.stringify(s));
 }
