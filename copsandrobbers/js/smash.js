@@ -1,6 +1,6 @@
 // Breaking things. Every counter, shelf, washer, table, window... in a shop is its own object ("prop"): it has strength (hp),
 // a price tag (val), and it breaks apart into rubble. interior.js builds them; fists, tools and guns all go through hitProp().
-import { THREE, R, MB, VC, burst, casts } from './gfx.js';
+import { THREE, R, MB, VC, VS, burst, casts } from './gfx.js';
 import { addCol } from './city.js';
 import { G, rand, pick, clamp, dist, angWrap, angTo } from './state.js';
 import { Snd } from './audio.js';
@@ -15,14 +15,25 @@ const KINDS = {
   cabinet: { hp: 80, val: 2200, mat: 'glass' }, rack: { hp: 50, val: 700, mat: 'wood' }, bench: { hp: 60, val: 250, mat: 'wood' }, planter: { hp: 50, val: 200, mat: 'wood' }, kiosk: { hp: 80, val: 1400, mat: 'glass' }, booth: { hp: 110, val: 2500, mat: 'glass' }, kitchen2: { hp: 110, val: 600, mat: 'wood' }, felt2: { hp: 110, val: 1800, mat: 'wood' },
   oven: { hp: 200, val: 4000, mat: 'metal' }, barber: { hp: 90, val: 1200, mat: 'metal' }, crates: { hp: 40, val: 150, mat: 'wood' },
 };
+// The models are only made while you're in the room: all of them at once would be a lot for a phone to hold
+const none = new THREE.BufferGeometry(); let seeds = 0, glassM = null;
+none.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0], 3));
+function make(p) {
+  if (p.m.geometry !== none) return;
+  // the same "random" goods every visit
+  const real = Math.random; let q = p.seed; Math.random = () => { q = (q * 16807) % 2147483647; return q / 2147483647; };
+  const b = new MB(); try { p.build(b); } finally { Math.random = real; }
+  const geo = b.geo(); geo.translate(-p.cx, 0, -p.cz); geo.computeBoundingSphere(); p.m.geometry = geo;
+  p.cols = []; for (let i = 0; i < b.c.length; i += 3 * Math.max(6, Math.floor(b.c.length / 3 / 12 / 6) * 6)) p.cols.push(new THREE.Color(Math.min(1, b.c[i]), Math.min(1, b.c[i + 1]), Math.min(1, b.c[i + 2])));
+  p.y0 = 9; p.y1 = 0; for (let i = 1; i < b.p.length; i += 3) { p.y0 = Math.min(p.y0, b.p[i]); p.y1 = Math.max(p.y1, b.p[i]); }
+  if (b.glass) { const g = b.glass.geo(); g.translate(-p.cx, 0, -p.cz); glassM = glassM || new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.26, depthWrite: false }); p.m.add(new THREE.Mesh(g, glassM)); }
+}
+function unmake(p) { if (p.m.geometry === none) return; p.m.geometry.dispose(); p.m.geometry = none; for (const c of p.m.children.slice()) { c.geometry.dispose(); p.m.remove(c); } }
 // add one to a room. box = its bounds (world units), build(b) draws it into a mesh builder, solid = you bump into it
 export function addProp(rm, kind, x0, z0, x1, z1, h, build, solid = true) {
-  const b = new MB(); build(b); if (b.empty) return null;
-  const K = KINDS[kind], cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, geo = b.geo(); geo.translate(-cx, 0, -cz); geo.computeBoundingSphere();
-  const m = casts(new THREE.Mesh(geo, VC)); m.position.set(cx, 0, cz); m.visible = false; R.scene.add(m);
-  const cols = []; for (let i = 0; i < b.c.length; i += 3 * Math.max(6, Math.floor(b.c.length / 3 / 12 / 6) * 6)) cols.push(new THREE.Color(b.c[i], b.c[i + 1], b.c[i + 2]));
-  let y0 = 9, y1 = 0; for (let i = 1; i < b.p.length; i += 3) { y0 = Math.min(y0, b.p[i]); y1 = Math.max(y1, b.p[i]); }
-  const p = { kind, mat: K.mat, hp: K.hp, hpMax: K.hp, val: K.val, x0, z0, x1, z1, cx, cz, y0, y1, h, m, cols, col: solid ? addCol(x0, z0, x1, z1, h) : null, dead: false, shakeT: 0 };
+  const K = KINDS[kind], cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  const m = casts(new THREE.Mesh(none, VS)); m.position.set(cx, 0, cz); m.visible = false; R.scene.add(m);
+  const p = { kind, mat: K.mat, hp: K.hp, hpMax: K.hp, val: K.val, x0, z0, x1, z1, cx, cz, y0: 0, y1: h, h, m, build, seed: (++seeds * 48271 * 69621) % 2147483647 || 1, cols: [], col: solid ? addCol(x0, z0, x1, z1, h) : null, dead: false, shakeT: 0 };
   (rm.props = rm.props || []).push(p);
   return p;
 }
@@ -30,12 +41,12 @@ export function addProp(rm, kind, x0, z0, x1, z1, h, build, solid = true) {
 const WRECK_T = 300;
 export function showProps(rm, place) {
   const W = place && place.wreck && G.t < place.wreck.t ? place.wreck : null; if (place && !W) place.wreck = null;
-  (rm.props || []).forEach((p, i) => { p.dead = !!(W && W.dead.has(i)); p.hp = p.hpMax; p.m.visible = !p.dead; p.m.rotation.set(0, 0, 0); p.m.position.set(p.cx, 0, p.cz); p.shakeT = 0; if (p.col) p.col.off = p.dead; });
+  (rm.props || []).forEach((p, i) => { make(p); p.dead = !!(W && W.dead.has(i)); p.hp = p.hpMax; p.m.visible = !p.dead; p.m.rotation.set(0, 0, 0); p.m.position.set(p.cx, 0, p.cz); p.shakeT = 0; if (p.col) p.col.off = p.dead; });
   clearRubble();
   if (W) for (const p of rm.props) if (p.dead) scatter(p, 5, true);
 }
 export function hideProps(rm, place) {
-  const dead = new Set(); (rm.props || []).forEach((p, i) => { if (p.dead) dead.add(i); p.m.visible = false; if (p.col) p.col.off = false; });
+  const dead = new Set(); (rm.props || []).forEach((p, i) => { if (p.dead) dead.add(i); p.m.visible = false; unmake(p); if (p.col) p.col.off = false; });
   if (place && dead.size) place.wreck = { t: G.t + WRECK_T, dead };
   clearRubble(); G.pops = [];
 }

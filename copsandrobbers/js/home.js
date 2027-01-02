@@ -3,7 +3,8 @@
 // board / burner = street jobs, supplier = shop, papers = property, bed = save, key box = garage).
 // Each home has its own garage room with your stored cars parked in it; walk up to one and drive it out.
 // The rooms are built once, far outside the city (like the store rooms).
-import { THREE, R, MB, VC, TEX, tileTex, setInside, makeCar } from './gfx.js';
+import { frame, faceOf, PIECES, glow } from './furniture.js';
+import { THREE, R, MB, VS, TEX, tileTex, setInside, makeCar } from './gfx.js';
 import { addCol, pushOut } from './city.js';
 import { G, dist2, fmt$ } from './state.js';
 import { HOMES, CARS } from './config.js';
@@ -14,14 +15,14 @@ import { In } from './input.js';
 const fwd = a => [Math.sin(a), Math.cos(a)];
 // light textures (the room colors tint them): plaster, brick, wood planks, carpet, concrete, tile
 function ctex(w, h, draw) { const c = document.createElement('canvas'); c.width = w * 8; c.height = h * 8; const g = c.getContext('2d'); g.scale(8, 8); draw(g, w, h); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; return t; }
-const noise = (g, w, h, n, cols) => { for (let i = 0; i < n * 12; i++) { g.fillStyle = cols[i % cols.length]; const s = 0.15 + Math.random() * 0.3; g.fillRect(Math.random() * w, Math.random() * h, s, s); } };
+const noise = (g, w, h, n, cols) => { for (let i = 0; i < n * 12; i++) { g.fillStyle = cols[i % cols.length]; const s = 0.1 + Math.random() * 0.14; g.globalAlpha = 0.5; g.fillRect(Math.random() * w, Math.random() * h, s, s); } g.globalAlpha = 1; };
 let HT = null;
-function homeTex() {
+export function homeTex() {
   if (HT) return HT;
   HT = {
-    plaster: ctex(32, 32, (g, w, h) => { g.fillStyle = '#f2f0ec'; g.fillRect(0, 0, w, h); noise(g, w, h, 90, ['#e6e3dc', '#faf8f4']); g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(0, 29, w, 3); }),
+    plaster: ctex(32, 32, (g, w, h) => { g.fillStyle = '#f2f0ec'; g.fillRect(0, 0, w, h); noise(g, w, h, 90, ['#e6e3dc', '#faf8f4']); }),
     brick: ctex(32, 32, (g, w, h) => { g.fillStyle = '#d8d0c8'; g.fillRect(0, 0, w, h); g.fillStyle = '#f4ece4'; for (let y = 0; y < 4; y++) for (let x = -1; x < 3; x++) g.fillRect(x * 16 + (y % 2) * 8 + 1, y * 8 + 1, 14, 6); noise(g, w, h, 120, ['#e0d4c8', '#c8bcb0']); }),
-    wood: ctex(32, 32, (g, w, h) => { g.fillStyle = '#f0e6d8'; g.fillRect(0, 0, w, h); for (let x = 0; x < 4; x++) { g.fillStyle = ['#ece0d0', '#f6ecde', '#e6d8c6', '#f2e8da'][x]; g.fillRect(x * 8, 0, 7, h); g.fillStyle = 'rgba(80,50,20,.25)'; g.fillRect(x * 8 + 7, 0, 1, h); g.fillRect(x * 8, (x * 11) % 32, 7, 1); } noise(g, w, h, 60, ['rgba(120,80,40,.15)']); }),
+    wood: ctex(32, 32, (g, w, h) => { g.fillStyle = '#f0e6d8'; g.fillRect(0, 0, w, h); for (let x = 0; x < 8; x++) { g.fillStyle = ['#ece0d0', '#f6ecde', '#e4d6c2', '#f2e8da'][(x * 3) % 4]; g.fillRect(x * 4, 0, 4, h); g.fillStyle = 'rgba(80,50,20,.12)'; for (let i = 0; i < 3; i++) g.fillRect(x * 4 + 0.6 + i * 1.1, (x * 7 + i * 9) % 20, 0.16, 11); g.fillStyle = 'rgba(70,42,16,.4)'; g.fillRect(x * 4 + 3.78, 0, 0.22, h); g.fillRect(x * 4, (x * 11) % 32, 3.8, 0.22); } noise(g, w, h, 60, ['rgba(120,80,40,.15)']); }),
     carpet: ctex(32, 32, (g, w, h) => { g.fillStyle = '#eeeeee'; g.fillRect(0, 0, w, h); noise(g, w, h, 400, ['#e2e2e2', '#f8f8f8', '#dadada']); }),
     concrete: ctex(32, 32, (g, w, h) => { g.fillStyle = '#e4e4e2'; g.fillRect(0, 0, w, h); noise(g, w, h, 220, ['#d4d4d2', '#eeeeec', '#cacac8']); g.fillStyle = 'rgba(0,0,0,.1)'; g.fillRect(0, 0, w, 1); g.fillRect(0, 0, 1, h); }),
     tile: tileTex(),
@@ -160,9 +161,10 @@ export function buildHomes() {
           const e = Math.min(g0, b);
           const [x0, z0, x1, z1] = horiz ? [s, w0, e, w1] : [w0, s, w1, e];
           if (glass) { pb.box(ox + x0, 0, oz + z0, ox + x1, 0.5, oz + z1, '#2a2a30'); pb.box(ox + x0, 0.5, oz + z0, ox + x1, hh, oz + z1, H.sky ? '#1a2a48' : '#7aa8d0'); for (let q = (horiz ? x0 : z0) + 2; q < (horiz ? x1 : z1); q += 2.5) pb.box(ox + (horiz ? q - 0.06 : x0 - 0.02), 0.5, oz + (horiz ? z0 - 0.02 : q - 0.06), ox + (horiz ? q + 0.06 : x1 + 0.02), hh, oz + (horiz ? z1 + 0.02 : q + 0.06), '#d8d8e0'); }
-          else wb.box(ox + x0, 0, oz + z0, ox + x1, hh, oz + z1, col, 4);
+          else { wb.box(ox + x0, 0, oz + z0, ox + x1, hh, oz + z1, col, 4); const e = 0.03, a = side < 0 ? e : 0, c = side > 0 ? e : 0; pb.box(ox + x0 - (horiz ? 0 : a), 0, oz + z0 - (horiz ? a : 0), ox + x1 + (horiz ? 0 : c), 0.15, oz + z1 + (horiz ? c : 0), H.dim ? '#8a7e68' : '#f8f4ea'); }   // wall + baseboard
           addCol(ox + x0, oz + z0, ox + x1, oz + z1, hh);
         }
+        if (!glass && g1 > g0 && hh > 2.7) { const a0 = Math.max(a, g0), a1 = Math.min(b, g1); if (a1 > a0) { const [x0, z0, x1, z1] = horiz ? [a0, w0, a1, w1] : [w0, a0, w1, a1]; wb.box(ox + x0, 2.55, oz + z0, ox + x1, hh, oz + z1, col, 4); } }   // over a doorway
         s = Math.max(s, g1);
       }
     };
@@ -177,8 +179,8 @@ export function buildHomes() {
     H.rooms.forEach((r, ri) => {
       fbOf(r.ft || (r.garage ? 'concrete' : r.open ? 'wood' : FLOOR[id])).flat(ox + r.x0, oz + r.z0, ox + r.x1, oz + r.z1, 0.002 + ri * 0.005, r.floor, r.garage ? 4 : r.ft === 'carpet' ? 1 : 2);
       if (!r.open) {
-        pb.box(ox + r.x0, h - ri * 0.005, oz + r.z0, ox + r.x1, h + 0.15, oz + r.z1, '#d8d4c8', 0, 'b');
-        if (!H.dim) for (let x = r.x0 + 2.5; x < r.x1 - 1; x += 5) for (let z = r.z0 + 2; z < r.z1 - 1; z += 4) pb.box(ox + x - 0.7, h - 0.05, oz + z - 0.25, ox + x + 0.7, h - 0.01, oz + z + 0.25, '#fffbe8', 0, 'b');
+        pb.box(ox + r.x0, h - ri * 0.005, oz + r.z0, ox + r.x1, h + 0.15, oz + r.z1, H.dim ? '#b8b0a0' : glow('#fffaf0', 1.25), 0, 'b');
+        if (!H.dim) for (let x = r.x0 + 2.5; x < r.x1 - 1; x += 5) for (let z = r.z0 + 2; z < r.z1 - 1; z += 4) pb.box(ox + x - 0.7, h - 0.05, oz + z - 0.25, ox + x + 0.7, h - 0.01, oz + z + 0.25, glow('#fffbe8', 1.5), 0, 'b');
       }
       if (r.garage) garageSlots(H, r);
     });
@@ -187,10 +189,10 @@ export function buildHomes() {
     pb.box(ox + fd[0] - fd[2] / 2, 0, oz + fd[1] + 0.13, ox + fd[0] + fd[2] / 2, 2.6, oz + fd[1] + 0.16, '#0a0c12', 0, 'n');
     pb.box(ox + fd[0] - fd[2] / 2 - 0.15, 2.6, oz + fd[1] - 0.14, ox + fd[0] + fd[2] / 2 + 0.15, 2.8, oz + fd[1] + 0.14, '#3a3e46');
     addCol(ox + fd[0] - fd[2] / 2, oz + fd[1] + 0.13, ox + fd[0] + fd[2] / 2, oz + fd[1] + 0.3, 2.6);
-    for (const f of H.furn) furniture(pb, ox, oz, H, f);
+    const qb = new MB(); for (const f of H.furn) furniture(qb, ox, oz, H, f);   // furniture on its own, so it can throw shadows
     for (const s of H.slots) { pb.box(ox + s.x - 1.5, 0.004, oz + s.z - 2.9, ox + s.x - 1.4, 0.01, oz + s.z + 2.9, '#e8e8e0'); pb.box(ox + s.x + 1.4, 0.004, oz + s.z - 2.9, ox + s.x + 1.5, 0.01, oz + s.z + 2.9, '#e8e8e0'); }
     for (const k in fbs) { const m = new THREE.Mesh(fbs[k].geo(), mat(k)); m.receiveShadow = true; R.scene.add(m); }
-    R.scene.add(new THREE.Mesh(wb.geo(), mat(WALLT[id] || 'plaster')), Object.assign(new THREE.Mesh(pb.geo(), VC), { receiveShadow: true }));
+    R.scene.add(new THREE.Mesh(wb.geo(), mat(WALLT[id] || 'plaster')), Object.assign(new THREE.Mesh(pb.geo(), VS), { receiveShadow: true }), Object.assign(new THREE.Mesh(qb.geo(), VS), { receiveShadow: true, castShadow: true }));
   }
 }
 // car spots: one row along the back wall facing out, a second row along the front if there are more
@@ -206,60 +208,53 @@ function garageSlots(H, r) {
 function furniture(pb, ox, oz, H, [type, a0, b0, a1, b1, col]) {
   const X0 = ox + a0, Z0 = oz + b0, X1 = ox + a1, Z1 = oz + b1, cx = (X0 + X1) / 2, cz = (Z0 + Z1) / 2, alongX = a1 - a0 >= b1 - b0;
   const box = (x0, y0, z0, x1, y1, z1, c) => pb.box(x0, y0, z0, x1, y1, z1, c);
+  // the frame to draw it in: facing away from the wall of the room it's in, unless the piece says which way
+  const my = (a0 + a1) / 2, mz = (b0 + b1) / 2, rm = H.rooms.filter(r => my > r.x0 && my < r.x1 && mz > r.z0 && mz < r.z1).sort((p, q) => (p.x1 - p.x0) * (p.z1 - p.z0) - (q.x1 - q.x0) * (q.z1 - q.z0))[0];
+  const F = f => frame(pb, X0, Z0, X1, Z1, f || (rm ? faceOf(a0, b0, a1, b1, rm.x0, rm.z0, rm.x1, rm.z1) : 's'));
+  const on = (...t) => H.furn.some(f => t.includes(f[0]) && f[1] <= a0 && f[3] >= a1 && f[2] <= b0 && f[4] >= b1);   // is it sitting on one of these?
   const col1 = (hgt) => addCol(X0, Z0, X1, Z1, hgt);
   switch (type) {
-    case 'mattress': box(X0, 0, Z0, X1, 0.28, Z1, col); box(X0 + 0.1, 0.28, Z0 + 0.1, X0 + 0.9, 0.42, Z0 + 0.7, '#e8e8e0'); box(X0 + 0.9, 0.28, Z0 + 0.6, X1 - 0.2, 0.34, Z1 - 0.3, '#5a6a8a'); col1(0.4); break;
-    case 'bed': box(X0, 0, Z0, X1, 0.5, Z1, '#3a2a1e'); box(X0 + 0.05, 0.5, Z0 + 0.05, X1 - 0.05, 0.75, Z1 - 0.05, '#e8e8e0'); box(X0 + 0.05, 0.75, Z0 + 0.8, X1 - 0.05, 0.82, Z1 - 0.05, col || '#3a5a8a');
-      box(X0 + 0.25, 0.75, Z0 + 0.15, cx - 0.1, 0.92, Z0 + 0.7, '#f4f4f0'); box(cx + 0.1, 0.75, Z0 + 0.15, X1 - 0.25, 0.92, Z0 + 0.7, '#f4f4f0'); box(X0, 0, Z0 - 0.12, X1, 1.4, Z0, '#3a2a1e'); col1(0.9); break;
-    case 'platform': box(X0, 0, Z0, X1, 0.25, Z1, '#4a3a2e'); break;
-    case 'crate': box(X0, 0, Z0, X1, 0.7, Z1, '#8a6a3a'); for (let y = 0.15; y < 0.7; y += 0.25) box(X0 - 0.01, y, Z0 - 0.01, X1 + 0.01, y + 0.05, Z1 + 0.01, '#6a4a2a'); col1(0.7); break;
-    case 'laptop': { const y = H.furn.some(f => f[0] === 'crate' && f[1] <= a0 && f[3] >= a1 && f[2] <= b0 && f[4] >= b1) ? 0.7 : 0.78; box(X0, y, Z0, X1, y + 0.04, Z1, '#2a2a30'); box(X0, y + 0.04, Z0, X1, y + 0.4, Z0 + 0.04, '#2a2a30'); box(X0 + 0.05, y + 0.08, Z0 + 0.04, X1 - 0.05, y + 0.36, Z0 + 0.05, '#4ad0ff'); break; }
-    case 'phone': { const y = H.furn.some(f => f[0] === 'crate' && f[1] <= a0 && f[3] >= a1 && f[2] <= b0 && f[4] >= b1) ? 0.7 : 0.8; box(X0 + 0.1, y, Z0 + 0.1, X1 - 0.1, y + 0.05, Z1 - 0.1, '#1a1a1e'); box(X0 + 0.14, y + 0.05, Z0 + 0.14, X1 - 0.14, y + 0.055, Z1 - 0.14, '#3ad87a'); break; }
-    case 'rack': box(X0, 0, Z0, X0 + 0.06, 1.7, Z0 + 0.06, '#c8c8d0'); box(X0, 0, Z1 - 0.06, X0 + 0.06, 1.7, Z1, '#c8c8d0'); box(X0, 1.64, Z0, X0 + 0.06, 1.7, Z1, '#c8c8d0');
-      for (let z = Z0 + 0.2, i = 0; z < Z1 - 0.2; z += 0.32, i++) box(X0 - 0.2, 0.7, z, X0 + 0.26, 1.6, z + 0.22, ['#c81e1e', '#2a2a30', '#e8e8e8', '#2a6ab8', '#e8c030'][i % 5]); col1(1.7); break;
-    case 'closet': box(X0, 0, Z0, X1, 2.3, Z1, '#6a4a2e'); box(alongX ? X0 : X1, 0.1, Z0 + 0.05, alongX ? X1 : X1 + 0.02, 2.2, Z1 - 0.05, '#7a5a3a'); box(alongX ? cx - 0.02 : X1 + 0.02, 1, alongX ? Z1 : cz - 0.15, alongX ? cx + 0.02 : X1 + 0.06, 1.3, alongX ? Z1 + 0.04 : cz + 0.15, '#c8a040'); col1(2.3); break;
-    case 'lockbox': box(X0, 0, Z0, X1, 0.35, Z1, '#3a3a40'); box(cx - 0.05, 0.15, Z1, cx + 0.05, 0.25, Z1 + 0.03, '#c8c8d0'); col1(0.35); break;
+    case 'mattress': PIECES.mattress(F(), { c: col }); col1(0.4); break;
+    case 'bed': PIECES.bed(F('s'), { c: col, h: 0.75, frameC: '#6a452c' }); col1(0.9); break;
+    case 'platform': PIECES.platform(F('s')); break;
+    case 'crate': PIECES.milkCrate(F('s'), { c: ['#d8502a', '#2a6ab8', '#3a8a4a'][Math.floor(Math.abs(a0 * 3 + b0)) % 3] }); col1(0.7); break;
+    case 'laptop': PIECES.laptop(F('s'), { y: on('crate') ? 0.7 : 0.8 }); break;
+    case 'phone': PIECES.phone(F('s'), { y: on('crate') ? 0.7 : 0.8 }); break;
+    case 'rack': PIECES.homeRack(F()); col1(1.7); break;
+    case 'closet': PIECES.closet(F()); col1(2.3); break;
+    case 'lockbox': PIECES.lockbox(F('s')); col1(0.35); break;
     case 'safe': {   // the door faces where you stand to use it (the stash spot), not whichever side happens to be +z
-      box(X0, 0, Z0, X1, 1.1, Z1, '#3a3e46');
       const st = H.obj.find(o => o[0] === 'stash'), dx = st ? ox + st[1] - cx : 0, dz = st ? oz + st[2] - cz : 1;
-      if (Math.abs(dx) > Math.abs(dz)) { const F = dx > 0 ? X1 : X0, s1 = dx > 0 ? 1 : -1;
-        box(Math.min(F, F + 0.03 * s1), 0.08, Z0 + 0.08, Math.max(F, F + 0.03 * s1), 1.02, Z1 - 0.08, '#4a4e56'); box(Math.min(F + 0.03 * s1, F + 0.07 * s1), 0.5, cz - 0.1, Math.max(F + 0.03 * s1, F + 0.07 * s1), 0.7, cz + 0.1, '#c8c8d0');
-      } else { const F = dz > 0 ? Z1 : Z0, s1 = dz > 0 ? 1 : -1;
-        box(X0 + 0.08, 0.08, Math.min(F, F + 0.03 * s1), X1 - 0.08, 1.02, Math.max(F, F + 0.03 * s1), '#4a4e56'); box(cx - 0.1, 0.5, Math.min(F + 0.03 * s1, F + 0.07 * s1), cx + 0.1, 0.7, Math.max(F + 0.03 * s1, F + 0.07 * s1), '#c8c8d0');
-      }
-      col1(1.1); break; }
-    case 'papers': { const y = H.furn.some(f => (f[0] === 'desk' || f[0] === 'table') && f[1] <= a0 && f[3] >= a1 && f[2] <= b0 && f[4] >= b1) ? 0.8 : 0; box(X0, y, Z0, X1, y + 0.08, Z1, '#e8e4d8'); box(X0 + 0.1, y + 0.08, Z0 + 0.1, cx, y + 0.09, Z1 - 0.1, '#3a3a3a'); break; }
-    case 'duffel': box(X0, 0.7, Z0, X1, 1.1, Z1, '#2a3a2a'); box(X0 + 0.1, 1.1, cz - 0.05, X1 - 0.1, 1.16, cz + 0.05, '#1a1a1a'); break;
-    case 'rug': box(X0, 0.006, Z0, X1, 0.02, Z1, col || '#7a3a3a'); break;
-    case 'bulb': break;
-    case 'desk': box(X0, 0.74, Z0, X1, 0.8, Z1, '#5a3a24'); box(X0, 0, Z0, X0 + 0.08, 0.74, Z1, '#4a2e1e'); box(X1 - 0.08, 0, Z0, X1, 0.74, Z1, '#4a2e1e'); col1(0.8); break;
-    case 'table': box(X0, 0.72, Z0, X1, 0.8, Z1, '#6a4a2e'); for (const [lx, lz] of [[X0 + 0.15, Z0 + 0.15], [X1 - 0.25, Z0 + 0.15], [X0 + 0.15, Z1 - 0.25], [X1 - 0.25, Z1 - 0.25]]) box(lx, 0, lz, lx + 0.1, 0.72, lz + 0.1, '#3a3a40'); col1(0.8); break;
-    case 'couch': box(X0, 0, Z0, X1, 0.48, Z1, col); if (alongX) box(X0, 0.48, Z1 - 0.28, X1, 1.0, Z1, col); else box(X0, 0.48, Z0, X0 + 0.28, 1.0, Z1, col); col1(0.6); break;
-    case 'tv': box(cx - (X1 - X0) / 2 * 0.9, 0, Z0, cx + (X1 - X0) / 2 * 0.9, 0.5, Z1, '#2a2a30'); box(X0, 0.6, cz - 0.04, X1, 0.6 + (X1 - X0) * 0.56, cz + 0.04, '#0a0a0e'); box(X0 + 0.06, 0.66, cz + 0.04, X1 - 0.06, 0.54 + (X1 - X0) * 0.56, cz + 0.06, '#1a2a4a'); col1(0.5); break;
-    case 'counter': box(X0, 0, Z0, X1, 0.92, Z1, '#e8e8ec'); box(X0 - 0.03, 0.92, Z0 - 0.03, X1 + 0.03, 0.98, Z1 + 0.03, '#3a3a40'); col1(1); break;
-    case 'fridge': box(X0, 0, Z0, X1, 1.9, Z1, '#d8dce4'); box(X0 + 0.1, 1.2, Z0 - 0.02, X0 + 0.16, 1.7, Z0, '#8a8a90'); col1(1.9); break;
-    case 'board': box(X0, 1.1, Z0, X1, 2.1, Z1, '#8a6a3a'); for (let i = 0; i < 5; i++) box(X0 + 0.15 + i * (X1 - X0 - 0.3) / 5, 1.3 + (i % 2) * 0.35, Z0 - 0.02, X0 + 0.15 + i * (X1 - X0 - 0.3) / 5 + 0.22, 1.6 + (i % 2) * 0.35, Z0, ['#f4f0d8', '#ffd23a', '#f4f0d8', '#ff8a8a', '#f4f0d8'][i]); break;
-    case 'toilet': box(X0, 0, Z0, X1, 0.45, Z1, '#f4f4f8'); box(X0, 0.45, Z0, X1, 0.9, Z0 + 0.2, '#f4f4f8'); col1(0.5); break;
-    case 'sink': box(X0, 0, Z0, X1, 0.86, Z1, '#e8e8ec'); box(X0 + 0.1, 0.86, Z0 + 0.05, X1 - 0.1, 0.88, Z1 - 0.05, '#9ac0d8'); col1(0.9); break;
-    case 'plant': box(X0 + 0.1, 0, Z0 + 0.1, X1 - 0.1, 0.5, Z1 - 0.1, '#8a5a3a'); pb.ball(cx, 0.95, cz, (X1 - X0) * 0.55, 0.55, (Z1 - Z0) * 0.55, '#4a8a3a', 1, 0.25); pb.ball(cx, 1.5, cz, (X1 - X0) * 0.38, 0.42, (Z1 - Z0) * 0.38, '#569a44', 1, 0.25); col1(1); break;
-    case 'pooltable': box(X0, 0.74, Z0, X1, 0.86, Z1, '#5a3a24'); box(X0 + 0.15, 0.86, Z0 + 0.15, X1 - 0.15, 0.88, Z1 - 0.15, '#1e6a3a'); box(cx - 0.5, 0, cz - 0.4, cx + 0.5, 0.74, cz + 0.4, '#3a2a1e');
-      for (let i = 0; i < 6; i++) box(X0 + 0.6 + i * 0.2, 0.88, cz - 0.06 + (i % 2) * 0.12, X0 + 0.72 + i * 0.2, 0.98, cz + 0.06 + (i % 2) * 0.12, ['#e8c030', '#2a6ab8', '#c81e1e', '#8a2a8a', '#ff8a2a', '#1a1a1a'][i]);
-      box(X1 - 0.6, 0.88, cz - 0.06, X1 - 0.48, 0.98, cz + 0.06, '#f4f4f4'); col1(0.9); break;
-    case 'bar': box(X0, 0, Z0, X1, 1.1, Z1, '#3a2418'); box(X0 - 0.05, 1.1, Z0 - 0.05, X1 + 0.05, 1.16, Z1 + 0.05, '#c8a040'); for (let i = 0; i < 6; i++) box(X0 + 0.2 + i * 0.4, 1.16, cz - 0.08, X0 + 0.3 + i * 0.4, 1.5, cz + 0.02, ['#3a8a4a', '#8a2a2a', '#c8a040', '#e8e8f0', '#3a3a8a', '#8a5a2a'][i % 6]); col1(1.16); break;
-    case 'trophy': { const horiz = a1 - a0 > b1 - b0; box(X0, 1, Z0, X1, 3, Z1, '#2a1e14');
+      PIECES.safe(F(Math.abs(dx) > Math.abs(dz) ? dx > 0 ? 'e' : 'w' : dz > 0 ? 's' : 'n')); col1(1.1); break; }
+    case 'papers': PIECES.papers(F('s'), { y: on('desk', 'table') ? 0.8 : 0 }); break;
+    case 'duffel': PIECES.duffel(F('s')); break;
+    case 'rug': PIECES.rug(F('s'), { c: col }); break;
+    case 'bulb': pb.ball(cx, H.h - 0.5, cz, 0.09, 0.11, 0.09, glow('#ffe0a0', 2.5), 1); pb.box(cx - 0.01, H.h - 0.4, cz - 0.01, cx + 0.01, H.h, cz + 0.01, '#1a1a1e'); break;
+    case 'desk': PIECES.desk(F()); col1(0.8); break;
+    case 'table': PIECES.table(F('s'), { k: 'home' }); col1(0.8); break;
+    case 'couch': PIECES.couch(F(alongX ? 'n' : 'e'), { c: col }); col1(0.6); break;
+    case 'tv': { const f = F('s'); PIECES.stand(frame(pb, cx - f.W * 0.45, Z0, cx + f.W * 0.45, Z1), { c: '#5a4030' }); PIECES.tvOn(f, { y: 0.55, on: false }); col1(0.5); break; }
+    case 'counter': PIECES.counter(F()); col1(1); break;
+    case 'fridge': PIECES.fridge(F()); col1(1.9); break;
+    case 'board': PIECES.board(F()); break;
+    case 'toilet': PIECES.toilet(F('s')); col1(0.5); break;
+    case 'sink': PIECES.sink(F('s')); col1(0.9); break;
+    case 'plant': PIECES.plant(F('s')); col1(1); break;
+    case 'pooltable': PIECES.pooltable(F('s')); col1(0.9); break;
+    case 'bar': PIECES.homeBar(F()); col1(1.16); break;
+    case 'trophy': { const horiz = a1 - a0 > b1 - b0; PIECES.trophyWall(F(horiz ? (b0 > 0 ? 'n' : 's') : (a0 > 0 ? 'w' : 'e')));
       // filled in from your progress when you walk in (see trophies)
       H.trophyWalls = (H.trophyWalls || []).concat([{ x0: X0, z0: Z0, x1: X1, z1: Z1, horiz }]); break; }
-    case 'gym': box(X0 + 0.6, 0, cz - 0.3, X1 - 0.6, 0.5, cz + 0.3, '#2a2a30'); box(X0 + 0.6, 0.5, cz - 0.35, X1 - 1.2, 0.62, cz + 0.35, '#c81e1e'); box(X0, 0, Z0, X0 + 0.1, 1.6, Z0 + 0.1, '#8a8a90'); box(X0, 0, Z1 - 0.1, X0 + 0.1, 1.6, Z1, '#8a8a90');
-      box(X0 - 0.3, 1.4, Z0 - 0.2, X0 + 0.4, 1.46, Z1 + 0.2, '#c8c8d0'); box(X0 - 0.3, 1.2, Z0 - 0.3, X0 + 0.4, 1.66, Z0 - 0.15, '#1a1a1e'); box(X0 - 0.3, 1.2, Z1 + 0.15, X0 + 0.4, 1.66, Z1 + 0.3, '#1a1a1e'); col1(0.6); break;
-    case 'treadmill': box(X0, 0, Z0, X1, 0.2, Z1, '#2a2a30'); box(X0 + 0.1, 0.2, Z0 + 0.2, X1 - 0.1, 0.22, Z1 - 0.2, '#1a1a1e'); box(X0, 0, Z0, X1, 1.3, Z0 + 0.12, '#3a3a40'); box(X0, 1.2, Z0, X1, 1.3, Z0 + 0.5, '#4a4a54'); col1(0.3); break;
-    case 'weights': box(X0, 0, Z0, X1, 0.9, Z1, '#3a3a40'); for (let i = 0; i < 4; i++) box(X0 + 0.15 + i * (X1 - X0 - 0.3) / 4, 0.9, Z0 + 0.1, X0 + 0.3 + i * (X1 - X0 - 0.3) / 4, 1.1, Z1 - 0.1, '#1a1a1e'); col1(1); break;
-    case 'mirror': box(X0, 0.4, Z0, X1, 2.6, Z1, '#c8d8e8'); break;
-    case 'pool': box(X0 - 0.4, 0, Z0 - 0.4, X1 + 0.4, 0.1, Z1 + 0.4, '#e8e8e0'); box(X0, 0.08, Z0, X1, 0.1, Z1, '#2a9ad8'); box(X0 + 0.4, 0.101, Z0 + 0.4, X1 - 0.4, 0.103, Z1 - 0.4, '#4ab8f0');
+    case 'gym': PIECES.gym(F('s')); col1(0.6); break;
+    case 'treadmill': PIECES.treadmill(F('s')); col1(0.3); break;
+    case 'weights': PIECES.weights(F()); col1(1); break;
+    case 'mirror': PIECES.mirror(F(), { y0: 0.4, y1: 2.6, c: '#dfe4ea' }); break;
+    case 'pool': PIECES.pool(F('s'));
       // the water: you don't walk in, you GO FOR A SWIM from the edge (updateHome keeps you out / in)
       H.pools = (H.pools || []).concat([{ x0: X0, z0: Z0, x1: X1, z1: Z1 }]); break;
-    case 'loungers': for (let z = Z0; z < Z1 - 0.5; z += 1.4) box(X0, 0.3, z, X1, 0.42, z + 1, '#f4f4f0'); break;
-    case 'art': box(X0, 1.4, Z0, X1, 2.8, Z1, '#c8a040'); box(X0 + (alongX ? 0.12 : -0.02), 1.52, Z0 + (alongX ? -0.02 : 0.12), X1 - (alongX ? 0.12 : -0.02), 2.68, Z1 - (alongX ? -0.02 : 0.12), ['#2a4a8a', '#8a2a3a', '#3a6a3a'][Math.floor(Math.abs(a0)) % 3]); break;
-    case 'shelf': box(X0, 0, Z0, X1, 2.4, Z1, '#5a3a24'); for (let y = 0.3; y < 2.3; y += 0.5) for (let z = Z0 + 0.1; z < Z1 - 0.2; z += 0.22) box(X0 - 0.05, y, z, X0 + 0.02, y + 0.36, z + 0.16, ['#8a2a2a', '#2a4a8a', '#c8a040', '#3a6a3a', '#e8e0d0'][Math.floor(z * 7) % 5]); col1(2.4); break;
+    case 'loungers': for (let z = Z0; z < Z1 - 0.5; z += 1.4) PIECES.lounger(frame(pb, X0, z, X1, z + 1, 'e')); break;
+    case 'art': { const k = Math.floor(Math.abs(a0)) % 3; for (const f of alongX ? ['s', 'n'] : ['e', 'w']) { const m = alongX ? cz : cx, q = alongX ? frame(pb, X0, f === 's' ? m : m - 0.1, X1, f === 's' ? m + 0.1 : m, f) : frame(pb, f === 'e' ? m : m - 0.1, Z0, f === 'e' ? m + 0.1 : m, Z1, f); PIECES.painting(q, { k }); } break; }
+    case 'shelf': PIECES.bookcase(F()); col1(2.4); break;
     case 'skyline': {   // the city at night past the glass
       for (let i = 0; i < 26; i++) { const x = -60 + i * 4.6 + (i * 37 % 7), z = -34 - (i * 53 % 23), w = 3 + (i * 31 % 4), hh = 10 + (i * 71 % 40); box(ox + x, -20, oz + z, ox + x + w, hh, oz + z + w, '#0e1220');
         for (let y = -2; y < hh - 2; y += 2.4) for (let q = 0.4; q < w - 0.4; q += 1.1) if ((i + y + q * 3) % 3 < 1.4) box(ox + x + q, y, oz + z + w + 0.01, ox + x + q + 0.5, y + 1, oz + z + w + 0.03, '#ffd88a'); }
@@ -286,12 +281,14 @@ function trophies(H) {
       const it = list[k], u = lead + (Math.floor(i / 2) + 0.5) * 0.9, y = i % 2 ? 1.25 : 2.1, sz = it.kind === 'art' ? 0.36 : 0.3;
       // which way the board faces: into the room (room coords are centered on the home, so the side of 0 tells us)
       const p = w.horiz ? [w.x0 + u, (w.z0 + w.z1) / 2] : [(w.x0 + w.x1) / 2, w.z0 + u], face = w.horiz ? (w.z0 > 0 ? -1 : 1) : (w.x0 - H.ox > 0 ? -1 : 1);
-      const d0 = 0.06 * face, d1 = 0.12 * face;
-      if (w.horiz) { pb.box(p[0] - sz, y, p[1] + Math.min(d0, d1), p[0] + sz, y + sz * 1.6, p[1] + Math.max(d0, d1), it.kind === 'art' ? '#c8a040' : '#3a2a1e'); pb.box(p[0] - sz * 0.7, y + 0.1, p[1] + Math.min(d1, d1 + 0.02 * face), p[0] + sz * 0.7, y + sz * 1.4, p[1] + Math.max(d1, d1 + 0.02 * face), it.col); }
-      else { pb.box(p[0] + Math.min(d0, d1), y, p[1] - sz, p[0] + Math.max(d0, d1), y + sz * 1.6, p[1] + sz, it.kind === 'art' ? '#c8a040' : '#3a2a1e'); pb.box(p[0] + Math.min(d1, d1 + 0.02 * face), y + 0.1, p[1] - sz * 0.7, p[0] + Math.max(d1, d1 + 0.02 * face), y + sz * 1.4, p[1] + sz * 0.7, it.col); }
+      const f = w.horiz ? (face > 0 ? 's' : 'n') : (face > 0 ? 'e' : 'w'), t = 0.14, half = w.horiz ? w.z1 - w.z0 : w.x1 - w.x0, c = (w.horiz ? p[1] : p[0]) + face * half / 2, a = Math.min(c, c + face * t), e = Math.max(c, c + face * t);
+      const F = w.horiz ? frame(pb, p[0] - sz, a, p[0] + sz, e, f) : frame(pb, a, p[1] - sz, e, p[1] + sz, f);
+      if (it.kind === 'art') PIECES.painting(F, { y0: y - 0.02, y1: y + sz * 1.6, k: i, d: 0.04 });
+      else if (it.kind === 'cash') { F.r(0, y, 0, F.W, y + 0.5, 0.05, '#3a2a1e', 0.02); F.r(0.05, y + 0.14, 0.04, F.W - 0.05, y + 0.4, 0.08, it.col, 0.02); F.disc(F.W / 2, y + 0.27, 0.083, 0.08, '#f4f8e8', 14); F.pane(F.W / 2 - 0.015, y + 0.21, F.W / 2 + 0.015, y + 0.33, 0.086, it.col); F.pane(0.14, y + 0.05, F.W - 0.14, y + 0.1, 0.053, '#e8c860'); }
+      else { F.r(0, y, 0, F.W, y + 0.5, 0.05, '#3a2a1e', 0.02); F.disc(F.W / 2, y + 0.3, 0.054, 0.15, it.col, 18); F.disc(F.W / 2, y + 0.3, 0.058, 0.11, '#f8f0d8', 16); F.ball(F.W / 2, y + 0.3, 0.07, 0.06, 0.06, 0.03, it.col, 1); F.pane(0.12, y + 0.05, F.W - 0.12, y + 0.1, 0.053, it.col); }
     }
   }
-  if (pb.p.length) { trophyMesh = new THREE.Mesh(pb.geo(), VC); R.scene.add(trophyMesh); }
+  if (pb.p.length) { trophyMesh = new THREE.Mesh(pb.geo(), VS); R.scene.add(trophyMesh); }
 }
 // your stored cars, parked in the garage spots
 function showCars(H, id) {

@@ -1,6 +1,6 @@
 // Everyone in the city: pedestrians, traffic, parked cars, cops, the rival, gangs.
 // Movement, collisions, AI, shooting, damage, gore, pickups, explosions and Heat.
-import { THREE, R, makePerson, animPerson, setHandsUp, crouch, makeCar, burst, tracer, flash, bloodPool, burnCar, disposeGroup } from './gfx.js';
+import { THREE, R, MB, makePerson, animPerson, setHandsUp, crouch, makeCar, burst, tracer, flash, bloodPool, burnCar, disposeGroup } from './gfx.js';
 import { CITY, pushOut, rayHit, colsNear, groundY, onWalk, inCourt, viaGate, clearOfPosts } from './city.js';
 import { mallOpen, mallCrowd, NBX, NBZ, HALFX, HALFZ, hoodAt, ROAD, PITCH, LANE, roadX, roadZ, hasRoad, allSegs, segDist, hopsTo, nearestCorner, T, CARS, TRAFFIC_TYPES, CAR_COLORS, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, WEAPONS, CRIME, NAMES, ARSENAL_MAX, SILENCED } from './config.js';
 import { G, rand, irand, pick, clamp, dist, dist2, angWrap, angTo } from './state.js';
@@ -507,19 +507,30 @@ function carDies(c) {
 }
 
 // ---------------------------------------------------------------- pickups (cash, envelopes)
-const pickGeo = new THREE.BoxGeometry(0.5, 0.12, 0.3);
-const pickMat = new THREE.MeshLambertMaterial({ color: 0x3aa84a, emissive: 0x1a5a22 });
-const envMat = new THREE.MeshLambertMaterial({ color: 0xe8e0c8, emissive: 0x4a4430 });
+// a strapped stack of bills, or an envelope with the money sticking out. Made on first use
+let pickGeo = null, envGeo = null, pickMat = null;
+function cashMesh(env) {
+  if (!pickMat) {
+    pickMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x24301c });
+    const b = new MB(); for (let i = 0; i < 4; i++) b.round(-0.25 + (i % 2) * 0.012, -0.08 + i * 0.045, -0.13, 0.25 + (i % 2) * 0.012, -0.04 + i * 0.045, 0.13, 0.012, i % 2 ? '#58b45c' : '#4aa452'); b.box(-0.05, -0.085, -0.135, 0.06, 0.105, 0.135, '#f4ecd0'); b.box(-0.2, 0.1, -0.09, -0.07, 0.104, 0.09, '#cfeac4'); b.box(0.08, 0.1, -0.09, 0.22, 0.104, 0.09, '#cfeac4'); pickGeo = b.geo();
+    const e = new MB(); e.round(-0.25, -0.05, -0.15, 0.25, 0.05, 0.15, 0.02, '#e8d8b0'); e.box(-0.18, -0.02, 0.13, 0.18, 0.03, 0.2, '#58b45c'); e.box(-0.22, 0.05, 0.02, 0.22, 0.055, 0.14, '#d4c090'); envGeo = e.geo();
+  }
+  return new THREE.Mesh(env ? envGeo : pickGeo, pickMat);
+}
 export function dropCash(x, z, amt, opt = {}) {
-  const m = new THREE.Mesh(pickGeo, opt.env ? envMat : pickMat); m.position.set(x, 0.4, z); R.scene.add(m);
+  const m = cashMesh(opt.env); m.position.set(x, 0.4, z); R.scene.add(m);
   const p = { x, z, amt, m, t: 0, env: !!opt.env, onPick: opt.onPick || null, label: opt.label || null };
   G.pickups.push(p); return p;
 }
 // a dropped gun: walk over it to put it in your arsenal (up to ARSENAL_MAX). Hot guns can't be fired;
 // sell them to the fence (or your pawn shop), or pay the fence to clean one into a gun you own.
-const gunGeo = new THREE.BoxGeometry(0.62, 0.12, 0.16), gunMat = new THREE.MeshLambertMaterial({ color: 0x2a2a30, emissive: 0x3a3a18 });
+let gunGeo = null, gunMat = null;
+function gunOnGround() {
+  if (!gunGeo) { const b = new MB(); b.round(-0.24, 0, -0.03, 0.28, 0.1, 0.03, 0.015, '#50545e'); b.round(0.28, 0.03, -0.018, 0.34, 0.07, 0.018, 0.01, '#8a909c'); b.round(-0.22, -0.18, -0.028, -0.08, 0.03, 0.028, 0.02, '#3a3a42'); b.round(-0.06, -0.06, -0.01, 0.06, -0.04, 0.01, 0.005, '#50545e'); b.round(0.04, -0.06, -0.01, 0.06, 0.01, 0.01, 0.005, '#50545e'); gunGeo = b.geo(); gunMat = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x3a3a18 }); }
+  return new THREE.Mesh(gunGeo, gunMat);
+}
 export function dropGun(x, z, type) {
-  const m = new THREE.Mesh(gunGeo, gunMat); m.position.set(x, 0.4, z); R.scene.add(m);
+  const m = gunOnGround(); m.position.set(x, 0.4, z); R.scene.add(m);
   const p = { x, z, amt: 0, m, t: 0, gun: type,
     take: () => {
       const a = G.save.arsenal = G.save.arsenal || [];

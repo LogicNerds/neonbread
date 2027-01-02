@@ -1,7 +1,8 @@
 // LA SIERRA FASHION CENTER, inside: the concourse (shoppers, mall cops, a food court) and the seven shops off it, each with
 // its own door and a quick fade. Leaving a shop puts you back in the concourse (enterRoom's opt.sub).
 // Jobs: THE TAIL, CLOSING TIME, BLACK FRIDAY, THE WEEKEND TAKE. Street opportunities: shoplifter, bags in a car (opps.js runs them).
-import { THREE, R, MB, VC, signTex } from './gfx.js';
+import { THREE, R, MB, VS, signTex } from './gfx.js';
+import { frame, frameAt, PIECES, glow, shade, tube, lathe } from './furniture.js';
 import { CITY, rayHit, addCol } from './city.js';
 import { G, dist, dist2, rand, irand, pick, fmt$, angWrap, angTo } from './state.js';
 import { NAMES, BUSINESSES, ROB_BIZ, isGun, mallOpen, mallCrowd } from './config.js';
@@ -27,6 +28,15 @@ const SHOP = {
 };
 const CABS = [['CHONX \'26', '/chonx26/'], ['YEET THE BABY', '/yeet/'], ['BODY THE KAREN', '/karen/'], ['GRANDMA THEFT AUTOMATIC', '/gta/'], ['CHONX: CHEEKY OPS', '/cheekyops/'], ['CHONX FIVE O', '/fiveo/'], ['PED X-ING', '/pedxing/']];
 const CAB_AT = [[-9.9, -6.9], [-7.7, -6.9], [-5.5, -6.9], [-3.3, -6.9], [-1.1, -6.9], [1.1, -6.9], [-10.9, -2.6]];
+// what's on show in a shop window: (u, k) = where, and the how-manyth
+function window1(F, id, u, k) {
+  const c = pick(['#d83a4a', '#3a6ac8', '#e8c030', '#2a9a6a', '#f0f0f0', '#8a4ac8']), y = 0.48, v = 0.2;
+  if (id === 'clothes' || id === 'deptstore') {   // a mannequin
+    F.tube(u, y, v, u, y + 0.04, v, 0.09, '#c8ced6', 12); F.tube(u, y, v, u, y + 0.5, v, 0.014, '#c8ced6', 5); F.r(u - 0.1, y + 0.42, v - 0.06, u + 0.1, y + 0.9, v + 0.06, shade(c, 0.6), 0.05); F.r(u - 0.16, y + 0.86, v - 0.08, u + 0.16, y + 1.42, v + 0.08, c, 0.07); for (const s of [-1, 1]) F.r(u + s * 0.2 - 0.045, y + 0.9, v - 0.05, u + s * 0.2 + 0.045, y + 1.38, v + 0.05, c, 0.04); F.tube(u, y + 1.4, v, u, y + 1.5, v, 0.035, '#f0e6d8', 7); F.ball(u, y + 1.62, v, 0.1, 0.13, 0.09, '#f0e6d8', 1);
+  } else if (id === 'electronics') { const f = frameAt(F, u, v, 0.74, 0.16); F.r(u - 0.3, y, v - 0.08, u + 0.3, y + 0.5, v + 0.08, '#f4f6fa', 0.03); PIECES.tvOn(f, { y: y + 0.5, on: true }); }
+  else if (id === 'pretzel') { for (const q of [0, 0.5, 1]) { F.r(u - 0.32, y + q, v - 0.08, u + 0.32, y + q + 0.04, v + 0.08, '#8a5a34', 0.01); for (const s of [-0.18, 0.04, 0.24]) for (const [a, e] of [[-0.04, 0.09], [0.04, 0.09], [0, 0.17]]) F.ball(u + s + a, y + q + e, v, 0.05, 0.045, 0.035, '#c8843a', 1); } }
+  else { F.r(u - 0.24, y, v - 0.08, u + 0.24, y + 0.3 + (k % 2) * 0.35, v + 0.08, '#f4f0e8', 0.03); const t = y + 0.3 + (k % 2) * 0.35; F.r(u - 0.16, t, v - 0.06, u + 0.16, t + 0.5, v + 0.06, c, 0.04); F.pane(u - 0.1, t + 0.14, u + 0.1, t + 0.36, v + 0.063, '#ffffff'); }
+}
 Object.assign(ROOMS, {
   mall: {
     ox: MO[0], oz: MO[1], w: 44, d: 26, h: 7, cam: 4.6, get crowd() { return mallCrowd(hour())[0]; }, mall: true, name: 'FASHION CENTER', wall: '#ece2d0', trim: '#b88a5a', floor: '#f4ece0', back: 'bare', inner: [], noRob: true, noRegister: true, noCounter: true,
@@ -38,22 +48,26 @@ Object.assign(ROOMS, {
     office: [-18.5, 8.9], booth: [-19.2, 6.4],
     build(pb, ox, oz) {
       // the fountain in the middle
-      for (const [r, h, c] of [[2.6, 0.55, '#c8bca8'], [2.3, 0.6, '#4ab0d8'], [0.9, 1.3, '#c8bca8'], [0.7, 1.34, '#6ac8e8'], [0.18, 2.4, '#d8f0ff']]) { pb.box(ox - r, 0, oz - r * 0.72, ox + r, h, oz + r * 0.72, c); pb.box(ox - r * 0.72, 0, oz - r, ox + r * 0.72, h + 0.002, oz + r, c); }
+      lathe(pb, ox, oz, [[2.6, 0], [2.6, 0.5], [2.66, 0.52], [2.66, 0.6], [2.3, 0.6], [2.3, 0.4]], '#e6dac4', 28); lathe(pb, ox, oz, [[2.3, 0.5], [0.02, 0.51]], '#5abfe4', 28); lathe(pb, ox, oz, [[0.34, 0.4], [0.26, 1.1], [1.1, 1.32], [1.14, 1.42], [1.0, 1.42], [0.9, 1.34]], '#e6dac4', 20); lathe(pb, ox, oz, [[1.0, 1.38], [0.02, 1.39]], '#7ad4f2', 20); lathe(pb, ox, oz, [[0.16, 1.34], [0.12, 1.85], [0.5, 1.98], [0.52, 2.05], [0.02, 2.06]], '#e6dac4', 16);
+      for (let k = 0; k < 12; k++) { const a = k / 12 * 6.283, c = Math.cos(a), q = Math.sin(a); tube(pb, [ox + c * 0.5, 2.02, oz + q * 0.5], [ox + c * 0.72, 1.42, oz + q * 0.72], 0.018, '#dff6ff', 4, 0.03); tube(pb, [ox + c * 1.1, 1.4, oz + q * 1.1], [ox + c * 1.42, 0.52, oz + q * 1.42], 0.025, '#dff6ff', 4, 0.045); }
       addCol(ox - 2.6, oz - 1.9, ox + 2.6, oz + 1.9, 1.3); addCol(ox - 1.9, oz - 2.6, ox + 1.9, oz + 2.6, 1.3);
       // storefronts: a lit window each side of a doorway, and a sign over it
       for (const id in SHOP) {
         const S = SHOP[id], along = S.a === 0, n = S.x < 0 || along ? 1 : -1, X = ox + S.x, Z = oz + S.z, w = S.w / 2;
         const bx = (a0, y0, a1, y1, t, col) => along ? pb.box(X + a0, y0, Z, X + a1, y1, Z + t, col) : pb.box(Math.min(X, X + n * t), y0, Z + a0, Math.max(X, X + n * t), y1, Z + a1, col);
-        bx(-w, 0, w, 4.9, 0.1, '#3a3430'); bx(-w + 0.25, 0.5, -1.05, 3.1, 0.13, S.glow); bx(1.05, 0.5, w - 0.25, 3.1, 0.13, S.glow); bx(-0.9, 0, 0.9, 3.1, 0.13, '#15120f'); bx(-0.75, 0, 0.75, 2.95, 0.14, '#4a4034');
-        for (let k = 0; k < 4; k++) { const a = (k < 2 ? -w + 0.5 : 1.3) + (k % 2) * (w - 1.6) * 0.5; bx(a, 0.5, a + 0.45, 1.5 + (k % 3) * 0.3, 0.16, pick(['#c83a4a', '#3a6ac8', '#e8c030', '#2a8a5a', '#f0f0f0', '#8a4ac8'])); }
+        const F = along ? frame(pb, X - w, Z, X + w, Z + 0.3, 's') : frame(pb, n > 0 ? X : X - 0.3, Z - w, n > 0 ? X + 0.3 : X, Z + w, n > 0 ? 'e' : 'w'), m0 = F.W / 2; void bx;
+        F.r(0, 0, 0, F.W, 4.9, 0.1, '#4a423c', 0.03); F.r(0, 3.2, 0.06, F.W, 3.34, 0.2, '#d8c8a8', 0.02); for (const u of [0, F.W - 0.22]) F.r(u, 0, 0.05, u + 0.22, 4.9, 0.2, '#e8dcc4', 0.03);
+        for (const [a, e] of [[0.32, m0 - 1.1], [m0 + 1.1, F.W - 0.32]]) { if (e - a < 0.4) continue; F.r(a - 0.06, 0.3, 0.08, e + 0.06, 3.14, 0.13, '#d8dce2', 0.015); F.pane(a, 0.5, e, 3.08, 0.133, glow(S.glow, 1.25)); F.r(a - 0.06, 0.06, 0.08, e + 0.06, 0.48, 0.28, '#5e5248', 0.02);
+          for (let k = 0, c = Math.max(1, Math.floor((e - a) / 0.85)); k < c; k++) window1(F, id, a + (e - a) * (k + 0.5) / c, k); }
+        F.r(m0 - 0.96, 0, 0.06, m0 + 0.96, 3.12, 0.13, '#d8dce2', 0.02); F.pane(m0 - 0.86, 0.02, m0 + 0.86, 2.5, 0.133, glow('#e8d8b0', 0.9)); F.pane(m0 - 0.86, 2.6, m0 + 0.86, 3.04, 0.133, glow(S.glow, 1.1)); F.x(m0 - 0.03, 0.02, 0.13, m0 + 0.03, 2.5, 0.15, '#d8dce2'); for (const q of [-0.12, 0.12]) F.tube(m0 + q, 0.9, 0.18, m0 + q, 1.5, 0.18, 0.018, '#8a9098', 6);
         const sw = Math.min(S.w - 0.4, 7), m = new THREE.Mesh(new THREE.PlaneGeometry(sw, sw / 5.4), new THREE.MeshBasicMaterial({ map: signTex(S.sign, S.bg, S.fg, 5.4) }));
-        m.position.set(along ? X : X + n * 0.16, 4, along ? Z + 0.16 : Z); m.rotation.y = S.a; R.scene.add(m);
+        m.position.set(along ? X : X + n * 0.19, 4.1, along ? Z + 0.19 : Z); m.rotation.y = S.a; R.scene.add(m); F.r(m0 - sw / 2 - 0.06, 4.1 - sw / 10.8 - 0.06, 0.06, m0 + sw / 2 + 0.06, 4.1 + sw / 10.8 + 0.06, 0.18, S.bg, 0.02);
       }
       // skylights: daylight by day, dark after closing (openRoom sets the color)
       this.sky = new THREE.MeshBasicMaterial({ color: 0xd6ebfa }); const sb = new MB(); for (const x of [-15, -5, 5, 15]) sb.box(ox + x - 3.6, 6.9, oz - 9, ox + x + 3.6, 6.96, oz + 9, '#ffffff', 0, 'b'); R.scene.add(new THREE.Mesh(sb.geo(), this.sky));
       for (const x of [-15, -5, 5, 15]) for (const z of [-4.5, 0, 4.5]) pb.box(ox + x - 3.6, 6.8, oz + z - 0.06, ox + x + 3.6, 6.9, oz + z + 0.06, '#b8b0a0');
       const s2 = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 0.6), new THREE.MeshBasicMaterial({ map: signTex('MALL OFFICE', '#1a1a1e', '#ffffff', 5.3) })); s2.position.set(ox - 18.5, 2.9, oz + 12.9); s2.rotation.y = Math.PI; R.scene.add(s2);
-      pb.box(ox - 19.2, 0, oz + 12.9, ox - 17.8, 2.4, oz + 13, '#5a4432');
+      { const F = frame(pb, ox - 19.2, oz + 12.88, ox - 17.8, oz + 13, 'n'); F.r(-0.1, 0, 0, F.W + 0.1, 2.5, 0.08, '#e8dcc4', 0.02); F.r(0, 0, 0.02, F.W, 2.4, 0.11, '#7a5234', 0.02); for (const [a, e] of [[0.2, 1], [1.2, 2.2]]) F.r(0.2, a, 0.08, F.W - 0.2, e, 0.125, '#8c6242', 0.015); F.ball(F.W - 0.12, 1.1, 0.15, 0.045, 0.045, 0.045, '#e8c860', 1); }
       pb.box(ox + 8.4, 0.004, oz + 2.4, ox + 20.4, 0.012, oz + 10.4, '#d8b88a');   // food court floor
     },
   },
@@ -178,7 +192,7 @@ const clearLot = (x, z, r) => { for (const c of G.cars.slice()) if (c.lot && dis
 const mallDoor = () => CITY.places.mall;
 const atDoor = () => !G.inside && !G.player.car && near(mallDoor().x, mallDoor().z, 3.4);
 const SEC = () => ({ gender: 'm', skin: pick(['#f1c9a5', '#c68a5e', '#7a4a2a', '#e0ac82']), hair: 'short', hairCol: '#1a1410', shirt: '#5a6a5a', pants: '#2a302a', hat: 'cap', capCol: '#3a443a' });
-function bagOn(p, col) { const b = new MB(); b.box(-0.2, -0.95, -0.12, 0.2, -0.62, 0.14, col || '#2a5a3a'); b.box(-0.06, -0.62, -0.02, 0.06, -0.56, 0.02, '#1a1a1e'); const m = new THREE.Mesh(b.geo(), VC); p.m.holdL.add(m); return m; }
+function bagOn(p, col) { const b = new MB(); b.round(-0.2, -0.97, -0.1, 0.2, -0.68, 0.12, 0.05, col || '#2a5a3a'); for (const z of [-0.05, 0.07]) { tube(b, [-0.12, -0.7, z], [-0.05, -0.61, 0.01], 0.012, '#1a1a1e', 5); tube(b, [0.12, -0.7, z], [0.05, -0.61, 0.01], 0.012, '#1a1a1e', 5); } const m = new THREE.Mesh(b.geo(), VS); p.m.holdL.add(m); return m; }
 
 // ---------------------------------------------------------------- THE TAIL (small)
 // Somebody's carrying a bag that isn't his. Follow him through the crowd without getting made, then take it off him in the lot.
@@ -299,7 +313,7 @@ function nightShop(M, q) {
 // ---------------------------------------------------------------- BLACK FRIDAY (big)
 // Everybody in La Sierra is fighting over the same TVs. Grab them one at a time and get them out the loading dock before
 // security shows up. You're slower with a TV, and people will rip it out of your hands. You can hit them back.
-function tvMesh() { const b = new MB(); b.box(-0.62, 0, -0.14, 0.62, 0.8, 0.14, '#b08a5a'); b.box(-0.55, 0.08, 0.14, 0.55, 0.72, 0.15, '#1a2a4a'); b.box(-0.62, 0.34, -0.145, 0.62, 0.44, 0.145, '#e03a2a'); return new THREE.Mesh(b.geo(), VC); }
+function tvMesh() { const b = new MB(), F = frame(b, -0.62, -0.14, 0.62, 0.14); F.r(0, 0, 0, F.W, 0.8, F.D, '#c89a64', 0.025); F.pane(0.1, 0.1, 1.14, 0.7, F.D + 0.003, '#f4ead4'); F.r(0.16, 0.17, F.D - 0.01, 0.98, 0.64, F.D + 0.006, '#16171b', 0.01); F.pane(0.19, 0.2, 0.95, 0.61, F.D + 0.009, glow('#3a8ae8', 1.2)); F.x(-0.003, 0.36, -0.003, F.W + 0.003, 0.42, F.D + 0.003, '#e0482e'); F.pane(1.0, 0.5, 1.12, 0.66, F.D + 0.006, '#e0482e'); return new THREE.Mesh(b.geo(), VS); }
 const friday = {
   id: 'friday', giver: 'fixer',
   brief: () => [['fixer', pick(['Black Friday at Harlow\'s. Doorbusters. I got a van at the loading dock and zero receipts.', 'You ever see a grown man bite somebody over a TV? You\'re about to. Get me as many as you can.'])]],

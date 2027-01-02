@@ -119,6 +119,7 @@ const mix = (a, b, k, w, wc) => cA.setHex(a).lerp(cB.setHex(b), k).lerp(cW.setHe
 let lastK = 1, lastW = 0;
 const relight = () => { if (G.inside) setInside(true, R.dimRoom); else setDaylight(lastK, lastW); };
 export function setDaylight(k, warm = 0) {
+  if (R.camera.far !== R.lv.far) { R.camera.far = R.lv.far; R.camera.updateProjectionMatrix(); }
   lastK = k; lastW = warm; G.dayK = k; G.night = k < 0.35; R.indoors = false;
   const S = R.sky.userData, U = S.mat.uniforms, [f0, f1] = R.lv.fog;
   const f = mix(0x141b30, 0xe4dccb, k, warm * 0.75, 0xe89a62);
@@ -231,7 +232,7 @@ export function buildTextures() {
 // interiors: bright, no city fog
 export function setInside(on, dim) {
   if (!on) { const [k, w] = dayOf(G.save ? G.save.clock || 8 : 8); setDaylight(k, w); return; }
-  R.indoors = true; R.dimRoom = dim; R.sky.visible = false;
+  R.indoors = true; R.dimRoom = dim; if (R.camera.far !== 110) { R.camera.far = 110; R.camera.updateProjectionMatrix(); } R.sky.visible = false;   // (other rooms sit not far off, so don't draw that far)
   R.scene.fog.color.setHex(0x14120e); R.scene.background.setHex(0x14120e);
   R.scene.fog.near = 30; R.scene.fog.far = 90;
   R.hemi.intensity = dim ? 2 : 2.6; R.hemi.color.setHex(0xfff6e8); R.hemi.groundColor.setHex(0xd0c4b0); R.sun.intensity = dim ? 1.3 : 1.7; R.sun.color.setHex(0xfff4e2);

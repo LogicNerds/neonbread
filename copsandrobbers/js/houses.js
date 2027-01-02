@@ -1,7 +1,8 @@
 // Home invasions: NIGHT CREEP, HOME INVASION, WRONG HOUSE (street jobs) and NOBODY'S HOME (a street opportunity).
 // They happen in the houses of La Sierra and the hillside homes of Canyon Crest (front doors: CITY.porches).
 // The rooms (house, villa, trap) are in interior.js. Only grown-ups live in these houses. Ever.
-import { THREE, R, MB, VC } from './gfx.js';
+import { THREE, R, MB, VS } from './gfx.js';
+import { frame, PIECES, glow, tube } from './furniture.js';
 import { CITY, rayHit } from './city.js';
 import { G, dist, dist2, rand, irand, pick, fmt$, angWrap, angTo } from './state.js';
 import { NAMES, hoodAt, HOOD_NAME, isGun, WEAPONS } from './config.js';
@@ -23,15 +24,15 @@ export const roomFor = P => hoodAt(P.x, P.z) === 'hills' ? 'villa' : 'house';
 
 // ---------------------------------------------------------------- things worth taking: a little model you see, gone once it's yours
 function itemMesh(t) {
-  const b = new MB(), B = (...a) => b.box(...a);
-  if (t === 'tv') { B(-0.75, 0.05, -0.04, 0.75, 0.9, 0.04, '#141418'); B(-0.7, 0.1, 0.04, 0.7, 0.85, 0.05, '#2a3a5a'); B(-0.25, 0, -0.12, 0.25, 0.05, 0.12, '#141418'); }
-  if (t === 'laptop') { B(-0.25, 0, -0.16, 0.25, 0.03, 0.16, '#a8acb4'); B(-0.25, 0.03, -0.18, 0.25, 0.36, -0.15, '#3a3e46'); B(-0.22, 0.06, -0.15, 0.22, 0.33, -0.145, '#6ac8ff'); }
-  if (t === 'jewels') { B(-0.2, 0, -0.14, 0.2, 0.16, 0.14, '#7a3a24'); B(-0.17, 0.16, -0.11, 0.17, 0.19, 0.11, '#e8c030'); B(-0.1, 0.19, -0.05, 0.0, 0.25, 0.05, '#e8f0ff'); B(0.04, 0.19, 0, 0.1, 0.24, 0.06, '#d84a8a'); }
-  if (t === 'wallet') { B(-0.12, 0, -0.09, 0.12, 0.05, 0.09, '#4a2a18'); B(-0.07, 0.05, -0.05, 0.1, 0.07, 0.05, '#4aa84a'); }
-  if (t === 'jar') { B(-0.13, 0, -0.13, 0.13, 0.28, 0.13, '#e8d8b0'); B(-0.15, 0.28, -0.15, 0.15, 0.34, 0.15, '#c83a2a'); B(-0.05, 0.34, -0.04, 0.06, 0.42, 0.04, '#4aa84a'); }
-  if (t === 'watch') { B(-0.09, 0, -0.09, 0.09, 0.08, 0.09, '#1a1a1e'); B(-0.07, 0.08, -0.03, 0.07, 0.15, 0.03, '#e8c030'); }
-  if (t === 'painting') { B(-0.8, 0, -0.03, 0.8, 1.1, 0.03, '#c8a040'); B(-0.7, 0.1, 0.03, 0.7, 1, 0.04, '#2a5a7a'); B(-0.7, 0.1, 0.04, 0.7, 0.4, 0.045, '#d8a04a'); B(0.1, 0.55, 0.04, 0.45, 0.85, 0.045, '#f0d060'); }
-  return new THREE.Mesh(b.geo(), VC);
+  const b = new MB(), F = (w, d) => frame(b, -w / 2, -d / 2, w / 2, d / 2);
+  if (t === 'tv') PIECES.tvOn(F(1.5, 0.3), { y: 0, on: false });
+  if (t === 'laptop') PIECES.laptop(F(0.5, 0.36), { y: 0 });
+  if (t === 'painting') PIECES.painting(F(1.6, 0.06), { y0: 0, y1: 1.1, k: 1, d: 0.04 });
+  if (t === 'jewels') { const f = F(0.4, 0.28); f.r(0, 0, 0, 0.4, 0.14, 0.28, '#8a4a2e', 0.03); f.lean(0, 0.4, 0.02, 0.14, -0.06, 0.36, 0.03, '#8a4a2e'); f.r(0.03, 0.12, 0.03, 0.37, 0.15, 0.25, '#7a1a3a', 0.01); for (let i = 0; i < 9; i++) f.ball(0.08 + (i % 5) * 0.06, 0.165, 0.08 + (i % 3) * 0.06, 0.02, 0.02, 0.02, glow(['#ffe06a', '#e8f4ff', '#ff6ab0'][i % 3], 1.5), 0); }
+  if (t === 'wallet') { const f = F(0.24, 0.18); f.r(0, 0, 0, 0.24, 0.04, 0.18, '#6a3e24', 0.018); f.x(0.04, 0.012, 0.03, 0.22, 0.03, 0.2, '#5ab05a'); f.x(0.02, 0.04, 0.03, 0.1, 0.045, 0.09, '#2a6ab8'); }
+  if (t === 'jar') { tube(b, [0, 0, 0], [0, 0.26, 0], 0.12, '#cfe0d8', 14); tube(b, [0, 0.02, 0], [0, 0.17, 0], 0.123, '#5ab05a', 14); tube(b, [0, 0.26, 0], [0, 0.33, 0], 0.13, '#d8402e', 14); b.box(-0.07, 0.17, 0.115, 0.07, 0.24, 0.13, '#fff8e0'); }
+  if (t === 'watch') { const f = F(0.18, 0.18); f.r(0, 0, 0, 0.18, 0.06, 0.18, '#2a2a30', 0.02); tube(b, [0, 0.1, -0.02], [0, 0.1, 0.02], 0.055, '#e8c030', 16); tube(b, [0, 0.1, 0.02], [0, 0.1, 0.024], 0.044, '#fff8e8', 14); b.round(-0.022, 0.05, -0.02, 0.022, 0.15, 0.0, 0.01, '#e8c030'); }
+  return new THREE.Mesh(b.geo(), VS);
 }
 // put out whatever hasn't been taken yet (list: M.items = [{t, got}])
 function putOut(rm, list) {
@@ -278,8 +279,8 @@ function enterWrong(M) {
       for (let i = 0; i < n; i++) { const q = at(rm, rm.crew[i]), g = roomPed('gang', q[0], q[1], GANG_LOOK(), { weapon: i === 3 ? 'smg' : 'pistol', cash: irand(50, 200), state: 'stand' }); g.enemy = true; g.sentry = true; g.blind = true; g.aggro = false; g.home = q; g.homeA = rand(-3, 3); g.hp = g.hpMax = 50; M.crew.push(g); }
       M.smark = inMark(...at(rm, rm.stash));
       // what's on the table: bricks of cash and bags
-      const b = new MB(), [tx, tz] = rm.stashTop; for (let i = 0; i < 7; i++) { const x = tx - 0.8 + (i % 4) * 0.5, z = tz - 0.25 + (i > 3 ? 0.45 : 0); b.box(x, 0.8, z, x + 0.36, 0.94 + (i % 3) * 0.08, z + 0.22, i % 2 ? '#4aa84a' : '#e8e8e8'); }
-      const m = new THREE.Mesh(b.geo(), VC); m.position.set(rm.ox, 0, rm.oz); R.scene.add(m); G.inside.extra = (G.inside.extra || []).concat(m); M.stashM = [m];
+      const b = new MB(), [tx, tz] = rm.stashTop; for (let i = 0; i < 7; i++) { const x = tx - 0.8 + (i % 4) * 0.5, z = tz - 0.25 + (i > 3 ? 0.45 : 0), h = 0.94 + (i % 3) * 0.08; b.round(x, 0.8, z, x + 0.36, h, z + 0.22, 0.05, i % 2 ? '#5ab05a' : '#f4f0e6'); b.box(x + 0.15, 0.8, z - 0.003, x + 0.21, h + 0.003, z + 0.223, i % 2 ? '#3a7a3a' : '#c8a860'); }
+      const m = new THREE.Mesh(b.geo(), VS); m.position.set(rm.ox, 0, rm.oz); R.scene.add(m); G.inside.extra = (G.inside.extra || []).concat(m); M.stashM = [m];
     },
     onExit: () => {
       M.in = false; dropMark(M.smark); M.smark = null;

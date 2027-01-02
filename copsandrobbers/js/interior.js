@@ -2,7 +2,9 @@
 // Corner stores have a clerk and customers; bigger places add armed security guards.
 // The clerk can hit the alarm or pull a shotgun, customers run / cower / play hero, and you can
 // rob the register, the shelves and the customers.
-import { THREE, R, MB, VC, TEX, tileTex, setInside, setHandsUp } from './gfx.js';
+import { THREE, R, MB, VS, TEX, tileTex, setInside, setHandsUp } from './gfx.js';
+import { frame, faceOf, PIECES, shopCounter, register, backShelf, aisle, cooler, oven, prepTable, crates, shopWindow, glow, shade, tube } from './furniture.js';
+import { homeTex } from './home.js';
 import { addCol, pushOut, rayHit } from './city.js';
 import { G, rand, irand, pick, clamp, dist, dist2, angWrap, angTo, fmt$ } from './state.js';
 import { NAMES, SKINS, HAIR_COLS, BUSINESSES, FOOD, HOSPITAL_PRICE, ROB_BIZ, isGun } from './config.js';
@@ -346,173 +348,107 @@ export const ROOMS = {
 export const ROB_PAY = { store: [200, 480], pharmacy: [600, 1100], laundromat: [300, 650], carwash: [500, 950], pizza: [400, 800], taco: [250, 550], diner: [450, 900], bank: [3000, 6000], pawn: [1200, 2500], autobody: [1500, 3000], golf: [2500, 5000], nightclub: [4000, 8000] };
 for (const k in ROB_BIZ) ROB_PAY[k] = ROB_BIZ[k].rob;
 const ROOM_H = 4;
+// what's underfoot (and its color). Everywhere else has the checkered tile
+const FLOORS = { mansion: ['wood', '#a87850'], house: ['wood'], villa: ['wood'], trap: ['wood'], golf: ['carpet', '#4a7a58'], cardroom: ['carpet', '#8a3038'], nightclub: ['concrete', '#4a4458'], tattoo: ['concrete', '#77727c'], arcade: ['carpet'], theater: ['carpet'], sportsbar: ['wood', '#9a6a48'], stash: ['concrete', '#a8a498'], bank: ['marble', '#e8e0d0'], jewelry: ['marble', '#f0ecf4'], nails: ['wood', '#d8b8a0'], sneakers: ['wood', '#d0a878'], barber: ['tile', '#ffffff'], clothes: ['wood'], liquor: ['wood', '#a8886a'], pawn: ['carpet', '#7a7468'], motel: ['carpet', '#8a6a50'], autobody: ['concrete', '#b0aca4'], carwash: ['concrete', '#c8ccd0'], speedwash: ['concrete', '#c8c8c0'], office: ['carpet', '#7a7a80'], deptstore: ['marble'], electronics: ['concrete'], vape: ['concrete'], phones: ['concrete', '#c8ccd8'], gold: ['marble', '#e8dcc0'] };
 export function buildRooms() {
   const floor = new THREE.MeshLambertMaterial({ map: tileTex(), vertexColors: true });
+  const HT = homeTex(), fmat = {}, floorOf = k => { const q = FLOORS[k]; return q ? fmat[q[0]] || (fmat[q[0]] = new THREE.MeshLambertMaterial({ map: HT[q[0]], vertexColors: true })) : floor; };
   const walls = new THREE.MeshLambertMaterial({ map: TEX.wall, vertexColors: true });
   for (const k in ROOMS) {
     const rm = ROOMS[k], ox = rm.ox, oz = rm.oz, hw = rm.w / 2, hd = rm.d / 2, t = 0.3, WALL_H = rm.h || ROOM_H;
     const fb = new MB(), wb = new MB(), pb = new MB();
-    fb.flat(ox - hw, oz - hd, ox + hw, oz + hd, 0, rm.floor || '#ffffff', 2);
+    fb.flat(ox - hw, oz - hd, ox + hw, oz + hd, 0, rm.floor || (FLOORS[k] && FLOORS[k][1]) || '#ffffff', 2);
     // walls (door gap 2.4 wide in the +z wall)
-    const wall = (x0, z0, x1, z1) => { if (rm.inner) { pb.box(x0, 0, z0, x1, WALL_H, z1, rm.wall); pb.box(x0 - 0.02, 0, z0 - 0.02, x1 + 0.02, 0.14, z1 + 0.02, rm.trim || '#f4f0e6'); } else wb.box(x0, 0, z0, x1, WALL_H, z1, rm.wall || (k === 'pharmacy' ? '#e8eef0' : '#f0e0c0'), 4); addCol(x0, z0, x1, z1, WALL_H); };
+    const wall = (x0, z0, x1, z1) => { if (rm.inner) { pb.box(x0, 0, z0, x1, WALL_H, z1, rm.wall); pb.box(x0 - 0.02, 0, z0 - 0.02, x1 + 0.02, 0.14, z1 + 0.02, rm.trim || '#f4f0e6'); } else wb.box(x0, 0, z0, x1, WALL_H, z1, rm.wall || (k === 'pharmacy' ? '#e8eef0' : '#f0e0c0'), 4); if (!rm.inner) pb.box(x0 - 0.025, 0, z0 - 0.025, x1 + 0.025, 0.14, z1 + 0.025, rm.dark ? '#1e1a26' : '#f6f0e4'); addCol(x0, z0, x1, z1, WALL_H); };
     wall(ox - hw - t, oz - hd - t, ox + hw + t, oz - hd);
     wall(ox - hw - t, oz - hd, ox - hw, oz + hd + t);
     wall(ox + hw, oz - hd, ox + hw + t, oz + hd + t);
     wall(ox - hw - t, oz + hd, ox - 1.2, oz + hd + t);
     wall(ox + 1.2, oz + hd, ox + hw + t, oz + hd + t);
+    (rm.inner ? pb : wb).box(ox - 1.2, 2.78, oz + hd, ox + 1.2, WALL_H, oz + hd + t, rm.wall || (k === 'pharmacy' ? '#e8eef0' : '#f0e0c0'), rm.inner ? 0 : 4);   // over the door
     for (const [x0, z0, x1, z1] of rm.inner || []) wall(ox + x0, oz + z0, ox + x1, oz + z1);
     // ceiling with light panels, and a dark doorway
-    pb.box(ox - hw - t, WALL_H, oz - hd - t, ox + hw + t, WALL_H + 0.2, oz + hd + t, '#d8d4c8', 0, 'b');
-    for (let x = -hw + 3; x < hw - 1; x += 5) for (let z = -hd + 2.5; z < hd - 1; z += 4) pb.box(ox + x - 0.9, WALL_H - 0.06, oz + z - 0.3, ox + x + 0.9, WALL_H - 0.01, oz + z + 0.3, '#fffbe8', 0, 'b');
+    pb.box(ox - hw - t, WALL_H, oz - hd - t, ox + hw + t, WALL_H + 0.2, oz + hd + t, rm.dark ? '#8a8494' : glow('#fffaf0', 1.25), 0, 'b');
+    for (let x = -hw + 3; x < hw - 1; x += 5) for (let z = -hd + 2.5; z < hd - 1; z += 4) pb.box(ox + x - 0.9, WALL_H - 0.06, oz + z - 0.3, ox + x + 0.9, WALL_H - 0.01, oz + z + 0.3, glow('#fffbe8', 1.5), 0, 'b');
     pb.box(ox - 1.2, 0, oz + hd + t, ox + 1.2, 2.6, oz + hd + t + 0.05, '#0a0c12', 0, 'n');
     pb.box(ox - 1.4, 2.6, oz + hd - 0.01, ox + 1.4, 2.8, oz + hd + t + 0.02, '#3a3e46');
     // ---- furniture: everything from here on can be smashed (smash.js). The hinge pieces by the counter can't
+    const Fr = (q, x0, z0, x1, z1, f = 's') => frame(q, ox + x0, oz + z0, ox + x1, oz + z1, f);
     const prop = (kind, x0, z0, x1, z1, h, build, solid) => addProp(rm, kind, ox + x0, oz + z0, ox + x1, oz + z1, h, build, solid);
     // cut something long into pieces about `len` long: f(from, to)
     const cut = (a, b, len, f) => { const n = Math.max(1, Math.round((b - a) / len)); for (let i = 0; i < n; i++) f(a + (b - a) * i / n, a + (b - a) * (i + 1) / n); };
     // counter + register (+ a hinge piece so nobody walks behind it)
     const [c0, cz0, c1, cz1] = rm.counter;
-    if (!rm.noCounter) cut(c0, c1, 2, (a, b) => prop('counter', a, cz0, b, cz1, 1.1, q => { q.box(ox + a, 0, oz + cz0, ox + b, 1.05, oz + cz1, '#5a3a24'); q.box(ox + a - 0.01, 1.05, oz + cz0 - 0.02, ox + b + 0.01, 1.12, oz + cz1 + 0.02, '#c8c0b0'); }));
-    if (!rm.noCounter) { pb.box(ox + c1, 0, oz - hd, ox + c1 + 0.4, 1.05, oz + cz1, '#5a3a24'); addCol(ox + c1, oz - hd, ox + c1 + 0.4, oz + cz1, 1.1);
-    pb.box(ox + c0 - 0.4, 0, oz - hd, ox + c0, 1.05, oz + cz1, '#5a3a24'); addCol(ox + c0 - 0.4, oz - hd, ox + c0, oz + cz1, 1.1); }
+    const neon = k === 'nightclub' || k === 'tattoo' || k === 'arcade', cw = neon ? '#4a3a58' : pickOf(k, ['#8a5a36', '#a87448', '#6a4a34', '#b88a5c', '#5a6a7a']), ct = neon ? '#c8b8d8' : '#f0eadc';
+    if (!rm.noCounter) cut(c0, c1, 2, (a, b) => prop('counter', a, cz0, b, cz1, 1.1, q => shopCounter(Fr(q, a, cz0, b, cz1), cw, ct)));
+    if (!rm.noCounter) for (const [a, b] of [[c1, c1 + 0.4], [c0 - 0.4, c0]]) { pb.box(ox + a, 0, oz - hd, ox + b, 1.02, oz + cz1, shade(cw, 0.92)); pb.box(ox + a - 0.02, 1.02, oz - hd, ox + b + 0.02, 1.09, oz + cz1 + 0.02, ct); addCol(ox + a, oz - hd, ox + b, oz + cz1, 1.1); }
     const [rx, rz] = rm.register;
     if (rm.noRegister) { }
-    else if (rm.crates) { for (let i = -2; i <= 2; i++) pb.box(ox + rx + i * 0.5 - 0.2, 1.12, oz + rz - 0.6, ox + rx + i * 0.5 + 0.2, 1.3, oz + rz - 0.2, i % 2 ? '#e8e8e0' : '#4a8a3a'); }
-    else prop('register', rx - 0.35, rz - 0.55, rx + 0.35, rz - 0.15, 1.6, q => { q.box(ox + rx - 0.35, 1.12, oz + rz - 0.55, ox + rx + 0.35, 1.45, oz + rz - 0.15, '#2a2a30'); q.box(ox + rx - 0.25, 1.45, oz + rz - 0.5, ox + rx + 0.25, 1.6, oz + rz - 0.35, '#3a8a5a'); }, false);
+    else if (rm.crates) { for (let i = -2; i <= 2; i++) { const x = ox + rx + i * 0.5; pb.round(x - 0.2, 1.1, oz + rz - 0.6, x + 0.2, 1.3, oz + rz - 0.2, 0.06, i % 2 ? '#f0ece0' : '#5aa04a'); pb.box(x - 0.205, 1.18, oz + rz - 0.605, x + 0.205, 1.22, oz + rz - 0.195, '#c8a860'); } }
+    else prop('register', rx - 0.35, rz - 0.55, rx + 0.35, rz - 0.15, 1.6, q => register(Fr(q, rx - 0.35, rz - 0.55, rx + 0.35, rz - 0.15)), false);
     // back wall behind the counter: shelving, a pizza oven, or a window onto the wash bay
     if (rm.back === 'oven') {
-      prop('oven', c0 + 1, -hd, c0 + 5, -hd + 1.2, 2.4, q => { q.box(ox + c0 + 1, 0, oz - hd, ox + c0 + 5, 2.4, oz - hd + 1.2, '#8a4a2a'); q.box(ox + c0 + 1.8, 0.9, oz - hd + 1.18, ox + c0 + 4.2, 1.7, oz - hd + 1.22, '#ff7a1a', 0, 's'); q.box(ox + c0 + 1, 2.4, oz - hd, ox + c0 + 5, 2.6, oz - hd + 1.2, '#5a2a1a'); });
-      prop('goods', c0 + 6, -hd, c1, -hd + 0.8, 2, q => {
-        q.box(ox + c0 + 6, 0, oz - hd, ox + c1, 0.95, oz - hd + 0.8, '#c8c8cc'); q.box(ox + c0 + 6, 1.6, oz - hd, ox + c1, 1.65, oz - hd + 0.5, '#7a5a3a');
-        for (let x = c0 + 6.2; x < c1 - 0.3; x += 0.7) q.box(ox + x, 1.65, oz - hd + 0.1, ox + x + 0.5, 1.95, oz - hd + 0.4, pick(['#e8c030', '#c81e1e', '#4aa84a']));
-      }, false);
+      prop('oven', c0 + 1, -hd, c0 + 5, -hd + 1.2, 2.4, q => oven(Fr(q, c0 + 1, -hd, c0 + 5, -hd + 1.2)));
+      prop('goods', c0 + 6, -hd, c1, -hd + 0.8, 2, q => prepTable(Fr(q, c0 + 6, -hd, c1, -hd + 0.8), ['#e8c030', '#d8302a', '#5ab04a', '#f0f0f0']), false);
     } else if (rm.back === 'bare') {
     } else if (rm.back === 'none') {
-      pb.box(ox - hw + 2, 1.2, oz - hd + 0.01, ox - hw + 6, 3, oz - hd + 0.05, '#4aa8c8', 0, 's'); pb.box(ox + hw - 6, 1.2, oz - hd + 0.01, ox + hw - 2, 3, oz - hd + 0.05, '#d81e1e', 0, 's');
+      PIECES.painting(Fr(pb, -hw + 2, -hd, -hw + Math.min(6, hw - 0.4), -hd + 0.1), { y0: 1.4, y1: 3.1, k: 0 }); PIECES.painting(Fr(pb, Math.max(hw - 6, 0.4), -hd, hw - 2, -hd + 0.1), { y0: 1.4, y1: 3.1, k: 1 });
     } else if (rm.back === 'window') {
       pb.box(ox - hw + 1, 1, oz - hd + 0.005, ox + hw - 1, 3.2, oz - hd + 0.015, '#26323e', 0, 's');   // the dark wash bay behind the glass
-      cut(-hw + 1, hw - 1, 3, (a, b) => prop('window', a, -hd, b, -hd + 0.1, 3.2, q => { q.box(ox + a + 0.06, 1, oz - hd + 0.02, ox + b - 0.06, 3.2, oz - hd + 0.06, '#7ab8e0', 0, 's'); q.box(ox + b - 0.06, 1, oz - hd + 0.02, ox + b + 0.06, 3.2, oz - hd + 0.09, '#d8d8e0', 0, 'sew'); }, false));
+      cut(-hw + 1, hw - 1, 3, (a, b) => prop('window', a, -hd, b, -hd + 0.1, 3.2, q => { const F = Fr(q, a, -hd, b, -hd + 0.1); F.x(0.05, 1, 0.01, F.W - 0.05, 3.2, 0.03, '#4a7a9a'); for (let i = 0; i < 2; i++) for (let q = 0; q < 7; q++) { const u = F.W * (0.28 + i * 0.44) + (q - 3) * 0.09; F.pane(u - 0.045, 1.0, u + 0.045, 3.2, 0.032 + q * 0.0003, shade(i ? '#d8402e' : '#2a5ac8', q % 2 ? 0.8 : 1.15 - Math.abs(q - 3) * 0.08)); } F.glass(0.05, 1, 0.05, F.W - 0.05, 3.2, 0.06, '#a8e0ff'); for (const u of [0, F.W - 0.05]) F.x(u, 0.94, 0, u + 0.05, 3.26, 0.12, '#e8ecf0'); for (const y of [0.94, 3.2]) F.x(0, y, 0, F.W, y + 0.06, 0.14, '#e8ecf0'); }, false));
     } else {
-      cut(c0, c1, 2.2, (a, b) => prop('goods', a, -hd, b, -hd + 0.5, 2.6, q => {
-        q.box(ox + a, 0, oz - hd, ox + b, 2.6, oz - hd + 0.5, '#7a5a3a');
-        for (let y = 0.5; y < 2.5; y += 0.6) for (let x = a + 0.12; x < b - 0.3; x += 0.45) q.box(ox + x, y, oz - hd + 0.05, ox + x + 0.35, y + 0.32, oz - hd + 0.53, pick(rm.backCols || (k === 'pharmacy' ? ['#e8e8f0', '#d84a4a', '#4a8ad8', '#f0f0f0'] : ['#d84a2a', '#e8c030', '#2a7ad8', '#4aa84a', '#e8e8e8', '#8a2a8a'])));
-      }, false));
+      cut(c0, c1, 2.2, (a, b) => prop('goods', a, -hd, b, -hd + 0.5, 2.6, q => backShelf(Fr(q, a, -hd, b, -hd + 0.5), k, rm.backCols || (k === 'pharmacy' ? ['#f4f4f8', '#d84a4a', '#4a8ad8', '#5ab87a'] : ['#d84a2a', '#e8c030', '#2a7ad8', '#4aa84a', '#f0f0f0', '#8a3a9a'])), false));
     }
-    for (const [a, b] of rm.windows || []) prop('window', a, -hd, b, -hd + 0.1, 2.5, q => { q.box(ox + a, 1.1, oz - hd + 0.01, ox + b, 2.5, oz - hd + 0.03, '#e8e4dc'); q.box(ox + a + 0.08, 1.18, oz - hd + 0.03, (ox + a + ox + b) / 2 - 0.04, 2.42, oz - hd + 0.05, '#2a3c58'); q.box((ox + a + ox + b) / 2 + 0.04, 1.18, oz - hd + 0.03, ox + b - 0.08, 2.42, oz - hd + 0.05, '#2a3c58'); }, false);
+    for (const [a, b] of rm.windows || []) prop('window', a, -hd, b, -hd + 0.1, 2.5, q => shopWindow(Fr(q, a, -hd, b, -hd + 0.1), 1.1, 2.5), false);
     // aisle shelves with products (or wooden crate stacks)
     for (const [x0, z0, x1, z1] of rm.shelves) {
       const long = z1 - z0 >= x1 - x0;
-      if (rm.crates) { cut(z0, z1, 1.1, (a, b) => prop('crates', x0, a, x1, b, 1.8, q => { for (let y = 0; y < 2; y += 0.9) q.box(ox + x0, y, oz + a, ox + x1, y + 0.86, oz + b - 0.04, pick(['#8a6a3a', '#7a5a2e', '#9a7a44'])); })); continue; }
-      const piece = (ax, az, bx, bz) => prop('shelf', ax, az, bx, bz, 1.8, q => {
-        q.box(ox + ax, 0, oz + az, ox + bx, 1.8, oz + bz, '#8a8a90');
-        const L = long ? bz - az : bx - ax;
-        for (let y = 0.25; y < 1.7; y += 0.5) for (let t = 0.1; t < L - 0.25; t += 0.42) for (const sd of [0, 1]) {
-          const col = pick(['#d84a2a', '#e8c030', '#2a7ad8', '#4aa84a', '#e8e8e8', '#c86ad8', '#ff8a2a', '#3ad8c8']);
-          if (long) { const X = sd ? bx : ax; q.box(ox + X - 0.07, y, oz + az + t, ox + X + 0.07, y + 0.3, oz + az + t + 0.32, col); } else { const Z = sd ? bz : az; q.box(ox + ax + t, y, oz + Z - 0.07, ox + ax + t + 0.32, y + 0.3, oz + Z + 0.07, col); }
-        }
-      });
+      if (rm.crates) { cut(z0, z1, 1.1, (a, b) => prop('crates', x0, a, x1, b, 1.8, q => crates(Fr(q, x0, a + 0.02, x1, b - 0.02)))); continue; }
+      const sf = faceOf(x0, z0, x1, z1, -hw, -hd, hw, hd);
+      const piece = (ax, az, bx, bz) => prop('shelf', ax, az, bx, bz, 1.8, q => aisle(Fr(q, ax, az, bx, bz, sf), k, rm.backCols && k !== 'store' ? rm.backCols : ['#d84a2a', '#e8c030', '#2a7ad8', '#4aa84a', '#f0f0f0', '#c86ad8', '#ff8a2a', '#3ad8c8']));
       if (long) cut(z0, z1, 1.7, (a, b) => piece(x0, a, x1, b)); else cut(x0, x1, 1.7, (a, b) => piece(a, z0, b, z1));
     }
     // the office safe
-    if (rm.safe) { const sx = ox + rm.safe[0], sz = oz + rm.safe[1]; pb.box(sx - 0.6, 0, sz - 0.5, sx + 0.6, 1.2, sz + 0.5, '#4a4e56'); pb.box(sx - 0.15, 0.5, sz + 0.5, sx + 0.15, 0.7, sz + 0.56, '#c8c8d0'); addCol(sx - 0.6, sz - 0.5, sx + 0.6, sz + 0.5, 1.2); }
-    if (rm.art) for (const [ax, az] of rm.art) { const X = ox + ax, Z = oz + az; pb.box(X - 1, 1.2, Z, X + 1, 2.6, Z + 0.08, '#c8a040'); pb.box(X - 0.85, 1.35, Z + 0.08, X + 0.85, 2.45, Z + 0.1, pick(['#2a4a8a', '#8a2a3a', '#3a6a3a'])); pb.box(X - 0.4, 1.6, Z + 0.1, X + 0.3, 2.1, Z + 0.11, '#e8c070'); }
+    if (rm.safe) { const sx = ox + rm.safe[0], sz = oz + rm.safe[1]; PIECES.safe(frame(pb, sx - 0.6, sz - 0.5, sx + 0.6, sz + 0.5)); addCol(sx - 0.6, sz - 0.5, sx + 0.6, sz + 0.5, 1.2); }
+    if (rm.art) for (const [ax, az] of rm.art) PIECES.painting(Fr(pb, ax - 1, az, ax + 1, az + 0.1), { y0: 1.2, y1: 2.6, k: Math.round(Math.abs(ax)) });
     // the store's back office door, behind the counter on the right
-    if (k === 'store') { pb.box(ox + 4.6, 0, oz - hd + 0.01, ox + 6.2, 2.4, oz - hd + 0.08, '#6a4a2a'); pb.box(ox + 5.8, 1.1, oz - hd + 0.08, ox + 5.95, 1.25, oz - hd + 0.14, '#e8c030'); }
+    if (k === 'store') { const F = Fr(pb, 4.6, -hd, 6.2, -hd + 0.1); F.r(-0.1, 0, 0, F.W + 0.1, 2.52, 0.06, '#efe6d4', 0.02); F.r(0, 0, 0.02, F.W, 2.4, 0.1, '#8a5c38', 0.02); for (const [a, e] of [[0.2, 1.0], [1.2, 2.2]]) F.r(0.2, a, 0.06, F.W - 0.2, e, 0.115, '#9c6a42', 0.015); F.ball(F.W - 0.12, 1.1, 0.15, 0.045, 0.045, 0.045, '#e8c860', 1); }
     // the bank vault: a big steel door in the back corner
-    if (rm.vault) { const vx = ox + rm.vault[0], vz = oz - hd; pb.box(vx - 1.4, 0, vz, vx + 1.4, 2.8, vz + 0.3, '#8a8e96'); pb.box(vx - 0.5, 0.9, vz + 0.3, vx + 0.5, 1.9, vz + 0.42, '#c8ccd4'); pb.box(vx - 0.1, 1.3, vz + 0.42, vx + 0.1, 1.5, vz + 0.5, '#3a3a40'); addCol(vx - 1.4, vz, vx + 1.4, vz + 0.3, 2.8); }
+    if (rm.vault) { const vx = ox + rm.vault[0], vz = oz - hd; const F = frame(pb, vx - 1.4, vz, vx + 1.4, vz + 0.3); F.r(0, 0, 0, 2.8, 2.9, 0.2, '#6a707c', 0.05); tube(pb, [vx, 1.4, vz + 0.1], [vx, 1.4, vz + 0.34], 1.2, '#b8bec8', 32); tube(pb, [vx, 1.4, vz + 0.34], [vx, 1.4, vz + 0.38], 0.95, '#d4d9e0', 32); for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; tube(pb, [vx + Math.cos(a) * 1.07, 1.4 + Math.sin(a) * 1.07, vz + 0.33], [vx + Math.cos(a) * 1.07, 1.4 + Math.sin(a) * 1.07, vz + 0.37], 0.05, '#7a808c', 8); } for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283 + 0.3, X = vx + Math.cos(a) * 0.42, Y = 1.4 + Math.sin(a) * 0.42; tube(pb, [vx, 1.4, vz + 0.46], [X, Y, vz + 0.46], 0.03, '#e0c070', 7); pb.ball(X, Y, vz + 0.46, 0.055, 0.055, 0.055, '#e0c070', 1); } tube(pb, [vx, 1.4, vz + 0.36], [vx, 1.4, vz + 0.52], 0.1, '#e0c070', 12); addCol(vx - 1.4, vz, vx + 1.4, vz + 0.3, 2.8); }
     // a FOR SALE board by the door (businesses)
-    if (BUSINESSES[k]) { const sx = ox + hw - 1.6, sz = oz + hd - 1.4; pb.box(sx - 0.06, 0, sz - 0.06, sx + 0.06, 1.3, sz + 0.06, '#3a3a40'); pb.box(sx - 0.6, 1.3, sz - 0.05, sx + 0.6, 2, sz + 0.05, '#2a6aff'); pb.box(sx - 0.45, 1.5, sz + 0.05, sx + 0.45, 1.8, sz + 0.08, '#ffffff'); addCol(sx - 0.2, sz - 0.2, sx + 0.2, sz + 0.2, 1.3); }
+    if (BUSINESSES[k]) { const sx = ox + hw - 1.6, sz = oz + hd - 1.4; pb.box(sx - 0.06, 0, sz - 0.06, sx + 0.06, 1.3, sz + 0.06, '#3a3a40'); pb.round(sx - 0.6, 1.3, sz - 0.05, sx + 0.6, 2, sz + 0.05, 0.04, '#2a6aff'); pb.box(sx - 0.5, 1.4, sz + 0.05, sx + 0.5, 1.9, sz + 0.056, '#ffffff'); for (const y of [1.48, 1.62, 1.76]) pb.box(sx - (y > 1.7 ? 0.36 : 0.28), y, sz + 0.056, sx + (y > 1.7 ? 0.36 : 0.28), y + 0.06, sz + 0.06, '#2a6aff'); addCol(sx - 0.2, sz - 0.2, sx + 0.2, sz + 0.2, 1.3); }
     if (rm.build) rm.build(pb, ox, oz);
     // washers, tables, chairs, vending machines
     for (const [x0, z0, x1, z1, type] of rm.fixtures || []) {
-      const long = z1 - z0 >= x1 - x0, one = (ax, az, bx, bz) => { const F = FIX[type]; prop(type, ax, az, bx, bz, F[0], q => fixture(q, ox, oz, ax, az, bx, bz, type), F[1]); };
-      if (!FIX[type]) { fixture(pb, ox, oz, x0, z0, x1, z1, type); if (type === 'felt') addCol(ox + x0, oz + z0, ox + x1, oz + z1, 0.84); }   // the dance floor and the poker table stay put
+      const long = z1 - z0 >= x1 - x0, f = faceOf(x0, z0, x1, z1, -hw, -hd, hw, hd, DFLT[type] && DFLT[type](x1 - x0 > z1 - z0)), one = (ax, az, bx, bz) => { const F = FIX[type]; prop(type, ax, az, bx, bz, F[0], q => fixture(Fr(q, ax, az, bx, bz, ALWAYS[type] || f), type, k), F[1]); };
+      if (!FIX[type]) { fixture(Fr(pb, x0, z0, x1, z1), type, k); if (type === 'felt') addCol(ox + x0, oz + z0, ox + x1, oz + z1, 0.84); }   // the dance floor and the poker table stay put
       else if (FIX[type][2]) { if (long) cut(z0, z1, FIX[type][2], (a, b) => one(x0, a, x1, b)); else cut(x0, x1, FIX[type][2], (a, b) => one(a, z0, b, z1)); }
       else one(x0, z0, x1, z1);
     }
     // a drinks cooler in the store
-    if (k === 'store') cut(4.8, 7.9, 1.6, (a, b) => prop('cooler', a, -hd + 0.1, b, -hd + 1, 2.3, q => { q.box(ox + a, 0, oz - hd + 0.1, ox + b, 2.3, oz - hd + 1.0, '#c8d8e8'); q.box(ox + a + 0.08, 0.2, oz - hd + 1.0, ox + b - 0.08, 2.2, oz - hd + 1.02, '#6a9ac8'); }));
-    const fm = new THREE.Mesh(fb.geo(), floor), pm = new THREE.Mesh(pb.geo(), VC); fm.receiveShadow = pm.receiveShadow = true; R.scene.add(fm, pm); if (!wb.empty) R.scene.add(new THREE.Mesh(wb.geo(), walls));
+    if (k === 'store') cut(4.8, 7.9, 1.6, (a, b) => prop('cooler', a, -hd + 0.1, b, -hd + 1, 2.3, q => cooler(Fr(q, a, -hd + 0.1, b, -hd + 1))));
+    const fm = new THREE.Mesh(fb.geo(), floorOf(k)), pm = new THREE.Mesh(pb.geo(), VS); fm.receiveShadow = pm.receiveShadow = true; R.scene.add(fm, pm); if (!wb.empty) R.scene.add(new THREE.Mesh(wb.geo(), walls));
   }
 }
 
 // how each kind of fixture is made breakable: [height, do you bump into it, cut into pieces about this long]
 const FIX = { cabinet: [1.9, true], rack: [1.5, true], bench: [0.5, true], planter: [0.8, true], kiosk: [1.1, true], booth: [2.1, true], kitchen2: [1.1, true], felt2: [0.9, true], bed: [0.6, true], dresser: [0.85, true], kitchen: [0.95, true, 1.6], fridge: [1.9, true], stand: [0.55, true], washer: [1.1, true, 0.95], table: [0.8, true], chairs: [0.6, true, 1.6], case: [1.15, true], couch: [0.6, true], barber: [0.7, true], mirror: [2.4, false, 1.7], art: [2.6, false], tv: [3.3, false], vending: [2, true] };
-function fixture(pb, ox, oz, x0, z0, x1, z1, type) {
-  const X0 = ox + x0, Z0 = oz + z0, X1 = ox + x1, Z1 = oz + z1, alongX = x1 - x0 > z1 - z0;
-  if (type === 'washer') {
-    pb.box(X0, 0, Z0, X1, 1.1, Z1, '#e8e8ec');
-    // a round-ish dark door on each machine, on both long faces
-    const n = Math.max(1, Math.round((alongX ? x1 - x0 : z1 - z0) / 0.95));
-    for (let i = 0; i < n; i++) {
-      const t0 = (alongX ? x0 : z0) + (i + 0.2) * (alongX ? x1 - x0 : z1 - z0) / n, t1 = t0 + 0.6 * (alongX ? x1 - x0 : z1 - z0) / n;
-      if (alongX) { pb.box(ox + t0, 0.3, Z1, ox + t1, 0.9, Z1 + 0.03, '#2a3040'); pb.box(ox + t0, 0.3, Z0 - 0.03, ox + t1, 0.9, Z0, '#2a3040'); }
-      else { pb.box(X0 - 0.03, 0.3, oz + t0, X0, 0.9, oz + t1, '#2a3040'); pb.box(X1, 0.3, oz + t0, X1 + 0.03, 0.9, oz + t1, '#2a3040'); }
-    }
-  } else if (type === 'table') {
-    pb.box(X0, 0.72, Z0, X1, 0.8, Z1, '#c83a2a');
-    for (const [lx, lz] of [[X0 + 0.15, Z0 + 0.15], [X1 - 0.25, Z0 + 0.15], [X0 + 0.15, Z1 - 0.25], [X1 - 0.25, Z1 - 0.25]]) pb.box(lx, 0, lz, lx + 0.1, 0.72, lz + 0.1, '#3a3a40');
-  } else if (type === 'chairs') {
-    pb.box(X0, 0, Z0, X1, 0.5, Z1, '#2a5a9a'); pb.box(alongX ? X0 : X0, 0.5, alongX ? Z0 : Z0, alongX ? X1 : X0 + 0.15, 1.1, alongX ? Z0 + 0.15 : Z1, '#2a5a9a');
-  } else if (type === 'floor') {   // a lit dance floor: checkered tiles, no collider
-    for (let x = x0; x < x1 - 0.01; x += 1) for (let z = z0; z < z1 - 0.01; z += 1) pb.box(ox + x, 0.005, oz + z, ox + x + 0.98, 0.03, oz + z + 0.98, pick(['#ff3ad8', '#3ad8ff', '#e8c030', '#7a3aff']));
-  } else if (type === 'case') {   // a glass jewelry case: dark base, glass top, sparkly things inside
-    pb.box(X0, 0, Z0, X1, 0.8, Z1, '#2a2a34'); pb.box(X0 + 0.05, 0.8, Z0 + 0.05, X1 - 0.05, 1.15, Z1 - 0.05, '#bfe6ff');
-    for (let x = X0 + 0.2; x < X1 - 0.15; x += 0.35) for (let z = Z0 + 0.2; z < Z1 - 0.15; z += 0.45) pb.box(x, 1.15, z, x + 0.12, 1.22, z + 0.12, pick(['#e8c030', '#e8e8f0', '#d84aa8', '#4ad8e8']));
-  } else if (type === 'felt') {   // the poker table
-    pb.box(X0, 0.72, Z0, X1, 0.82, Z1, '#5a3a24'); pb.box(X0 + 0.15, 0.82, Z0 + 0.15, X1 - 0.15, 0.84, Z1 - 0.15, '#1e6a3a');
-    pb.box((X0 + X1) / 2 - 0.3, 0.84, (Z0 + Z1) / 2 - 0.2, (X0 + X1) / 2 + 0.3, 0.96, (Z0 + Z1) / 2 + 0.2, '#3a8a4a');
-    pb.box((X0 + X1) / 2 - 0.4, 0, (Z0 + Z1) / 2 - 0.4, (X0 + X1) / 2 + 0.4, 0.72, (Z0 + Z1) / 2 + 0.4, '#3a2a1e');
-  } else if (type === 'couch') {
-    pb.box(X0, 0, Z0, X1, 0.5, Z1, '#7a2a2a'); pb.box(X0, 0.5, alongX ? Z1 - 0.25 : Z0, X1, 1.0, Z1, '#6a2222');
-  } else if (type === 'barber') {   // a barber chair: chrome base, red seat, a back
-    const cx = (X0 + X1) / 2, cz = (Z0 + Z1) / 2;
-    pb.box(cx - 0.25, 0, cz - 0.25, cx + 0.25, 0.45, cz + 0.25, '#c8ccd4'); pb.box(X0 + 0.1, 0.45, Z0 + 0.1, X1 - 0.1, 0.7, Z1 - 0.1, '#c81e1e');
-    pb.box(X0 + 0.1, 0.7, Z0 + 0.1, X0 + 0.25, 1.5, Z1 - 0.1, '#a81818');
-  } else if (type === 'mirror') {   // wall mirror (no collider)
-    pb.box(X0, 1.1, Z0, X1, 2.4, Z1 + 0.04, '#bfd6e6');
-  } else if (type === 'art') {   // flash art on the wall (no collider)
-    pb.box(X0, 1.2, Z0, X1, 2.6, Z1 + 0.04, pick(['#e8dcc0', '#f0e8d0']));
-    for (let i = 0; i < 6; i++) { const u = Math.random(), v = Math.random(); const x = X0 + (X1 - X0) * u, z = Z0 + (Z1 - Z0) * u, y = 1.35 + v * 1.05; pb.box(x - 0.12, y, z - 0.12, x + 0.12, y + 0.24, z + 0.12, pick(['#c81e1e', '#1a1a1a', '#3a7ad8', '#2a8a3a'])); }
-  } else if (type === 'tv') {   // a wall TV with the game on (no collider)
-    pb.box(X0, 2, Z0, X1, 3.3, Z1 + 0.04, '#1a1a1e');
-    const hx = (X1 - X0) > (Z1 - Z0);
-    if (hx) pb.box(X0 + 0.1, 2.1, Z1 + 0.04, X1 - 0.1, 3.2, Z1 + 0.06, '#3a9a3a'); else pb.box(X0 - 0.02, 2.1, Z0 + 0.1, X1 + 0.02, 3.2, Z1 - 0.1, '#3a9a3a');
-  } else if (type === 'bed') {   // headboard against the back wall
-    pb.box(X0, 0, Z0, X1, 0.32, Z1, '#5a3a24'); pb.box(X0 + 0.05, 0.32, Z0 + 0.1, X1 - 0.05, 0.56, Z1 - 0.05, '#e8e4dc'); pb.box(X0, 0.32, Z0, X1, 1.2, Z0 + 0.1, '#4a2e1c');
-    pb.box(X0 + 0.02, 0.5, Z0 + 1.1, X1 - 0.02, 0.6, Z1, pick(['#4a5a8a', '#7a4a5a', '#4a6a5a'])); for (const t of [0.12, 0.55]) pb.box(X0 + (X1 - X0) * t, 0.56, Z0 + 0.2, X0 + (X1 - X0) * (t + 0.34), 0.68, Z0 + 0.75, '#ffffff');
-  } else if (type === 'dresser') {
-    pb.box(X0, 0, Z0, X1, 0.85, Z1, '#7a5232'); for (const y of [0.12, 0.38, 0.62]) { if (alongX) pb.box(X0 + 0.06, y, Z1, X1 - 0.06, y + 0.18, Z1 + 0.03, '#8e6440'); else pb.box(X1, y, Z0 + 0.06, X1 + 0.03, y + 0.18, Z1 - 0.06, '#8e6440'); }
-  } else if (type === 'kitchen') {   // cupboards along a side wall, doors facing into the room
-    pb.box(X0 + 0.05, 0, Z0, X1, 0.88, Z1, '#d8d4c8'); pb.box(X0, 0.88, Z0, X1, 0.95, Z1, '#5a5a60'); pb.box(X0 + 0.02, 0.15, Z0 + 0.08, X0 + 0.05, 0.8, Z1 - 0.08, '#c4bfb0'); pb.box(X0 + 0.45, 1.6, Z0, X1, 2.3, Z1, '#d8d4c8');
-  } else if (type === 'fridge') {
-    pb.box(X0, 0, Z0, X1, 1.9, Z1, '#c8ccd2'); pb.box(X0 - 0.02, 0.68, Z0, X0, 0.71, Z1, '#6a6e76'); pb.box(X0 - 0.06, 0.85, Z0 + 0.12, X0, 1.5, Z0 + 0.18, '#8a8e96');
-  } else if (type === 'stand') {   // the TV stand
-    pb.box(X0, 0, Z0, X1, 0.55, Z1, '#4a3424'); pb.box(X0 + 0.1, 0.12, Z1, (X0 + X1) / 2 - 0.05, 0.45, Z1 + 0.03, '#5e4430'); pb.box((X0 + X1) / 2 + 0.05, 0.12, Z1, X1 - 0.1, 0.45, Z1 + 0.03, '#5e4430');
-  } else if (type === 'cabinet') {   // an arcade cabinet, screen facing into the room
-    const c = pick(['#ff3a8a', '#3a8aff', '#8a3aff', '#ffb02a', '#2ad88a']), front = X1 - X0 > 1.05 || Z1 - Z0 < 1.05;
-    pb.box(X0, 0, Z0, X1, 1.9, Z1, '#1a1626');
-    if (front) { pb.box(X0, 1.62, Z1, X1, 1.88, Z1 + 0.06, c); pb.box(X0 + 0.12, 1.02, Z1, X1 - 0.12, 1.56, Z1 + 0.03, '#6ae0ff'); pb.box(X0 + 0.3, 1.1, Z1 + 0.03, X1 - 0.5, 1.3, Z1 + 0.04, c); pb.box(X0, 0.82, Z1, X1, 0.94, Z1 + 0.28, '#2a2438'); pb.box(X0 + 0.2, 0.94, Z1 + 0.1, X0 + 0.26, 1.06, Z1 + 0.16, '#e03a3a'); pb.box(X1 - 0.4, 0.94, Z1 + 0.1, X1 - 0.3, 0.97, Z1 + 0.2, '#ffe04a'); }
-    else { pb.box(X1, 1.62, Z0, X1 + 0.06, 1.88, Z1, c); pb.box(X1, 1.02, Z0 + 0.12, X1 + 0.03, 1.56, Z1 - 0.12, '#6ae0ff'); pb.box(X1, 0.82, Z0, X1 + 0.28, 0.94, Z1, '#2a2438'); pb.box(X1 + 0.1, 0.94, Z0 + 0.2, X1 + 0.16, 1.06, Z0 + 0.26, '#e03a3a'); }
-  } else if (type === 'rack') {   // clothes on a rail
-    pb.box(X0, 1.36, (Z0 + Z1) / 2 - 0.03, X1, 1.42, (Z0 + Z1) / 2 + 0.03, '#8a8e96'); for (const x of [X0, X1 - 0.06]) pb.box(x, 0, Z0 + 0.2, x + 0.06, 1.42, Z1 - 0.2, '#8a8e96');
-    for (let x = X0 + 0.14; x < X1 - 0.2; x += 0.2) pb.box(x, 0.45 + Math.random() * 0.25, Z0 + 0.12, x + 0.12, 1.36, Z1 - 0.12, pick(['#2a4a7a', '#8a2a3a', '#e8e4da', '#3a5a3a', '#1a1a1e', '#c8a070', '#6a4a8a']));
-  } else if (type === 'bench') {
-    pb.box(X0, 0.38, Z0, X1, 0.48, Z1, '#a87444'); for (const x of [X0 + 0.15, X1 - 0.27]) pb.box(x, 0, Z0 + 0.08, x + 0.12, 0.38, Z1 - 0.08, '#3a3a40');
-  } else if (type === 'planter') {
-    pb.box(X0, 0, Z0, X1, 0.6, Z1, '#8a6a4a'); { const x = (X0 + X1) / 2, z = (Z0 + Z1) / 2, r = (X1 - X0) / 2; pb.ball(x, 0.75, z, r * 0.95, 0.4, r * 0.95, '#4a8a3a', 1, 0.2); pb.ball(x, 1.35, z, r * 0.7, 0.65, r * 0.7, '#569a44', 1, 0.2); }
-  } else if (type === 'kiosk') {   // a little cart selling phone cases and sunglasses
-    pb.box(X0, 0, Z0, X1, 1, Z1, '#5a4a7a'); pb.box(X0 - 0.05, 1, Z0 - 0.05, X1 + 0.05, 1.08, Z1 + 0.05, '#e8e0f0'); for (const [x, z] of [[X0, Z0], [X1 - 0.08, Z0], [X0, Z1 - 0.08], [X1 - 0.08, Z1 - 0.08]]) pb.box(x, 1.08, z, x + 0.08, 2.3, z + 0.08, '#c8c8d0'); pb.box(X0 - 0.15, 2.3, Z0 - 0.15, X1 + 0.15, 2.5, Z1 + 0.15, pick(['#e03a6a', '#2a9ad8']));
-    for (let x = X0 + 0.15; x < X1 - 0.2; x += 0.32) for (let z = Z0 + 0.15; z < Z1 - 0.2; z += 0.4) pb.box(x, 1.08, z, x + 0.2, 1.2 + Math.random() * 0.25, z + 0.24, pick(['#ff5ac8', '#5ad8ff', '#ffe04a', '#1a1a1e', '#8aff6a']));
-  } else if (type === 'booth') {   // the photo booth
-    pb.box(X0, 0, Z0, X1, 2.1, Z1, '#c82a3a'); pb.box(X1, 0.5, Z0 + 0.25, X1 + 0.03, 1.95, Z0 + 1.15, '#2a1a3a'); pb.box(X1, 1.2, Z0 + 1.35, X1 + 0.03, 1.9, Z1 - 0.15, '#ffe8b0'); pb.box(X0, 2.1, Z0, X1 + 0.05, 2.4, Z1, '#ffe04a');
-  } else if (type === 'kitchen2') {   // the mall office desk
-    pb.box(X0, 0, Z0, X1, 1, Z1, '#7a5a3a'); pb.box(X0 - 0.04, 1, Z0 - 0.04, X1 + 0.04, 1.08, Z1 + 0.04, '#e8e0d0');
-  } else if (type === 'felt2') {   // air hockey
-    pb.box(X0, 0.5, Z0, X1, 0.86, Z1, '#2a3a8a'); pb.box(X0 + 0.08, 0.86, Z0 + 0.08, X1 - 0.08, 0.9, Z1 - 0.08, '#e8f4ff'); pb.box((X0 + X1) / 2 - 0.03, 0.9, Z0 + 0.08, (X0 + X1) / 2 + 0.03, 0.91, Z1 - 0.08, '#e03a3a'); for (const x of [X0 + 0.1, X1 - 0.3]) pb.box(x, 0, Z0 + 0.15, x + 0.2, 0.5, Z1 - 0.15, '#1a1a2a');
-  } else if (type === 'vending') {
-    pb.box(X0, 0, Z0, X1, 2, Z1, '#c82a2a'); pb.box(X0 - 0.03, 0.8, Z0 + 0.15, X0, 1.85, Z1 - 0.15, '#9ad8ff');
-  }
+// which way a piece faces when it isn't against a wall (long = it runs east-west), and the ones that always face the same way
+const DFLT = { couch: long => long ? 'n' : 'e', chairs: long => long ? 's' : 'e', kitchen: () => 'w', fridge: () => 'w', stand: () => 's', dresser: long => long ? 's' : 'e' };
+const ALWAYS = { bed: 's', table: 's', felt2: 's', bench: 's', rack: 's', kiosk: 's', planter: 's' };
+const pickOf = (k, l) => l[[...k].reduce((n, c) => n + c.charCodeAt(0), 0) % l.length];   // the same pick every time for a room
+function fixture(F, type, k) {
+  if (type === 'floor') {   // a lit dance floor, no collider
+    for (let u = 0; u < F.W - 0.01; u++) for (let v = 0; v < F.D - 0.01; v++) { F.x(u, 0.004, v, u + 1, 0.02, v + 1, '#1a1420'); F.r(u + 0.03, 0.01, v + 0.03, u + 0.97, 0.04, v + 0.97, glow(pick(['#ff3ad8', '#3ad8ff', '#f0c030', '#7a3aff', '#3aff9a']), rand(0.7, 1.9)), 0.015); }
+  } else if (type === 'washer' && F.D > 1.1) {   // two rows back to back
+    const p = F.A(0, 0, 0), q = F.A(F.W, 0, F.D), x0 = Math.min(p[0], q[0]), x1 = Math.max(p[0], q[0]), z0 = Math.min(p[2], q[2]), z1 = Math.max(p[2], q[2]), m = (z0 + z1) / 2;
+    PIECES.washer(frame(F.b, x0, m, x1, z1, 's')); PIECES.washer(frame(F.b, x0, z0, x1, m, 'n'));
+  } else if (type === 'couch') PIECES.couch(F, { c: pickOf(k, ['#8a3434', '#3f5f8a', '#4a6a4a', '#9a6a3a', '#5a4a7a']) });
+  else if (type === 'chairs') PIECES.chairs(F, { c: pickOf(k, ['#2f6ab0', '#c8503a', '#3a8a6a', '#d89a3a', '#5a5f6a']) });
+  else if (type === 'felt') PIECES.poker(F); else if (type === 'felt2') PIECES.airHockey(F); else if (type === 'tv') PIECES.wallTv(F);
+  else if (type === 'art') { if (k === 'tattoo') PIECES.flash(F); else PIECES.painting(F, { y0: 1.2, y1: 2.6, k: irand(0, 2), d: 0.05 }); }
+  else if (type === 'kitchen') { PIECES.kitchen(F); PIECES.stoveTop(F, F.W * 0.5); } else if (type === 'kitchen2') PIECES.desk(F, { h: 1.08, closed: true });
+  else if (type === 'vending') PIECES.vending(F, { k }); else if (type === 'table') PIECES.table(F, { k }); else PIECES[type](F);
 }
 
 // ---------------------------------------------------------------- entering / leaving

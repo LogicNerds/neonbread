@@ -1,6 +1,7 @@
 // The player: on foot and driving, the camera, aiming and shooting, and everything you can
 // do with ACTION (get in cars, mug, rob stores, sell product, the safe house, the garage, the chop shop).
-import { THREE, R, MB, VC, makePerson, animPerson, paintCar, disposeGroup, burst } from './gfx.js';
+import { THREE, R, MB, VS, makePerson, animPerson, paintCar, disposeGroup, burst } from './gfx.js';
+import { tube } from './furniture.js';
 import { CITY, pushOut, rayHit, groundY, areaName } from './city.js';
 import { hpMax, G, clamp, dist, dist2, angWrap, angTo, rand, irand, pick, fmt$ } from './state.js';
 import { In } from './input.js';
@@ -41,10 +42,11 @@ export function buildPlayerModel() {
 // a bat, crowbar or sledgehammer, held at the grip: it runs on from the arm, tipped forward
 function toolMesh(k) {
   const b = new MB();
-  if (k === 'bat') { b.box(-0.025, -0.34, -0.025, 0.025, 0.1, 0.025, '#2a2a2e'); b.box(-0.035, -0.6, -0.035, 0.035, -0.34, 0.035, '#c89a5a'); b.box(-0.055, -0.95, -0.055, 0.055, -0.6, 0.055, '#d8aa66'); b.box(-0.04, 0.1, -0.04, 0.04, 0.13, 0.04, '#c89a5a'); }
-  if (k === 'crowbar') { b.box(-0.025, -0.78, -0.025, 0.025, 0.12, 0.025, '#b02a1e'); b.box(-0.025, -0.82, -0.025, 0.025, -0.76, 0.14, '#b02a1e'); b.box(-0.03, -0.92, 0.1, 0.03, -0.78, 0.14, '#c8c8cc'); b.box(-0.03, 0.12, -0.06, 0.03, 0.16, 0.03, '#c8c8cc'); }
-  if (k === 'sledge') { b.box(-0.03, -0.95, -0.03, 0.03, 0.16, 0.03, '#a8763a'); b.box(-0.09, -1.1, -0.2, 0.09, -0.92, 0.2, '#4a4e56'); b.box(-0.1, -1.11, 0.16, 0.1, -0.91, 0.21, '#8a8e96'); b.box(-0.1, -1.11, -0.21, 0.1, -0.91, -0.16, '#8a8e96'); }
-  const m = new THREE.Mesh(b.geo(), VC); m.position.set(0, -0.6, 0.02); m.rotation.x = k === 'sledge' ? -1.15 : -0.75; return m;
+  const T = (y0, y1, r0, r1, c, K = 8) => tube(b, [0, y0, 0], [0, y1, 0], r0, c, K, r1);
+  if (k === 'bat') { T(0.13, 0.1, 0.04, 0.042, '#c8945a'); T(0.1, -0.24, 0.026, 0.026, '#2c2c32'); T(-0.24, -0.55, 0.026, 0.046, '#d8a466', 10); T(-0.55, -0.9, 0.046, 0.06, '#e0b074', 12); T(-0.9, -0.95, 0.06, 0.04, '#e0b074', 12); T(-0.6, -0.63, 0.0515, 0.0525, '#a83a2a', 12); }
+  if (k === 'crowbar') { T(0.12, -0.8, 0.022, 0.022, '#d0382a', 6); tube(b, [0, -0.8, 0], [0, -0.88, 0.07], 0.022, '#d0382a', 6); tube(b, [0, -0.88, 0.07], [0, -0.83, 0.15], 0.022, '#d0382a', 6); b.round(-0.032, -0.84, 0.13, 0.032, -0.77, 0.17, 0.01, '#d4d8de'); b.round(-0.032, 0.12, -0.05, 0.032, 0.15, 0.03, 0.01, '#d4d8de'); }
+  if (k === 'sledge') { T(0.16, -1.1, 0.026, 0.03, '#b88448'); T(0.14, -0.1, 0.031, 0.031, '#2c2c32'); b.round(-0.085, -1.1, -0.17, 0.085, -0.92, 0.17, 0.03, '#565b66'); for (const s of [-1, 1]) tube(b, [0, -1.01, s * 0.14], [0, -1.01, s * 0.22], 0.088, '#a8aeb8', 10, 0.098); }
+  const m = new THREE.Mesh(b.geo(), VS); m.position.set(0, -0.6, 0.02); m.rotation.x = k === 'sledge' ? -1.15 : -0.75; return m;
 }
 export function ownedWeapons() { return WEAPON_ORDER.filter(k => k === 'fists' || (k === 'bottle' ? (G.save.bottles || 0) > 0 : G.save.weapons[k] && G.save.weapons[k].own)); }
 function bestWeapon() { const o = ownedWeapons(); for (const k of ['pistol', 'smg', 'shotgun']) if (o.includes(k) && G.save.weapons[k].ammo > 0) return k; return 'fists'; }
