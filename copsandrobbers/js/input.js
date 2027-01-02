@@ -53,8 +53,18 @@ export function initInput() {
     if (!In.locked) return;
     In.lookX += e.movementX * 0.0032; In.lookY += e.movementY * 0.0028;
   });
+  // a finger on the game screen itself (the phone buttons are hidden while you play with a controller): on the minimap it
+  // opens the map, whatever you're playing with. Anywhere else it brings the phone buttons back; the controller takes over
+  // again on its next press. preventDefault stops the browser's fake mouse click, which would grab the pointer.
+  cv.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'touch') return;
+    e.preventDefault(); Snd.unlock(); G.tapT = performance.now();
+    if (G.mode !== 'play') return;
+    const mh = G.hud && G.hud.mapHit;
+    if (mh && Math.hypot(e.clientX - mh.x, e.clientY - mh.y) < mh.r + 10) { edge.map = true; return; }
+    setDev('touch');
+  });
   cv.addEventListener('mousedown', e => {
-    if (G.dev === 'touch' && e.pointerType === 'touch') return;
     setDev('key'); Snd.unlock();
     if (G.mode !== 'play') return;
     const mh = G.hud && G.hud.mapHit;   // clicking the minimap (mouse not locked yet) opens the full map

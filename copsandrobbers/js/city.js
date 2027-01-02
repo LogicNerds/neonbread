@@ -297,17 +297,118 @@ function buildMountain(x0, z0, x1, z1, props) {
   for (let k = 0; k < 60; k++) { const q = P[irand(1, nx - 1)][irand(1, nz - 1)], r = rand(0.4, 1.5); props.box(q[0] - r, q[1] - 1, q[2] - r, q[0] + r, q[1] + r, q[2] + r, pick(['#a8987a', '#988a6c', '#b4a486', '#5e6a3a'])); }
   addCol(x0, z0, x1, z1, 20);
 }
-// a Mission-style hotel: cream walls, arches, bell tower, tile roofs
+// ---- Mission-style parts, for the hotel
+// A flat face of a building you can cut arches into. (x, z) = the middle of its foot, n = which way it faces [nx, nz].
+// Points are given as (u = along the wall, left to right from outside; y = up; d = out from the wall).
+function face(x, z, n) {
+  const r = [n[1], -n[0]], P = (u, y, d = 0) => [x + r[0] * u + n[0] * d, y, z + r[1] * u + n[1] * d], N = [n[0], 0, n[1]], col = {};
+  const C = c => c instanceof THREE.Color ? c : (col[c] = col[c] || new THREE.Color(c)), UV = [0, 0, 1, 1];
+  const F = {
+    P, rect: (b, u0, y0, u1, y1, c, d = 0) => b.quad(P(u0, y0, d), P(u1, y0, d), P(u1, y1, d), P(u0, y1, d), N, UV, C(c)),
+    // a box standing out from the wall
+    box: (b, u0, y0, u1, y1, d0, d1, c) => { const p = P(u0, 0, d0), q = P(u1, 0, d1); b.box(Math.min(p[0], q[0]), y0, Math.min(p[2], q[2]), Math.max(p[0], q[0]), y1, Math.max(p[2], q[2]), c); },
+    // wall from u0-u1, y0-y1 with a round-topped hole: middle c, half width w, straight part up to ys. deep = wall thickness shown inside
+    hole: (b, u0, y0, u1, y1, c, w, ys, wall, inside, deep, d = 0) => {
+      F.rect(b, u0, y0, c - w, y1, wall, d); F.rect(b, c + w, y0, u1, y1, wall, d);
+      const K = 8, arc = k => { const t = Math.PI * (1 - k / K); return [c + Math.cos(t) * w, ys + Math.sin(t) * w]; };
+      for (let k = 0; k < K; k++) { const [a0, h0] = arc(k), [a1, h1] = arc(k + 1); b.quad(P(a0, h0, d), P(a1, h1, d), P(a1, y1, d), P(a0, y1, d), N, UV, C(wall)); const m = (k + 0.5) / K * Math.PI; b.quad(P(a0, h0, d - deep), P(a1, h1, d - deep), P(a1, h1, d), P(a0, h0, d), [r[0] * Math.cos(m), -Math.sin(m), r[1] * Math.cos(m)], UV, C(inside)); }
+      b.quad(P(c - w, y0, d), P(c - w, y0, d - deep), P(c - w, ys, d - deep), P(c - w, ys, d), [r[0], 0, r[1]], UV, C(inside));
+      b.quad(P(c + w, y0, d - deep), P(c + w, y0, d), P(c + w, ys, d), P(c + w, ys, d - deep), [-r[0], 0, -r[1]], UV, C(inside));
+    },
+    // a round-topped pane (window, door), a little in front of the wall
+    pane: (b, c, w, y0, ys, colr, d) => { F.rect(b, c - w, y0, c + w, ys, colr, d); for (let k = 0; k < 6; k++) { const t0 = Math.PI * (1 - k / 6), t1 = Math.PI * (1 - (k + 1) / 6); b.quad(P(c, ys, d), P(c + Math.cos(t1) * w, ys + Math.sin(t1) * w, d), P(c + Math.cos(t0) * w, ys + Math.sin(t0) * w, d), P(c + Math.cos(t0) * w, ys + Math.sin(t0) * w, d), N, UV, C(colr)); } },
+    // wall up to a curved top line: top(t), t = -1..1
+    curve: (b, c, w, y0, top, thick, wall, cap) => { const K = 28; for (let k = 0; k < K; k++) { const t0 = k / K * 2 - 1, t1 = (k + 1) / K * 2 - 1, h0 = top(t0), h1 = top(t1), a0 = c + t0 * w, a1 = c + t1 * w; b.quad(P(a0, y0), P(a1, y0), P(a1, h1), P(a0, h0), N, UV, C(wall)); b.quad(P(a0, h0, 0.18), P(a1, h1, 0.18), P(a1, h1, -thick - 0.18), P(a0, h0, -thick - 0.18), [0, 1, 0], UV, C(cap)); b.quad(P(a0, h0 - 0.35, 0.18), P(a1, h1 - 0.35, 0.18), P(a1, h1, 0.18), P(a0, h0, 0.18), N, UV, C(cap)); } },
+  };
+  return F;
+}
+// something round: rings of [radius, height] turned around (x, z)
+function turned(b, x, z, prof, color, K = 12, color2 = null) {
+  const A = new THREE.Color(color), B = color2 ? new THREE.Color(color2) : A, p = (r, y, k) => [x + Math.sin(k / K * Math.PI * 2) * r, y, z + Math.cos(k / K * Math.PI * 2) * r];
+  for (let i = 0; i < prof.length - 1; i++) for (let k = 0; k < K; k++) { const [r0, y0] = prof[i], [r1, y1] = prof[i + 1], m = (k + 0.5) / K * Math.PI * 2, l = Math.hypot(y1 - y0, r0 - r1) || 1, e = (y1 - y0) / l; b.quad(p(r0, y0, k), p(r0, y0, k + 1), p(r1, y1, k + 1), p(r1, y1, k), [Math.sin(m) * e, (r0 - r1) / l, Math.cos(m) * e], [0, 0, 1, 1], (i + k) % 2 ? B : A); }
+}
+function bell(b, x, y, z, q) {   // hangs from y
+  turned(b, x, z, [[0.62 * q, y - 1.3 * q], [0.5 * q, y - 1.1 * q], [0.38 * q, y - 0.6 * q], [0.3 * q, y - 0.25 * q], [0.02, y - 0.1 * q]], '#c89a3a', 10);
+  b.box(x - 0.07 * q, y - 1.5 * q, z - 0.07 * q, x + 0.07 * q, y - 1.1 * q, z + 0.07 * q, '#5a4420');
+}
+// a clay tile roof: a gable in alternating strips
+function tileRoof(b, x0, z0, x1, z1, y, h, alongX) {
+  const n = Math.round((alongX ? x1 - x0 : z1 - z0) / 0.9), c = ['#b4552f', '#9c4526'];
+  for (let k = 0; k < n; k++) { const a = k / n, e = (k + 1) / n; if (alongX) gable(b, x0 + (x1 - x0) * a, z0, x0 + (x1 - x0) * e, z1, y, h, c[k % 2], true); else gable(b, x0, z0 + (z1 - z0) * a, x1, z0 + (z1 - z0) * e, y, h, c[k % 2], false); }
+}
+// THE HOTEL: modeled on the big Mission Revival hotel downtown. Arcades on the two street fronts, a bell wall over the gate on
+// Mission Inn Ave with the courtyard behind it, a bell tower with a dome on the corner, clay tile roofs
 function buildHotel(x0, z0, x1, z1, mb, props, signs) {
-  const cream = '#fff0d4', tile = '#a8502e';
-  const wing = (L, h) => { building(mb.stucco, mb.roof, L, h, cream, 4); const ax = L.x1 - L.x0 > L.z1 - L.z0; gable(props, L.x0 - 0.5, L.z0 - 0.5, L.x1 + 0.5, L.z1 + 0.5, h, 2.6, tile, ax); };
-  wing({ x0, z0, x1: x0 + 14, z1 }, 13); wing({ x0: x0 + 14, z0, x1, z1: z0 + 13 }, 11); wing({ x0: x0 + 14, z0: z1 - 13, x1, z1 }, 11);
-  const cz = (z0 + z1) / 2, tx0 = x0 + 14, tx1 = x0 + 24;
-  building(mb.stucco, mb.roof, { x0: tx0, z0: cz - 5, x1: tx1, z1: cz + 5 }, 22, cream, 4);
-  gable(props, tx0 - 0.6, cz - 5.6, tx1 + 0.6, cz + 5.6, 22, 4, tile, true);
-  for (let z = z0 + 2; z < z1 - 3; z += 5) { props.box(x0 - 0.05, 0.12, z, x0, 3.6, z + 3, '#3a2a20'); props.box(x0 - 0.05, 3.6, z + 0.5, x0, 4.2, z + 2.5, '#3a2a20'); }
-  const sm = new THREE.Mesh(new THREE.PlaneGeometry(9, 2.25), new THREE.MeshBasicMaterial({ map: own(signTex('HOTEL', '#5a2a1a', '#ffe0a0')) }));
-  sm.position.set(x0 - 0.1, 7.5, cz); sm.rotation.y = -Math.PI / 2; signs.push(sm);
+  const W = '#f2dfb8', W2 = '#e2c894', IN = '#c9ac78', TRIM = '#a8502e', DARK = '#33241a', b = props, lit = new MB(), unlit = new MB(), cx = (x0 + x1) / 2;
+  const pane = (F, c, w, y0, ys, d = 0.05) => { F.pane(b, c, w + 0.22, y0 - 0.2, ys, W2, d); F.pane(Math.random() < 0.55 ? lit : unlit, c, w, y0, ys, '#ffffff', d + 0.03); };
+  // one street front: an arcade you can see into, two floors of arched windows, a cornice
+  const front = (x, z, n, len, H, door) => {
+    const F = face(x, z, n), bays = Math.round(len / 5), bw = len / bays;
+    for (let k = 0; k < bays; k++) {
+      const u0 = -len / 2 + k * bw, c = u0 + bw / 2, w = Math.min(1.75, bw / 2 - 0.45);
+      F.hole(b, u0, 0.12, u0 + bw, 5.2, c, w, 2.6, W, IN, 2.2);
+      if (door && k === Math.floor(bays / 2)) F.pane(b, c, 1.1, 0.12, 2.3, '#4a2a18', -2.1); else if (k % 2) F.pane(lit, c, 0.8, 1, 2.3, '#ffffff', -2.1);
+      for (let y = 6.5; y + 2.4 < H; y += 3.7) pane(F, c, 0.72, y, y + 1.35);
+      if (k % 2 === 0) { F.box(b, c - 1.3, 6.0, c + 1.3, 6.18, 0, 0.9, '#5a3a22'); for (let q = -1.2; q <= 1.21; q += 0.4) F.box(b, c + q - 0.04, 6.18, c + q + 0.04, 6.95, 0.8, 0.88, '#2a1e16'); F.box(b, c - 1.3, 6.95, c + 1.3, 7.03, 0.78, 0.9, '#2a1e16'); }   // little balconies
+    }
+    F.rect(b, -len / 2, 0.12, len / 2, 5.2, DARK, -2.2); F.rect(b, -len / 2, 5.2, len / 2, H, W);
+    F.box(b, -len / 2, 5.2, len / 2, 5.5, 0, 0.22, W2); F.box(b, -len / 2, H - 0.5, len / 2, H, 0, 0.35, W2);
+    return F;
+  };
+  const roofOver = (ax0, az0, ax1, az1, H, h, alongX) => tileRoof(b, ax0 - 0.7, az0 - 0.7, ax1 + 0.7, az1 + 0.7, H, h, alongX);
+  const block = (ax0, az0, ax1, az1, H) => b.box(ax0, 0, az0, ax1, H, az1, W, 0, 'nsew');
+  const d = 12, H = 13.2, g = 2.3;   // wing depth, wall height, arcade depth
+  // west wing (Main St), north wing (3rd St), east wing (Lemon St) around the courtyard
+  block(x0 + g, z0, x0 + d, z1 - 10, H); front(x0, (z0 + z1 - 10) / 2, [-1, 0], z1 - 10 - z0, H, true); roofOver(x0, z0, x0 + d, z1 - 10, H, 3, false);
+  b.box(x0, 0, z0, x0 + g, H, z0 + 0.3, W, 0, 'nsew'); b.box(x0, 5.2, z0, x0 + g, H, z1 - 10, W, 0, 'nsb');
+  block(x0 + d, z0, x1 - d, z0 + 11, 10.5); roofOver(x0 + d, z0, x1 - d, z0 + 11, 10.5, 2.6, true);
+  block(x1 - d, z0, x1, z1, H); roofOver(x1 - d, z0, x1, z1, H, 3, false);
+  const plain = (x, z, n, len, hh) => { const F = face(x, z, n); for (let u = -len / 2 + 2.6; u < len / 2 - 1.5; u += 4.4) for (let y = 1.6; y + 2.4 < hh; y += 3.8) pane(F, u, 0.72, y, y + 1.35); F.box(b, -len / 2, hh - 0.5, len / 2, hh, 0, 0.35, W2); };
+  plain(x1, (z0 + z1) / 2, [1, 0], z1 - z0, H); plain(cx, z0, [0, -1], x1 - x0, 10.5); plain(x1 - d / 2, z1, [0, 1], d, H); plain(cx, z0 + 11, [0, 1], x1 - x0 - 2 * d, 10.5); plain(x0 + d, (z0 + z1) / 2, [1, 0], 18, H); plain(x1 - d, (z0 + z1) / 2, [-1, 0], 18, H);
+  // ---- the corner tower: arches on all four sides with a bell inside, then a tiled dome
+  const tx = x0 + 5, tz = z1 - 5, TH = 17, BH = 5.4;
+  b.box(x0, 0, z1 - 10, x0 + 10, TH, z1, W, 0, 'nsew');
+  for (const [fx, fz, n] of [[x0, tz, [-1, 0]], [tx, z1, [0, 1]], [x0 + 10, tz, [1, 0]], [tx, z1 - 10, [0, -1]]]) {
+    const F = face(fx, fz, n);
+    F.box(b, -5, 5.2, 5, 5.5, 0, 0.22, W2); F.box(b, -5.2, TH - 0.5, 5.2, TH, 0, 0.45, W2);
+    F.pane(b, 0, 1.5, 0.12, 2.9, W2, 0.05); F.pane(b, 0, 1.2, 0.12, 2.8, '#4a2a18', 0.09); for (const u of [-2.3, 2.3]) pane(F, u, 0.7, 7, 8.5); pane(F, 0, 0.9, 11, 13);
+    const G4 = face(fx - n[0] * 1, fz - n[1] * 1, n);   // the belfry sits back a little
+    for (const c of [-2, 2]) G4.hole(b, c - 2, TH, c + 2, TH + BH, c, 1.15, TH + 2.7, W, IN, 0.8);
+    G4.box(b, -4.2, TH + BH - 0.4, 4.2, TH + BH, 0, 0.35, W2);
+    for (const u of [-4.4, 4.4]) { const q = F.P(u, 0, -0.5); turned(b, q[0], q[2], [[0.5, TH], [0.5, TH + 1.1], [0.02, TH + 2]], W2, 6); }
+  }
+  b.box(x0 + 1, TH, z1 - 9, x0 + 9, TH + 0.05, z1 - 1, IN); bell(b, tx, TH + BH - 0.3, tz, 1.9);
+  const Y = TH + BH; b.box(x0 + 1, Y - 0.02, z1 - 9, x0 + 9, Y + 0.05, z1 - 1, W2);
+  turned(b, tx, tz, [[3.7, Y], [3.7, Y + 1]], W, 16);
+  turned(b, tx, tz, [[4.0, Y + 1], [3.75, Y + 2.1], [3.1, Y + 3.2], [2.1, Y + 4.1], [0.9, Y + 4.65]], '#b4552f', 16, '#d9973f');
+  turned(b, tx, tz, [[0.85, Y + 4.5], [0.85, Y + 5.8]], W, 8); turned(b, tx, tz, [[1.05, Y + 5.8], [0.02, Y + 7]], '#b4552f', 8); turned(b, tx, tz, [[0.16, Y + 6.8], [0.16, Y + 7.6], [0.02, Y + 8.1]], '#e8c030', 6);
+  // ---- the bell wall over the courtyard gate (Mission Inn Ave), open so you see the sky through it
+  const gx0 = x0 + 10, gx1 = x1 - d, gw = gx1 - gx0, gm = (gx0 + gx1) / 2, T = 1.1;
+  const top = t => { const a = Math.abs(t); return a > 0.72 ? 10.6 + 1.1 * Math.sqrt(Math.max(0, 1 - Math.pow((a - 0.72) / 0.28, 2))) : a > 0.44 ? 11.7 + 2.6 * (1 - Math.sin((a - 0.44) / 0.28 * Math.PI / 2)) : 14.3 + 3 * Math.sqrt(Math.max(0, 1 - Math.pow(a / 0.44, 2))); };
+  for (const [fz, n] of [[z1, [0, 1]], [z1 - T, [0, -1]]]) {
+    const F = face(gm, fz, n), h = gw / 2;
+    F.hole(b, -h, 0.12, h, 6.4, 0, 3, 2.9, W, IN, T / 2);                                                  // the gate
+    F.hole(b, -h, 6.4, -h / 3, 10.6, -h * 0.62, 1.15, 8.3, W, IN, T / 2); F.hole(b, -h / 3, 6.4, h / 3, 10.6, 0, 1.15, 8.3, W, IN, T / 2); F.hole(b, h / 3, 6.4, h, 10.6, h * 0.62, 1.15, 8.3, W, IN, T / 2);   // three bells
+    // the curved top, with one more bell in the middle
+    const K = 28; for (let k = 0; k < K; k++) { const t0 = k / K * 2 - 1, t1 = (k + 1) / K * 2 - 1, mid = Math.abs((t0 + t1) / 2 * h) < 1.15, lo = q => mid ? 13.2 + Math.sqrt(Math.max(0, 1.3225 - Math.min(1.3225, q * q))) : 10.6; const a0 = t0 * h, a1 = t1 * h; b.quad(F.P(a0, lo(a0)), F.P(a1, lo(a1)), F.P(a1, top(t1)), F.P(a0, top(t0)), [0, 0, n[1]], [0, 0, 1, 1], new THREE.Color(W)); if (mid) F.rect(b, a0, 10.6, a1, 11.5, W); }
+    F.box(b, -h, 6.25, h, 6.55, 0, 0.2, W2); F.box(b, -h, 10.45, h, 10.7, 0, 0.18, W2);
+    F.pane(b, -h * 0.72, 0.6, 2.6, 4, W2, 0.05); F.pane(b, h * 0.72, 0.6, 2.6, 4, W2, 0.05);
+  }
+  { const F = face(gm, z1, [0, 1]), h = gw / 2, K = 28, cap = new THREE.Color(TRIM); for (let k = 0; k < K; k++) { const t0 = k / K * 2 - 1, t1 = (k + 1) / K * 2 - 1, y0 = top(t0), y1 = top(t1); b.quad(F.P(t0 * h, y0, 0.25), F.P(t1 * h, y1, 0.25), F.P(t1 * h, y1, -T - 0.25), F.P(t0 * h, y0, -T - 0.25), [0, 1, 0], [0, 0, 1, 1], cap); for (const [dd, sgn] of [[0.25, 1], [-T - 0.25, -1]]) { const q = [F.P(t0 * h, y0 - 0.4, dd), F.P(t1 * h, y1 - 0.4, dd), F.P(t1 * h, y1, dd), F.P(t0 * h, y0, dd)]; if (sgn < 0) q.reverse(); b.quad(q[0], q[1], q[2], q[3], [0, 0, sgn], [0, 0, 1, 1], cap); } } }
+  for (const u of [-0.62, 0, 0.62]) bell(b, gm + u * gw / 2, 9.35, z1 - T / 2, 1.15); bell(b, gm, 14.2, z1 - T / 2, 1.35);
+  // the courtyard: fountain, palms, bougainvillea
+  const cy = (z0 + 11 + z1) / 2;
+  props.box(gx0, 0.13, z0 + 11, gx1, 0.16, z1 - T, '#b8764e');
+  turned(b, gm, cy, [[2.6, 0.16], [2.6, 0.9], [2.3, 0.9]], W2, 12); turned(b, gm, cy, [[2.3, 0.8], [0.02, 0.82]], '#4a90b0', 12); turned(b, gm, cy, [[0.3, 0.8], [0.3, 2], [1.2, 2.3], [0.02, 2.35]], W2, 8);
+  palm(b, gm - 5, cy + 5); palm(b, gm + 5, cy + 5); palm(b, gm - 5, cy - 4); palm(b, gm + 5, cy - 4);
+  for (const [x, z, w] of [[gx0 + 0.9, z1 + 0.25, 1], [gx1 - 0.9, z1 + 0.25, 1]]) for (let k = 0; k < 16; k++) { const u = x + rand(-w, w), y = rand(0.3, 5.6), q = rand(0.18, 0.42); b.box(u - q, y - q, z - 0.25, u + q, y + q, z + q * 0.6, pick(['#c82a7a', '#d84a92', '#3e6a2e', '#a81e62'])); }
+  // windows: about half have a light on at night
+  const wm = (m, e) => { const mat = new THREE.MeshLambertMaterial({ color: 0x3a4a58, emissive: e, emissiveIntensity: 0 }); if (e) MAT.glow.push(mat); if (!m.empty) signs.push(new THREE.Mesh(m.geo(), mat)); };
+  wm(lit, 0xffc070); wm(unlit, 0x000000);
+  // signs over the gate and on Main St
+  const sign = (x, y, z, ry) => { const sm = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 1.15), new THREE.MeshBasicMaterial({ map: own(signTex('HOTEL', '#5a2a1a', '#ffe0a0')) })); sm.position.set(x, y, z); sm.rotation.y = ry; signs.push(sm); };
+  sign(gm, 10.62, z1 + 0.22, 0); sign(x0 - 0.3, 5.9, (z0 + z1 - 10) / 2, -Math.PI / 2);
+  addCol(x0, z0, x1, z1, 13);
 }
 // the rail yard: three tracks with boxcars, and a container yard along the south side
 function buildRail(x0, z0, x1, z1, mb, props) {
