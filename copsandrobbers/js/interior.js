@@ -11,7 +11,7 @@ import { level } from './economy.js';
 import { clearHomeRoom } from './home.js';
 import { In } from './input.js';
 import { Snd } from './audio.js';
-import { addPerson, removePerson, randomLook, COP_LOOK, crime, setHeat, heatLevel, hurtPlayer, fire, toast, dropCash, HEAT } from './world.js';
+import { addPerson, fillLot, removePerson, randomLook, COP_LOOK, crime, setHeat, heatLevel, hurtPlayer, fire, toast, dropCash, HEAT } from './world.js';
 
 const fwd = a => [Math.sin(a), Math.cos(a)];
 
@@ -558,7 +558,7 @@ export function leaveRoom(silent) {
     setInside(false);
     const P = I.parent ? I.parent.place : I.place, a = P.a || 0;
     G.player.x = P.x + Math.sin(a) * 0.6; G.player.z = P.z + Math.cos(a) * 0.6; G.player.a = a;
-    G.camYaw = a; G.camPitch = 0.25;
+    G.camYaw = a; G.camPitch = 0.25; if (I.kind === 'mall' || I.parent) fillLot(true);
     G.frozen = false; G.hud.fade = 0; G.hud.progress = null;
     if (!silent && I.opt.onExit) I.opt.onExit(I);
   };
@@ -576,7 +576,7 @@ function spawnPeople(rm, opt) {
     c.room = true; c.home = [cx, cz]; c.hp = c.hpMax = 45; c.sneaky = Math.random() < 0.35;
     G.inside.clerk = c;
    }
-    const n = opt.noCustomers ? 0 : rm.crowd || irand(2, 4);
+    const n = opt.noCustomers ? 0 : rm.mall ? (opt.crowd != null ? opt.crowd : rm.crowd) : irand(2, 4);
     for (let i = 0; i < n; i++) {
       const [wx, wz] = L(...pick(rm.walk));
       const p = addPerson('customer', wx + rand(-0.5, 0.5), wz + rand(-0.5, 0.5), randomLook(), { state: 'browse', noDespawn: true, cash: irand(15, 90) });
@@ -685,7 +685,7 @@ export function aggroGuards() { for (const p of G.peds) if (p.room && p.kind ===
 export function updateRoom(dt) {
   const I = G.inside; if (!I) return;
   const pl = G.player;
-  I.t += dt; updateSmash(dt);
+  I.t += dt; updateSmash(dt); if (I.kind === 'mall' && G.mallTick) G.mallTick(dt);
   const armed = isGun(pl.weapon);
   // drawing a gun near people panics the room
   if (!I.panic && armed && pl.aimT > 0) I.panic = true;

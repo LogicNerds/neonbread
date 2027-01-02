@@ -13,7 +13,7 @@ import { JOB_DEFS, MX, cleanupJob, clearMarks, jobInfo, jobAvail } from './jobs.
 import { updateOpps, clearOpp, oppActions, oppEnterCar } from './opps.js';
 import { buildRooms, updateRoom, roomAI, navTo, roomHit, resetRoom } from './interior.js';
 import { propRay, hitProp } from './smash.js';
-import { mallActions, mallCop, enterMall } from './mall.js';
+import { mallActions, mallTick, mallCop, enterMall } from './mall.js';
 import { buildHomes, enterHomeRoom, clearHomeRoom, updateHome, swimIn } from './home.js';
 import { startSales, startSpree, salesLock, spreeLock, updateRoute, skipStop, quitRoute, routeLostRows, dropRoute } from './routes.js';
 import { playPool, playGolf } from './minigames.js';
@@ -31,7 +31,7 @@ function boot() {
   buildTextures();
   buildCity();
   buildRooms(); buildHomes();
-  G.mallActions = mallActions; G.mallCop = mallCop; G.enterMall = enterMall; G.onArcade = path => tvPlay(path, resume);
+  G.mallActions = mallActions; G.mallCop = mallCop; G.mallTick = mallTick; G.enterMall = enterMall; G.onArcade = path => tvPlay(path, resume);
   G.navTo = navTo; G.roomAI = roomAI; G.roomHit = roomHit; G.propRay = propRay; G.propHit = hitProp;
   initFX();
   initInput();

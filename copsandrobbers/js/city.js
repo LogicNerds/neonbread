@@ -10,6 +10,7 @@ export const CITY = {
   hash: new Map(),     // cell -> collider indices
   loops: [],           // sidewalk loops: [[x,z] x4]
   parking: [],         // {x,z,a}
+  stalls: [],          // the mall's parking lot
   places: {},          // name -> {x,z,a, door:{x,z}, hood}
   stores: [],
   buyers: [],          // corners where buyers hang out
@@ -114,7 +115,7 @@ export function unloadCity() {
   R.scene.remove(CITY.group); CITY.group = null;
   for (const k in CITY.mats) MAT[k] = (MAT[k] || []).filter(m => !CITY.mats[k].includes(m));
   const keep = CITY.cols.filter(c => !c.city);
-  for (const k of ['cols', 'loops', 'parking', 'stores', 'buyers', 'lamps', 'yards', 'lots', 'porches']) CITY[k].length = 0;
+  for (const k of ['cols', 'loops', 'parking', 'stalls', 'stores', 'buyers', 'lamps', 'yards', 'lots', 'porches']) CITY[k].length = 0;
   CITY.hash.clear(); CITY.places = {}; CITY.id = null;
   for (const c of keep) { CITY.cols.push(c); const i = CITY.cols.length - 1; for (let cx = Math.floor(c.x0 / CELL); cx <= Math.floor(c.x1 / CELL); cx++) for (let cz = Math.floor(c.z0 / CELL); cz <= Math.floor(c.z1 / CELL); cz++) { const k = ck(cx, cz); if (!CITY.hash.has(k)) CITY.hash.set(k, []); CITY.hash.get(k).push(i); } }   // same objects: shops hold on to theirs
 }
@@ -461,14 +462,14 @@ function buildMall(B, mb, props, signs, lampAt) {
   // doors + sign
   const fz = L.z0 - 1.5;
   props.box(cx - 3, 0.02, fz - 0.06, cx + 3, 3, fz, '#14181e'); props.box(cx - 0.06, 0.02, fz - 0.1, cx + 0.06, 3, fz - 0.05, '#8a8e96');
-  const sign = (t, w, h, x, y, z, bg, fg) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: own(signTex(t, bg, fg)) })); m.position.set(x, y, z); m.rotation.y = Math.PI; signs.push(m); };
-  sign('LA SIERRA FASHION CENTER', 15, 3.75, cx, 10.6, fz - 0.06, '#7a2f4c', '#ffe8c8'); sign('OPEN', 3, 0.75, cx, 3.6, fz - 0.08, '#12301a', '#7dff8a');
+  const sign = (t, w, h, x, y, z, bg, fg) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: own(signTex(t, bg, fg)) })); m.position.set(x, y, z); m.rotation.y = Math.PI; signs.push(m); return m; };
+  sign('LA SIERRA FASHION CENTER', 15, 3.75, cx, 10.6, fz - 0.06, '#7a2f4c', '#ffe8c8'); CITY.mallSigns = [sign('OPEN', 3, 0.75, cx, 3.6, fz - 0.08, '#12301a', '#7dff8a'), sign('CLOSED', 3, 0.75, cx, 3.6, fz - 0.08, '#30120f', '#ff6a5a')]; CITY.mallSigns[1].visible = false;
   CITY.places.mall = { x: cx, z: fz - 2.2, a: Math.PI, door: { x: cx, z: fz }, name: 'mall', b: B.b, hood: 'flats', big: true };
   // stalls: three rows facing the aisles. Some have cars in them
   for (const [z, a] of [[iz0 + 11, 0], [iz0 + 24, Math.PI], [iz0 + 29.4, 0]]) for (let x = ix0 + 8; x < ix1 - 8; x += 3.2) {
     if (Math.abs(x - cx) < 6) continue;
     mb.paint.flat(x - 1.65, z - 2.6, x - 1.55, z + 2.6, 0.02, '#c8c8c0');
-    if (Math.random() < 0.14) CITY.parking.push({ x, z, a });
+    CITY.stalls.push({ x, z, a });   // filled by the hour (world.js)
   }
   for (const x of [cx - 32, cx, cx + 32]) { lampAt(x, iz0 + 17); lampAt(x, iz0 + 42); }
   for (const x of [ix0 + 3, ix1 - 3]) for (const z of [iz0 + 8, iz0 + 20, iz0 + 42]) palm(props, x, z);

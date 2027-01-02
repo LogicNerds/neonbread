@@ -2,7 +2,7 @@
 // Movement, collisions, AI, shooting, damage, gore, pickups, explosions and Heat.
 import { THREE, R, makePerson, animPerson, setHandsUp, makeCar, burst, tracer, flash, bloodPool, burnCar, disposeGroup } from './gfx.js';
 import { CITY, pushOut, rayHit, colsNear, groundY, onWalk, clearOfPosts } from './city.js';
-import { NBX, NBZ, HALFX, HALFZ, hoodAt, ROAD, PITCH, LANE, roadX, roadZ, hasRoad, allSegs, segDist, hopsTo, nearestCorner, T, CARS, TRAFFIC_TYPES, CAR_COLORS, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, WEAPONS, CRIME, NAMES, ARSENAL_MAX, SILENCED } from './config.js';
+import { mallOpen, mallCrowd, NBX, NBZ, HALFX, HALFZ, hoodAt, ROAD, PITCH, LANE, roadX, roadZ, hasRoad, allSegs, segDist, hopsTo, nearestCorner, T, CARS, TRAFFIC_TYPES, CAR_COLORS, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, WEAPONS, CRIME, NAMES, ARSENAL_MAX, SILENCED } from './config.js';
 import { G, rand, irand, pick, clamp, dist, dist2, angWrap, angTo } from './state.js';
 import { Snd } from './audio.js';
 
@@ -181,11 +181,27 @@ function spawnParked() {
     if (s.car) { if (s.car.dead || G.cars.indexOf(s.car) < 0 || dist2(s.car.x, s.car.z, s.x, s.z) > 9) s.car = null; else continue; }
     const d = dist(s.x, s.z, lx, lz);
     if (d < 45 || d > 95 || s.cool > G.t) continue;
-    if (G.cars.filter(c => c.ai === 'parked').length >= T.parkedCount) return;
+    if (G.cars.filter(c => c.ai === 'parked' && !c.lot).length >= T.parkedCount) return;
     if (inView(s.x, s.z)) continue;
     if (G.cars.some(c => dist2(c.x, c.z, s.x, s.z) < 25)) continue;
     s.car = addCar(pick(TRAFFIC_TYPES), s.x, s.z, s.a, { ai: 'parked' }); s.car.spot = s;
     return;
+  }
+}
+// the mall's parking lot fills up and empties out with the hour. all = do it all at once (you were inside and couldn't see)
+export function fillLot(all) {
+  const M = CITY.places.mall; if (!M || !CITY.stalls.length) return;
+  const h = G.save.clock || 8, open = mallOpen(h); if (CITY.mallSigns) { CITY.mallSigns[0].visible = open; CITY.mallSigns[1].visible = !open; }
+  const [lx, lz] = all ? [M.x, M.z] : lis(); if (dist(lx, lz, M.x, M.z - 25) > 130) return;
+  const want = mallCrowd(h)[1];
+  // once you take one or it drives off, it isn't the lot's anymore
+  for (const c of G.cars) if (c.lot && (c.dead || c.ai !== 'parked' || c === G.player.car || dist2(c.x, c.z, c.lot.x, c.lot.z) > 9)) c.lot = null;
+  for (let k = 0; k < (all ? 30 : 1); k++) {
+    const here = G.cars.filter(c => c.lot); if (here.length === want) return;
+    if (here.length > want) { const c = here.find(c => all || (!inView(c.x, c.z) && dist(c.x, c.z, lx, lz) > 25)); if (!c) return; removeCar(c); continue; }
+    const ok = CITY.stalls.filter(s => !(s.cool > G.t) && !G.cars.some(c => dist2(c.x, c.z, s.x, s.z) < 8) && (all || dist(s.x, s.z, lx, lz) > 100 || (dist(s.x, s.z, lx, lz) > 30 && !inView(s.x, s.z)))); if (!ok.length) return;
+    const s = [pick(ok), pick(ok)].sort((a, b) => dist2(a.x, a.z, M.x, M.z) - dist2(b.x, b.z, M.x, M.z))[0];   // people like to park close to the door
+    addCar(pick(TRAFFIC_TYPES), s.x, s.z, s.a, { ai: 'parked' }).lot = s;
   }
 }
 export function manageSpawns(dt) {
@@ -216,7 +232,7 @@ export function manageSpawns(dt) {
   // the rich side is watched closely; the warehouse district barely
   const hood = hoodAt(...lis()), patrolWant = T.patrolCount + (hood === 'hills' ? 2 : hood === 'docks' ? -1 : 0);
   if (patrol < patrolWant && !G.noPatrol && !(G.coverT > 0)) spawnTraffic('cruiser', true);
-  spawnParked();
+  spawnParked(); fillLot();
   heatSpawns();
 }
 

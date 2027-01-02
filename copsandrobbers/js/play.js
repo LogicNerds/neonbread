@@ -5,7 +5,7 @@ import { CITY, pushOut, rayHit, groundY, areaName } from './city.js';
 import { hpMax, G, clamp, dist, dist2, angWrap, angTo, rand, irand, pick, fmt$ } from './state.js';
 import { In } from './input.js';
 import { Snd } from './audio.js';
-import { WEAPONS, isGun, TOOLS, WEAPON_ORDER, CARS, PRODUCT, T, NAMES, SPOTS, hoodAt, DRUG_KEYS, SETTLE, SETTLE_PAY } from './config.js';
+import { mallOpen, WEAPONS, isGun, TOOLS, WEAPON_ORDER, CARS, PRODUCT, T, NAMES, SPOTS, hoodAt, DRUG_KEYS, SETTLE, SETTLE_PAY } from './config.js';
 import { ownedHomes, gar, capOf, hasRoom, newRec, stored } from './garage.js';
 import { roomActions, enterRoom } from './interior.js';
 import { propInFront, hitProp, smashBusy } from './smash.js';
@@ -177,7 +177,7 @@ function interactions() {
   }
   // the mall: always open, unless you just trashed it
   const ML = CITY.places.mall;
-  if (ML && dist2(pl.x, pl.z, ML.x, ML.z) < 12 && G.enterMall) out.push(ML.cool > G.t ? { label: 'CLOSED. COME BACK LATER', pri: 1, fn: () => Snd.sfx('deny') } : { label: 'GO INSIDE THE MALL', pri: 2, fn: () => G.enterMall() });
+  if (ML && dist2(pl.x, pl.z, ML.x, ML.z) < 12 && G.enterMall) out.push(!mallOpen(G.save.clock || 8) ? { label: 'THE MALL OPENS AT 10 AM', pri: 1, fn: () => Snd.sfx('deny') } : ML.cool > G.t ? { label: 'CLOSED. COME BACK LATER', pri: 1, fn: () => Snd.sfx('deny') } : { label: 'GO INSIDE THE MALL', pri: 2, fn: () => G.enterMall() });
   // the hospital: walk in and pay to get patched up. Not with heat on you.
   const H = CITY.places.hospital;
   if (H && dist2(pl.x, pl.z, H.x, H.z) < 9) out.push({ label: 'GO INSIDE', pri: 2, fn: () => {

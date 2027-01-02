@@ -4,9 +4,9 @@
 import { THREE, R, MB, VC, signTex } from './gfx.js';
 import { CITY, rayHit, addCol } from './city.js';
 import { G, dist, dist2, rand, irand, pick, fmt$, angWrap, angTo } from './state.js';
-import { NAMES, BUSINESSES, ROB_BIZ, isGun } from './config.js';
+import { NAMES, BUSINESSES, ROB_BIZ, isGun, mallOpen, mallCrowd } from './config.js';
 import { Snd } from './audio.js';
-import { addPerson, addCar, removePerson, setHeat, heatLevel, toast, randomLook, hurtPlayer, dropCash, crime, scare, onHeatClear } from './world.js';
+import { addPerson, addCar, removeCar, removePerson, setHeat, heatLevel, toast, randomLook, hurtPlayer, dropCash, crime, scare, onHeatClear } from './world.js';
 import { enterRoom, leaveRoom, ROOMS, ROB_PAY } from './interior.js';
 import { bizEarned, pay } from './economy.js';
 import { JOB_DEFS, MX, addMark, moveMark, dropMark, near, obj, own, getAway, hold, roomPed, payOf, pry } from './jobs.js';
@@ -14,6 +14,7 @@ import { inMark, fights } from './houses.js';
 
 // ---------------------------------------------------------------- the rooms
 const MO = [700, 900];
+const hour = () => G.save && G.save.clock != null ? G.save.clock : 8;
 // each shop: where its door is in the concourse, which way it faces, and its sign
 const SHOP = {
   vape: { x: -17.5, z: -13, a: 0, w: 5.5, sign: 'BIG CLOUD VAPES', bg: '#2a1a4a', fg: '#8affc8', glow: '#9a7ae8' },
@@ -28,7 +29,7 @@ const CABS = [['CHONX \'26', '/chonx26/'], ['YEET THE BABY', '/yeet/'], ['BODY T
 const CAB_AT = [[-9.9, -6.9], [-7.7, -6.9], [-5.5, -6.9], [-3.3, -6.9], [-1.1, -6.9], [1.1, -6.9], [-10.9, -2.6]];
 Object.assign(ROOMS, {
   mall: {
-    ox: MO[0], oz: MO[1], w: 44, d: 26, h: 7, cam: 4.6, crowd: 13, mall: true, name: 'FASHION CENTER', wall: '#ece2d0', trim: '#b88a5a', floor: '#f4ece0', back: 'bare', inner: [], noRob: true, noRegister: true, noCounter: true,
+    ox: MO[0], oz: MO[1], w: 44, d: 26, h: 7, cam: 4.6, get crowd() { return mallCrowd(hour())[0]; }, mall: true, name: 'FASHION CENTER', wall: '#ece2d0', trim: '#b88a5a', floor: '#f4ece0', back: 'bare', inner: [], noRob: true, noRegister: true, noCounter: true,
     clerk: [0, 0], counter: [0, 0, 0, 0], register: [99, 99], shelves: [], loot: [],
     fixtures: [[-11, -1, -8.6, 1, 'kiosk'], [8, -4.6, 10.4, -2.6, 'kiosk'], [-6.5, 6.4, -4, 7.2, 'bench'], [4, -7.4, 6.5, -6.6, 'bench'], [-6.5, -7.4, -4, -6.6, 'bench'], [-3.6, 9.4, -2.4, 10.6, 'planter'], [2.4, 9.4, 3.6, 10.6, 'planter'], [-15.6, -6.6, -14.4, -5.4, 'planter'], [14.2, -8, 15.4, -6.8, 'planter'],
       [9.2, 3.4, 11, 5, 'table'], [13.2, 3.4, 15, 5, 'table'], [17.2, 3.4, 19, 5, 'table'], [9.2, 7.6, 11, 9.2, 'table'], [13.2, 7.6, 15, 9.2, 'table'], [17.2, 6.8, 19, 8.4, 'table'], [-20.6, 10, -16.4, 10.9, 'kitchen2'], [-21.6, 5.4, -20, 7.4, 'booth']],
@@ -111,7 +112,21 @@ const L = (rm, q) => [rm.ox + q[0], rm.oz + q[1]];
 
 // ---------------------------------------------------------------- coming in, and the shop doors
 export function enterMall(opt) { enterRoom('mall', CITY.places.mall, Object.assign({ bizId: 'mall', guards: 3, mallCops: true }, opt || {})); }
-export const mallShut = () => { const P = CITY.places.mall; return P && P.cool > G.t; };
+// a mall job while it's closed: the clock jumps to when it opens (Closing Time: to the evening, so there's a closing to wait for)
+function waitForOpen(h = 10) { if (mallOpen(hour())) return; G.save.clock = h; toast('YOU WAIT FOR THE MALL TO OPEN. ' + (h > 12 ? h - 12 + ':00 PM' : h + ':00 AM'), '#9aaad8'); }
+// the concourse through the day: people come and go, and at 10 PM everybody goes home, you included
+export function mallTick(dt) {
+  const I = G.inside; if (I.opt.closed || I.panic) return;
+  const shoppers = G.peds.filter(p => p.room && p.kind === 'customer' && !p.dead && !p.goingHome);
+  const leave = p => { p.goingHome = true; p.brain = (p, dt, A) => { if (I.panic) { p.brain = null; return; } if (p.z > I.rm.oz + I.rm.d / 2 - 1) { removePerson(p); return; } A.walk(I.rm.ox, I.rm.oz + I.rm.d / 2 + 0.6, 1.7); }; };
+  if (I.opt.crowd != null) return;   // jobs keep their own crowd and don't get cut off by closing time
+  const open = mallOpen(hour());
+  I.crowdT = (I.crowdT || 3) - dt; if (I.crowdT <= 0) { I.crowdT = open ? 3 : 0.5; const want = I.rm.crowd; if (shoppers.length > want) leave(shoppers[0]); else if (shoppers.length < want) { const q = pick(I.rm.walk), p = roomPed('customer', I.rm.ox + rand(-0.6, 0.6), I.rm.oz + I.rm.d / 2 - 1.3, randomLook(), { state: 'browse', cash: irand(15, 90) }); p.wp = q; p.pers = Math.random() < 0.5 ? 'runner' : 'cower'; } }
+  if (open) { if (hour() > 21.7 && !I.warned) { I.warned = true; toast('"THE FASHION CENTER IS CLOSING SOON"', '#ffd23a'); } return; }
+  if (!I.shutT) { I.shutT = 25; toast('"WE\'RE CLOSED, FOLKS. HEAD FOR THE DOORS"', '#ffd23a'); }
+  if (heatLevel() || G.frozen) return;
+  I.shutT -= dt; if (I.shutT <= 0) { I.shutT = 999; toast('SECURITY WALKED YOU OUT', '#ffd23a'); leaveRoom(); }
+}
 function goShop(id) {
   const B = BUSINESSES[id], P = shopPlace(id);
   enterRoom(id, P, { sub: true, guards: (B || ROB_BIZ[id]).guards || 0, bizId: B ? id : null, onRobbed: () => { P.cool = G.t + 300; if (!G.mission) onHeatClear(() => { if (!G.mission && G.autosave) G.autosave('ROBBERY DONE'); }); } });
@@ -129,10 +144,12 @@ export function mallActions() {
     if (dist(pl.x, pl.z, x, z) < 2.4) { if (own1.raidUntil > Date.now()) out.push({ label: BUSINESSES[id].name + ': CLOSED AFTER A RAID', pri: 4, fn: () => Snd.sfx('deny') }); else if (due > 0) out.push({ label: 'COLLECT FROM YOUR ' + BUSINESSES[id].name + ' (' + fmt$(due) + ')', pri: 6, fn: () => G.onCollect && G.onCollect(id) }); }
   }
   if (I.kind !== 'mall' || I.opt.noShops) return out;
+  const open = mallOpen(hour());
   for (const id in SHOP) {
     const P = shopPlace(id); if (dist2(pl.x, pl.z, P.x, P.z) > 3.2) continue;
     const B = BUSINESSES[id], mine = B && G.save.biz[id];
-    if (P.cool > G.t) out.push({ label: 'CLOSED. COME BACK LATER', pri: 3, fn: () => Snd.sfx('deny') });
+    if (!open) out.push({ label: 'CLOSED FOR THE NIGHT', pri: 3, fn: () => Snd.sfx('deny') });
+    else if (P.cool > G.t) out.push({ label: 'CLOSED. COME BACK LATER', pri: 3, fn: () => Snd.sfx('deny') });
     else out.push({ label: 'GO IN ' + (mine ? 'YOUR ' : 'THE ') + (B || ROB_BIZ[id]).name + (B && !mine ? ' (FOR SALE ' + fmt$(B.price) + ')' : ''), pri: 5, fn: () => goShop(id) });
   }
   return out;
@@ -157,6 +174,7 @@ export function mallCop(g, route) {
 }
 
 // helpers for the jobs
+const clearLot = (x, z, r) => { for (const c of G.cars.slice()) if (c.lot && dist2(c.x, c.z, x, z) < r * r) removeCar(c); };
 const mallDoor = () => CITY.places.mall;
 const atDoor = () => !G.inside && !G.player.car && near(mallDoor().x, mallDoor().z, 3.4);
 const SEC = () => ({ gender: 'm', skin: pick(['#f1c9a5', '#c68a5e', '#7a4a2a', '#e0ac82']), hair: 'short', hairCol: '#1a1410', shirt: '#5a6a5a', pants: '#2a302a', hat: 'cap', capCol: '#3a443a' });
@@ -170,9 +188,9 @@ const TOPS = [['BLACK HOODIE', { top: 'hoodie', shirt: '#1a1a1e' }], ['BLUE HOOD
 const tail = {
   id: 'tail', giver: 'boss',
   brief: () => [['boss', pick(['A man\'s walking around my mall with my money in a bag. He doesn\'t know we know. Keep it that way till he\'s outside.', 'Follow him. Don\'t talk to him, don\'t bump into him. When he gets to the parking lot, get the bag.'])]],
-  start(M) { M.mark = addMark(mallDoor().x, mallDoor().z); M.stage = 0; M.h = pick(HATS); M.tp = pick(TOPS); M.look = Object.assign(randomLook(), M.h[1], M.tp[1]); M.pay = payOf(1400); M.sus = 0; M.far = 0; },
+  start(M) { waitForOpen(); M.mark = addMark(mallDoor().x, mallDoor().z); M.stage = 0; M.h = pick(HATS); M.tp = pick(TOPS); M.look = Object.assign(randomLook(), M.h[1], M.tp[1]); M.pay = payOf(1400); M.sus = 0; M.far = 0; },
   actions(M) {
-    if (M.stage === 0 && atDoor()) return [{ label: 'GO INSIDE THE MALL', pri: 6, fn: () => { dropMark(M.mark); M.mark = null; enterMall({ noShops: true, onEnter: () => tailIn(M), onExit: () => tailOut(M) }); } }];
+    if (M.stage === 0 && atDoor()) return [{ label: 'GO INSIDE THE MALL', pri: 6, fn: () => { waitForOpen(); dropMark(M.mark); M.mark = null; enterMall({ noShops: true, crowd: 13, onEnter: () => tailIn(M), onExit: () => tailOut(M) }); } }];
     const p = M.p; if (M.stage === 2 && p && !p.dead && !G.player.car && dist(G.player.x, G.player.z, p.x, p.z) < 2.6) return [{ label: 'TAKE HIS BAG', pri: 7, fn: () => { p.knock = 2.2; Snd.sfx('punch'); tailGot(M); } }];
     return [];
   },
@@ -226,6 +244,7 @@ function tailOut(M) {
   G.hud.gauge = null; G.creep = false; dropMark(M.mk); M.mk = null; if (M.stage !== 1) return;
   if (!M.gone) { MX.fail(M, 'YOU WALKED OUT ON HIM'); return; }
   const D = mallDoor(), s = Math.random() < 0.5 ? -1 : 1; M.stage = 2;
+  clearLot(D.x + s * 24, D.z - 27, 4);
   M.car = own(M, addCar('sedan', D.x + s * 24, D.z - 27, 0, { ai: 'parked', mission: true, noDespawn: true, color: '#3a3e4a' })); M.car.noEnter = true;
   const t = 15 - Math.max(0, M.left);   // he's been walking since he went out
   const k = Math.min(0.55, 0.22 + t * 0.03), x = D.x + s * 24 * k, z = D.z - 27 * k;
@@ -240,10 +259,10 @@ const CT_SHOPS = ['vape', 'electronics', 'theater', 'clothes', 'deptstore', 'arc
 const closing = {
   id: 'closing', giver: 'fixer', night: true,
   brief: () => [['fixer', pick(['Mall closes at ten. You don\'t. There\'s a photo booth nobody\'s used since 2009. Get in it.', 'Three shops, three little safes, a few guys with flashlights. Be inside when they lock up.'])]],
-  start(M) { M.mark = addMark(mallDoor().x, mallDoor().z); M.stage = 0; M.each = payOf(2300); M.list = CT_SHOPS.slice().sort(() => Math.random() - 0.5).slice(0, 3).map(id => ({ id, done: false, open: false, mk: null })); M.n = 0; },
+  start(M) { M.mark = addMark(mallDoor().x, mallDoor().z); M.stage = 0; waitForOpen(20); M.each = payOf(2300); M.list = CT_SHOPS.slice().sort(() => Math.random() - 0.5).slice(0, 3).map(id => ({ id, done: false, open: false, mk: null })); M.n = 0; },
   actions(M) {
     const pl = G.player, I = G.inside, rm = ROOMS.mall;
-    if (!I) return M.stage === 0 && atDoor() ? [{ label: 'GO INSIDE THE MALL', pri: 6, fn: () => enterMall({ noShops: true, onEnter: () => { dropMark(M.mark); M.mark = inMark(...L(rm, rm.booth)); }, onExit: () => { if (M.stage === 0) { dropMark(M.mark); M.mark = addMark(mallDoor().x, mallDoor().z); } } }) }] : [];
+    if (!I) return M.stage === 0 && atDoor() ? [{ label: 'GO INSIDE THE MALL', pri: 6, fn: () => { waitForOpen(20); enterMall({ noShops: true, crowd: rm.crowd || 5, onEnter: () => { dropMark(M.mark); M.mark = inMark(...L(rm, rm.booth)); }, onExit: () => { if (M.stage === 0) { dropMark(M.mark); M.mark = addMark(mallDoor().x, mallDoor().z); } } }); } }] : [];
     if (I.kind === 'mall' && M.stage === 0) { const [x, z] = L(rm, rm.booth); if (dist(pl.x, pl.z, x, z) < 2) return [{ label: 'HIDE IN THE PHOTO BOOTH UNTIL THEY CLOSE', pri: 7, fn: () => { if (heatLevel() || I.panic) { toast('NOT WITH EVERYBODY LOOKING AT YOU', '#ff6a6a'); Snd.sfx('deny'); return; } dropMark(M.mark); M.mark = null; M.stage = 1; nightMall(M); } }]; return []; }
     if (I.kind === 'mall' && M.stage === 1) for (const q of M.list) { const P = shopPlace(q.id); if (!q.done && dist(pl.x, pl.z, P.x, P.z) < 1.8) return [q.open ? { label: 'GO BACK IN', pri: 6, fn: () => nightShop(M, q) } : { label: 'JIMMY THE GATE', pri: 6, fn: () => hold('JIMMYING THE GATE', pry(3), P.x, P.z, 2.2, () => { q.open = true; nightShop(M, q); }) }]; }
     const q = M.list.find(q => q.id === I.kind && !q.done);
@@ -284,10 +303,10 @@ function tvMesh() { const b = new MB(); b.box(-0.62, 0, -0.14, 0.62, 0.8, 0.14, 
 const friday = {
   id: 'friday', giver: 'fixer',
   brief: () => [['fixer', pick(['Black Friday at Harlow\'s. Doorbusters. I got a van at the loading dock and zero receipts.', 'You ever see a grown man bite somebody over a TV? You\'re about to. Get me as many as you can.'])]],
-  start(M) { M.mark = addMark(mallDoor().x, mallDoor().z); M.stage = 0; M.each = payOf(2600); M.n = 0; M.clock = 75; },
+  start(M) { M.mark = addMark(mallDoor().x, mallDoor().z); M.stage = 0; waitForOpen(); M.each = payOf(2600); M.n = 0; M.clock = 75; },
   actions(M) {
     const pl = G.player, I = G.inside;
-    if (!I) return M.stage === 0 && atDoor() ? [{ label: 'GO INSIDE THE MALL', pri: 6, fn: () => enterMall({ noShops: true, onEnter: () => { dropMark(M.mark); M.mark = inMark(shopPlace('deptstore').x, shopPlace('deptstore').z); }, onExit: () => { dropMark(M.mark); M.mark = null; if (M.stage === 0) M.mark = addMark(mallDoor().x, mallDoor().z); } }) }] : [];
+    if (!I) return M.stage === 0 && atDoor() ? [{ label: 'GO INSIDE THE MALL', pri: 6, fn: () => { waitForOpen(); enterMall({ noShops: true, crowd: 16, onEnter: () => { dropMark(M.mark); M.mark = inMark(shopPlace('deptstore').x, shopPlace('deptstore').z); }, onExit: () => { dropMark(M.mark); M.mark = null; if (M.stage === 0) M.mark = addMark(mallDoor().x, mallDoor().z); } }); } }] : [];
     if (I.kind === 'mall' && M.stage === 0) { const P = shopPlace('deptstore'); return dist(pl.x, pl.z, P.x, P.z) < 2.2 ? [{ label: 'PUSH INTO THE SALE', pri: 6, fn: () => { dropMark(M.mark); M.mark = null; M.stage = 1; enterRoom('deptstore', P, { sub: true, closed: true, smashOK: true, guards: 0, onEnter: () => fridayIn(M), onExit: () => fridayOut(M) }); } }] : []; }
     if (I.kind !== 'deptstore' || M.stage !== 1 || !M.tvs) return [];
     const rm = I.rm, [dx, dz] = L(rm, rm.dock);
@@ -345,8 +364,8 @@ function fridayOut(M) {
 const weekend = {
   id: 'weekend', giver: 'boss',
   brief: () => [['boss', pick(['A whole weekend of Christmas shoppers, in one bag. Three men with guns walk it across the mall. I want that bag.', 'They take the long way around the fountain, every time. Lazy men with a lot of money.'])]],
-  start(M) { M.mark = addMark(mallDoor().x, mallDoor().z); M.stage = 0; M.pay = payOf(17000); M.n = G.save.level >= 30 ? 4 : 3; M.wait = 18; },
-  actions(M) { return M.stage === 0 && atDoor() ? [{ label: 'GO INSIDE THE MALL', pri: 6, fn: () => { dropMark(M.mark); M.mark = null; M.stage = 1; enterMall({ noShops: true, guards: 2, onEnter: () => weekendIn(M), onExit: () => weekendOut(M) }); } }] : []; },
+  start(M) { M.mark = addMark(mallDoor().x, mallDoor().z); M.stage = 0; waitForOpen(); M.pay = payOf(17000); M.n = G.save.level >= 30 ? 4 : 3; M.wait = 18; },
+  actions(M) { return M.stage === 0 && atDoor() ? [{ label: 'GO INSIDE THE MALL', pri: 6, fn: () => { dropMark(M.mark); M.mark = null; M.stage = 1; waitForOpen(); enterMall({ noShops: true, guards: 2, crowd: 10, onEnter: () => weekendIn(M), onExit: () => weekendOut(M) }); } }] : []; },
   update(M, dt) {
     if (M.stage === 0) { obj(M, 'GET TO THE LA SIERRA FASHION CENTER'); return; }
     if (M.stage === 1 && G.inside) {
@@ -400,6 +419,7 @@ function weekendOut(M) {
   if (M.got) { M.stage = 3; return; }
   if (!M.gone) { MX.fail(M, M.bag ? 'YOU LEFT THE BAG BEHIND' : 'YOU WALKED OUT ON THE MONEY'); return; }
   const D = mallDoor(), s = Math.random() < 0.5 ? -1 : 1; M.stage = 2;
+  clearLot(D.x + s * 26, D.z - 24, 7);
   M.truck = own(M, addCar('armored', D.x + s * 26, D.z - 24, Math.PI / 2, { ai: 'parked', mission: true, noDespawn: true, color: '#5a6a5a' })); M.truck.noEnter = true;
   const k = Math.min(0.5, 0.25 + (12 - M.left) * 0.03); M.c = own(M, addPerson('npc', D.x + s * 26 * k, D.z - 24 * k, SEC(), { state: 'stand', home: [M.truck.x, M.truck.z], mission: true, noDespawn: true, cash: 60 })); M.c.homeSpd = M.hot ? 2.6 : 1.9; M.c.noFlee = true; M.c.noOffer = true; M.c.hp = M.c.hpMax = 110; bagOn(M.c, '#2a5a3a');
   const n = M.crew.filter((g, i) => i !== 1 && (g.outside || !g.dead)).length;
@@ -414,7 +434,7 @@ Object.assign(JOB_DEFS, { tail, closing, friday, weekend });
 const lifeFor = (x, z) => Math.max(90, 60 + dist(G.player.car ? G.player.car.x : G.player.x, G.player.car ? G.player.car.z : G.player.z, x, z) / 5);
 // SHOPLIFTER: a grown man with an armful of clothes and a mall cop right behind him. Take his bag.
 export const shoplifter = ({ finish, end, money }) => ({
-  setup(O) { const P = CITY.places.mall; if (!P) return false; O.x = P.x; O.z = P.z; O.stage = 0; O.wait = 2; O.amt = money(800, 1800); O.life = lifeFor(P.x, P.z); O.msg = 'A SHOPLIFTER\'S ABOUT TO COME RUNNING OUT OF THE FASHION CENTER'; return true; },
+  setup(O) { const P = CITY.places.mall; if (!P || !mallOpen(hour())) return false; O.x = P.x; O.z = P.z; O.stage = 0; O.wait = 2; O.amt = money(800, 1800); O.life = lifeFor(P.x, P.z); O.msg = 'A SHOPLIFTER\'S ABOUT TO COME RUNNING OUT OF THE FASHION CENTER'; return true; },
   obj: O => O.stage === 0 ? 'GET TO THE FASHION CENTER\'S FRONT DOOR' : O.stage === 'run' ? 'CATCH THE SHOPLIFTER BEFORE THE MALL COP DOES' : 'GRAB THE BAG',
   update(O, dt) {
     const pl = G.player, [px, pz] = pl.car ? [pl.car.x, pl.car.z] : [pl.x, pl.z];
@@ -440,7 +460,8 @@ export const shoplifter = ({ finish, end, money }) => ({
 // BAGS IN A CAR: somebody left the trunk open and went back for more. Empty it before they get back.
 export const shopbags = ({ finish, end, money }) => ({
   setup(O) {
-    const P = CITY.places.mall; if (!P) return false; const s = Math.random() < 0.5 ? -1 : 1, x = P.x + s * (19.2 + irand(0, 4) * 3.2), z = P.z - 23.4;
+    const P = CITY.places.mall; if (!P || !mallOpen(hour())) return false; const s = Math.random() < 0.5 ? -1 : 1, x = P.x + s * (19.2 + irand(0, 4) * 3.2), z = P.z - 23.4;
+    clearLot(x, z, 2.9);
     O.car = addCar(pick(['sedan', 'van', 'hatch']), x, z, 0, { ai: 'parked', mission: true, noDespawn: true }); O.owned.push(O.car); O.car.noEnter = true;
     O.x = x; O.z = z; O.n = 0; O.got = 0; O.clock = 24; O.stage = 0; O.life = lifeFor(x, z); O.msg = 'SOMEBODY LEFT A CAR FULL OF SHOPPING BAGS UNLOCKED AT THE FASHION CENTER'; return true;
   },

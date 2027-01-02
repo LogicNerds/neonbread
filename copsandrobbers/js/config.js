@@ -291,6 +291,11 @@ export const BUSINESSES = {
   mall: { name: 'FASHION CENTER', price: 25000000, rate: 85000, lvl: 40, mall: true, perk: 'THE WHOLE MALL. COLLECT AT THE MALL OFFICE' },
 };
 // food: each item heals a set amount; order as much as you want (health stops at 100)
+// the mall's day: [from hour, shoppers inside, cars in the lot]. Closed 10 PM to 10 AM
+export const MALL_DAY = [[10, 6, 4], [12, 12, 8], [17, 16, 12], [20, 5, 3]];
+export const MALL_OPEN = 10, MALL_CLOSE = 22;
+export const mallOpen = h => h >= MALL_OPEN && h < MALL_CLOSE;
+export const mallCrowd = h => mallOpen(h) ? MALL_DAY.filter(d => h >= d[0]).pop().slice(1) : [0, 0];
 export const FOOD = {
   pretzel: [{ id: 'pretzel', name: 'PRETZEL', hp: 15, price: 5 }, { id: 'cheese', name: 'PRETZEL + CHEESE', hp: 30, price: 9 }, { id: 'bucket', name: 'BUCKET OF PRETZEL BITES', hp: 60, price: 18 }],
   diner: [{ id: 'donut', name: 'COFFEE + DONUT', hp: 10, price: 8 }, { id: 'burger', name: 'BURGER', hp: 25, price: 15 }, { id: 'breakfast', name: 'FULL BREAKFAST', hp: 50, price: 30 }, { id: 'works', name: 'THE WORKS', hp: 100, price: 55 }],

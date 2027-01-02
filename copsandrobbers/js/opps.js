@@ -407,8 +407,11 @@ function nextOpp() {
     b.left = all.slice(); for (let i = b.left.length - 1; i > 0; i--) { const j = irand(0, i); [b.left[i], b.left[j]] = [b.left[j], b.left[i]]; }
     if (b.left[0] === last) b.left.push(b.left.shift());   // never the same one twice in a row
   }
-  for (const k of b.left) { const N = spawn(k); if (N) { b.left = b.left.filter(q => q !== k); b.seen.push(k); lsSet(BAG, JSON.stringify(b)); return N; } }
-  return null;
+  const go = () => { for (const k of b.left) { const N = spawn(k); if (N) { b.left = b.left.filter(q => q !== k); b.seen.push(k); lsSet(BAG, JSON.stringify(b)); return N; } } return null; };
+  const N = go(); if (N || !b.seen.length) return N;
+  // only ones that can't start right now are left (the mall's closed): keep those first in line and start a new round behind them
+  const last = b.seen[b.seen.length - 1], rest = b.seen.filter(k => k !== last).sort(() => Math.random() - 0.5); rest.splice(irand(1, Math.max(1, rest.length)), 0, last);
+  b.left = b.left.concat(rest); b.seen = []; return go();
 }
 function spawn(kind) {
   const N = { kind, K: KINDS[kind], owned: [], life: kind === 'porch' ? 150 : 90, engaged: false };
