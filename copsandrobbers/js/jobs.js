@@ -805,7 +805,7 @@ export const hold = (label, dur, x, z, r, done) => { G.player.hold = { label, t:
 // businesses with a room that you don't own (racket + insurance targets)
 // is there anything left to hit? (you never shake down or trash your own businesses)
 export const jobAvail = id => id === 'racket' || id === 'insurance' ? bizTargets().length > 0 : true;
-const bizTargets = () => Object.keys(BUSINESSES).concat(Object.keys(ROB_BIZ)).filter(id => CITY.places[id] && ROOMS[id] && !G.save.biz[id]);
+const bizTargets = () => Object.keys(BUSINESSES).concat(Object.keys(ROB_BIZ)).filter(id => CITY.places[id] && ROOMS[id] && !G.save.biz[id] && !(BUSINESSES[id] || ROB_BIZ[id]).mall);
 const bizDef = id => BUSINESSES[id] || ROB_BIZ[id];
 const bizName = id => bizDef(id).name;
 // what a shaken-down owner pays a week: the rob-only places by their size, the ones you could buy a flat rate
@@ -1374,6 +1374,6 @@ export function cleanupJob(M) {
   if (M.def.cleanup) M.def.cleanup(M);
   clearMarks();
   for (const t of M.owned || []) { if (t.C) { if (G.player.car === t) continue; removeCar(t); } else removePerson(t); }
-  G.hud.objective = ''; G.hud.meter = null; G.actionLock = false; G.noCops = false; G.god = false; G.hud.carHp = null; G.hud.gauge = null; G.creep = false;
+  G.hud.objective = ''; G.hud.meter = null; G.actionLock = false; G.noCops = false; G.god = false; G.hud.carHp = null; G.hud.gauge = null; G.creep = false; G.carry = false;
 }
 void fmt$;

@@ -13,6 +13,7 @@ import { JOB_DEFS, MX, cleanupJob, clearMarks, jobInfo, jobAvail } from './jobs.
 import { updateOpps, clearOpp, oppActions, oppEnterCar } from './opps.js';
 import { buildRooms, updateRoom, roomAI, navTo, roomHit, resetRoom } from './interior.js';
 import { propRay, hitProp } from './smash.js';
+import { mallActions, mallCop, enterMall } from './mall.js';
 import { buildHomes, enterHomeRoom, clearHomeRoom, updateHome, swimIn } from './home.js';
 import { startSales, startSpree, salesLock, spreeLock, updateRoute, skipStop, quitRoute, routeLostRows, dropRoute } from './routes.js';
 import { playPool, playGolf } from './minigames.js';
@@ -30,6 +31,7 @@ function boot() {
   buildTextures();
   buildCity();
   buildRooms(); buildHomes();
+  G.mallActions = mallActions; G.mallCop = mallCop; G.enterMall = enterMall; G.onArcade = path => tvPlay(path, resume);
   G.navTo = navTo; G.roomAI = roomAI; G.roomHit = roomHit; G.propRay = propRay; G.propHit = hitProp;
   initFX();
   initInput();
@@ -910,7 +912,7 @@ let mapBack = null;
 const MV = { x: 0, z: 0, k: 1, ptrs: new Map(), moved: 0, mx: null, my: null, hint: 0 };
 function mapScreen(back) {
   mapBack = back;
-  const pl = G.player, I = G.inside, at = I ? (I.home ? homePlace(I.home) : I.place) : pl.car || pl;
+  const pl = G.player, I = G.inside, at = I ? (I.home ? homePlace(I.home) : I.place.out || I.place) : pl.car || pl;
   G.mapCur = { x: at.x, z: at.z, on: G.dev === 'pad' };
   MV.x = at.x; MV.z = at.z; MV.k = mapZooms().read; MV.ptrs.clear(); MV.mx = null; MV.hint = 5; clampMap(MV);
   show('mapScr'); mapKey(); mapOpenT = performance.now(); drawBigMap($('bigMap'), MV);

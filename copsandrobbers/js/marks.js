@@ -24,7 +24,7 @@ export function mapPlaces() {
   const ph = CITY.places.pharmacy;
   if (ph) { const shut = !pharmacyJob && (ph.cool > G.t || G.night); out.push({ id: 'pharmacy', P: ph, fill: shut ? MC.off : MC.rob, letter: 'R', label: 'PHARMACY', sub: pharmacyJob ? 'YOUR JOB' : shut ? 'CLOSED' : 'ROB IT (GUARD)' }); }
   for (const id in BUSINESSES) {
-    const P = CITY.places[id]; if (!P) continue;
+    const P = CITY.places[id]; if (!P || BUSINESSES[id].mall) continue;
     const B = BUSINESSES[id], mine = !!s.biz[id], shut = P.cool > G.t;
     out.push(mine ? { id, P, fill: MC.mine, letter: BIZ_LETTER[id], label: 'YOUR ' + B.name, sub: 'COLLECT HERE' + (EATS[id] ? ' OR EAT' : '') + (id === 'pawn' ? ' / SELL GUNS' : id === 'autobody' ? ' / RESPRAY' : '') }
       : { id, P, fill: MC.sale, edge: shut ? MC.off : MC.rob, letter: BIZ_LETTER[id], label: B.name, sub: (EATS[id] && !shut ? 'EAT, ' : '') + 'FOR SALE ' + short$(B.price) + (shut ? '' : ' OR ROB IT') });
@@ -47,7 +47,7 @@ export function mapPlaces() {
   if (dp && G.mission && G.mission.id === 'armored') out.push({ id: 'depot', P: dp, fill: MC.off, letter: 'D', label: 'ARMORED TRANSPORT', sub: 'WHERE THE TRUCKS START' });
   const ho = CITY.places.hospital; if (ho) out.push({ id: 'hospital', P: ho, fill: MC.care, letter: '+', label: 'HOSPITAL', sub: 'HEALS YOU ALL THE WAY: ' + fmt$(HOSPITAL_PRICE) + ' (NO HEAT)' });
   const ch = CITY.places.chop; if (ch) out.push({ id: 'chop', P: ch, fill: MC.sell, letter: 'C', label: 'CHOP SHOP', sub: 'SELL STOLEN CARS (' + NAMES.chop + ')' });
-  const ml = CITY.places.mall; if (ml) out.push({ id: 'mall', P: ml, fill: MC.off, letter: 'M', label: 'LA SIERRA FASHION CENTER', sub: 'OPENING SOON' });
+  const ml = CITY.places.mall; if (ml) out.push({ id: 'mall', P: ml, fill: ml.cool > G.t ? MC.off : s.biz.mall ? MC.mine : MC.sale, edge: s.biz.mall ? null : MC.rob, letter: 'M', label: s.biz.mall ? 'YOUR FASHION CENTER' : 'LA SIERRA FASHION CENTER', sub: ml.cool > G.t ? 'CLOSED FOR NOW' : 'SHOPS TO ROB OR BUY, AND FOOD' });
   const f = CITY.places.fence; if (f) out.push({ id: 'fence', P: f, fill: MC.sell, letter: 'G', label: 'THE FENCE', sub: 'SELL GUNS (ALLEY BEHIND THE BAR)', low: true });
   return out;
 }
@@ -64,7 +64,7 @@ export function blockInfo(B) {
   if (id.startsWith('store')) return { name: 'CORNER STORE', dot: KIND.rob, shut };
   if (id === 'pharmacy') return { name: 'PHARMACY', dot: KIND.rob, shut: !(G.mission && G.mission.id === 'pharmacy') && (shut || G.night) };
   if (id === 'bank') return { name: 'BANK', dot: KIND.rob, shut: !(G.mission && G.mission.id === 'bank') && shut };
-  if (id === 'mall') return { name: 'LA SIERRA FASHION CENTER', dot: KIND.buy, note: 'OPENING SOON' };
+  if (id === 'mall') return { name: 'LA SIERRA FASHION CENTER', dot: KIND.buy, mine: !!s.biz.mall, shut };
   if (HOME_AT[id]) return { name: HOME_TXT[HOME_AT[id]], dot: KIND.home, mine: s.homes[HOME_AT[id]] != null };
   if (BUSINESSES[id]) { const mine = s.biz[id]; return { name: BUSINESSES[id].name, dot: KIND.buy, mine: !!mine, shut: mine ? mine.raidUntil > Date.now() : shut }; }
   if (ROB_BIZ[id]) return { name: ROB_BIZ[id].name, dot: KIND.rob, shut };

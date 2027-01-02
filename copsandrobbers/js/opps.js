@@ -2,7 +2,7 @@
 // A toast + a cyan map marker; it goes away after 90s if you don't get within 30 units. Each one has a goal that stays
 // in the objective bar until it's done, then a big OPPORTUNITY COMPLETE with the payout in the middle of the screen.
 // If you have stars at the end, you lose them first (going home counts; the banner shows when you come back out).
-// Ten kinds: nobody's home (houses.js), keys in it (deliver to [CHOP] +50%), high roller, ATM refill, deal gone bad, dropped package, robbery in
+// Twelve kinds: nobody's home (houses.js), shoplifter and shopping bags (mall.js), keys in it (deliver to [CHOP] +50%), high roller, ATM refill, deal gone bad, dropped package, robbery in
 // progress, need a ride, pull up, porch pirate. They come up in random order and none repeats until you've seen them all.
 import { CITY } from './city.js';
 import { G, dist, dist2, irand, rand, pick, fmt$, lsGet, lsSet } from './state.js';
@@ -14,6 +14,7 @@ import { addMark, moveMark, dropMark } from './jobs.js';
 import { chopPrice, chopSpot, exitCar } from './play.js';
 import { heatLevel } from './world.js';
 import { nobody } from './houses.js';
+import { shoplifter, shopbags } from './mall.js';
 
 const OPP_COL = 0x3ae0ff;
 const lvlMul = () => 1 + 0.07 * (G.save.level - 1);
@@ -328,6 +329,8 @@ const KINDS = {
 };
 // NOBODY'S HOME: an empty house, 45 seconds before the neighbor calls (houses.js)
 KINDS.nobody = nobody({ finish, end, money });
+// at the mall (mall.js)
+KINDS.shoplifter = shoplifter({ finish, end, money }); KINDS.shopbags = shopbags({ finish, end, money });
 // the passenger gets out next to the car
 function letOut(O) {
   const p = O.p, k = O.car; if (!p || !p.car) return;

@@ -67,7 +67,7 @@ export function updateCamera(dt) {
       G.camYaw = angWrap(G.camYaw + angWrap(behind - G.camYaw) * Math.min(1, dt * 2.8));
       G.camPitch += (0.22 - G.camPitch) * Math.min(1, dt * 2);
     }
-  } else { px = pl.x; pz = pl.z; py = 1.55 + pl.y; d = G.inside ? 3.4 : 5.0; }   // tighter camera indoors
+  } else { px = pl.x; pz = pl.z; py = 1.55 + pl.y; d = G.inside ? G.inside.rm.cam || 3.4 : 5.0; }   // tighter camera indoors
   const cy = Math.cos(G.camPitch), sy = Math.sin(G.camPitch);
   const [fx, fz] = fwd(G.camYaw), [rx, rz] = right(G.camYaw);
   const sh = pl.car ? 0 : 0.55;   // over the shoulder on foot
@@ -162,7 +162,7 @@ function interactions() {
   }
   // businesses: collect in person, or buy
   for (const id in BUSINESSES) {
-    const P = CITY.places[id]; if (!P || dist2(pl.x, pl.z, P.x, P.z) > 7) continue;
+    const P = CITY.places[id]; if (!P || BUSINESSES[id].mall || dist2(pl.x, pl.z, P.x, P.z) > 7) continue;
     const b = G.save.biz[id], B = BUSINESSES[id];
     if (b) {
       if (b.raidUntil > Date.now()) out.push({ label: B.name + ': CLOSED AFTER A RAID', fn: () => Snd.sfx('deny'), pri: 3 });
@@ -175,6 +175,9 @@ function interactions() {
     if (t.closed) out.push({ label: t.closed, fn: () => Snd.sfx('deny'), pri: 1 });
     else out.push({ label: 'GO INSIDE' + (t.biz ? ' (FOR SALE ' + fmt$(BUSINESSES[t.biz].price) + ')' : ''), fn: () => enterPlace(t), pri: 2 });
   }
+  // the mall: always open, unless you just trashed it
+  const ML = CITY.places.mall;
+  if (ML && dist2(pl.x, pl.z, ML.x, ML.z) < 12 && G.enterMall) out.push(ML.cool > G.t ? { label: 'CLOSED. COME BACK LATER', pri: 1, fn: () => Snd.sfx('deny') } : { label: 'GO INSIDE THE MALL', pri: 2, fn: () => G.enterMall() });
   // the hospital: walk in and pay to get patched up. Not with heat on you.
   const H = CITY.places.hospital;
   if (H && dist2(pl.x, pl.z, H.x, H.z) < 9) out.push({ label: 'GO INSIDE', pri: 2, fn: () => {
@@ -199,7 +202,7 @@ export function robTargets() {
   const bk = CITY.places.bank;
   if (bk && !(G.mission && G.mission.id === 'bank')) out.push({ place: bk, kind: 'bank', guards: 2, closed: bk.cool > G.t ? 'CLOSED. COME BACK LATER' : null });
   for (const id in BUSINESSES) {
-    const P = CITY.places[id]; if (!P || G.save.biz[id]) continue;
+    const P = CITY.places[id]; if (!P || BUSINESSES[id].mall || G.save.biz[id]) continue;
     out.push({ place: P, kind: id, biz: id, guards: BUSINESSES[id].guards || 0, closed: P.cool > G.t ? 'CLOSED. COME BACK LATER' : null });
   }
   // businesses nobody sells: rob them any time
@@ -424,7 +427,7 @@ function onFoot(dt) {
     const want = pl.target ? angTo(pl.x, pl.z, pl.target.x, pl.target.z) : pr ? angTo(pl.x, pl.z, clamp(pl.x, pr.x0, pr.x1) * 0.6 + pr.cx * 0.4, clamp(pl.z, pr.z0, pr.z1) * 0.6 + pr.cz * 0.4) : G.camYaw;
     pl.a += angWrap(want - pl.a) * Math.min(1, dt * 18);
   } else if (speed > 0) pl.a += angWrap(Math.atan2(wx, wz) - pl.a) * Math.min(1, dt * 12);
-  const sp = speed * (pl.aimT > 0 ? 0.65 : 1);
+  const sp = speed * (pl.aimT > 0 ? 0.65 : 1) * (G.carry ? 0.62 : 1);   // G.carry: lugging a TV
   if (speed > 0) { const r = pushOut(pl.x + wx * sp * dt, pl.z + wz * sp * dt, 0.35); pl.x = r.x; pl.z = r.z; }
   pl.vx = speed > 0 ? wx * sp : 0; pl.vz = speed > 0 ? wz * sp : 0;   // running makes you harder to hit
   // don't stand inside cars

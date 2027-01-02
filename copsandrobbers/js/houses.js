@@ -73,12 +73,12 @@ function threat(p, r = 9) {
   return on && (d < 1.5 || rayHit(pl.x, pl.z, p.x, p.z, 1.5) >= 0.99);
 }
 // a small marker for indoors: a ring on the floor and an arrow over it, no tall beam
-function inMark(x, z, col) { const k = addMark(x, z, col); k.m.scale.set(0.4, 0.27, 0.4); k.m.userData.beam.scale.setScalar(0); return k; }
+export function inMark(x, z, col) { const k = addMark(x, z, col); k.m.scale.set(0.4, 0.27, 0.4); k.m.userData.beam.scale.setScalar(0); return k; }
 const at = (rm, q) => [rm.ox + q[0], rm.oz + q[1]];
 // a grown-up in pajamas
 const PAJAMAS = () => Object.assign(randomLook(), { top: null, hat: null, face: null, neck: null, shirt: pick(['#8aa8c8', '#c8b8a0', '#a8c8a8', '#d8c8d8']), pants: pick(['#5a6a8a', '#7a6a5a', '#4a5a4a']) });
 // shooting / swinging at you
-function fights(p, dt, A, gun) {
+export function fights(p, dt, A, gun) {
   p.hostile = true;
   if (gun) {
     p.weapon = 'pistol'; p.m.gun.visible = true;

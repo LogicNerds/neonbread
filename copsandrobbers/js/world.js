@@ -442,7 +442,7 @@ export function killPerson(p, by, a) {
     }
     // anyone who was carrying drops their gun: a hot gun for your arsenal
     const gun = p.weapon || (p.kind === 'cop' || p.kind === 'rival' || p.kind === 'guard' ? 'pistol' : p.kind === 'clerk' && p.state === 'fight' ? 'shotgun' : null);
-    if (gun && WEAPONS[gun] && gun !== 'fists') dropGun(p.x + rand(-0.5, 0.5), p.z + rand(-0.5, 0.5), gun);
+    if (gun && !p.unarmed && WEAPONS[gun] && gun !== 'fists') dropGun(p.x + rand(-0.5, 0.5), p.z + rand(-0.5, 0.5), gun);
   }
   for (const q of G.peds) if (q.kind === 'ped' && !q.dead && dist2(q.x, q.z, p.x, p.z) < 400) scare(q, p.x, p.z);
   if (p.onDeath) p.onDeath(p, by);

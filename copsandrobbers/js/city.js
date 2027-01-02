@@ -462,7 +462,7 @@ function buildMall(B, mb, props, signs, lampAt) {
   const fz = L.z0 - 1.5;
   props.box(cx - 3, 0.02, fz - 0.06, cx + 3, 3, fz, '#14181e'); props.box(cx - 0.06, 0.02, fz - 0.1, cx + 0.06, 3, fz - 0.05, '#8a8e96');
   const sign = (t, w, h, x, y, z, bg, fg) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: own(signTex(t, bg, fg)) })); m.position.set(x, y, z); m.rotation.y = Math.PI; signs.push(m); };
-  sign('LA SIERRA FASHION CENTER', 15, 3.75, cx, 10.6, fz - 0.06, '#7a2f4c', '#ffe8c8'); sign('OPENING SOON', 5, 1.25, cx, 4.1, fz - 0.08, '#1a1a1e', '#ffd23a');
+  sign('LA SIERRA FASHION CENTER', 15, 3.75, cx, 10.6, fz - 0.06, '#7a2f4c', '#ffe8c8'); sign('OPEN', 3, 0.75, cx, 3.6, fz - 0.08, '#12301a', '#7dff8a');
   CITY.places.mall = { x: cx, z: fz - 2.2, a: Math.PI, door: { x: cx, z: fz }, name: 'mall', b: B.b, hood: 'flats', big: true };
   // stalls: three rows facing the aisles. Some have cars in them
   for (const [z, a] of [[iz0 + 11, 0], [iz0 + 24, Math.PI], [iz0 + 29.4, 0]]) for (let x = ix0 + 8; x < ix1 - 8; x += 3.2) {

@@ -621,7 +621,7 @@ export function drawBigMap(cv, V) {
   // the controller / keyboard cursor
   if (G.mapCur && G.mapCur.on) { const x = X(G.mapCur.x), y = Y(G.mapCur.z); g.strokeStyle = '#000'; for (const lw of [5, 2.5]) { g.lineWidth = lw; g.beginPath(); g.arc(x, y, 11, 0, Math.PI * 2); g.moveTo(x - 19, y); g.lineTo(x - 6, y); g.moveTo(x + 6, y); g.lineTo(x + 19, y); g.moveTo(x, y - 19); g.lineTo(x, y - 6); g.moveTo(x, y + 6); g.lineTo(x, y + 19); g.stroke(); g.strokeStyle = '#fff'; } }
   // you
-  const pl = G.player, out = G.inside && !G.inside.home && G.inside.place, hm = G.inside && G.inside.home && CITY.places[G.inside.home === 'crashpad' ? 'safehouse' : G.inside.home], at = out || hm;
+  const pl = G.player, out = G.inside && !G.inside.home && (G.inside.place.out || G.inside.place), hm = G.inside && G.inside.home && CITY.places[G.inside.home === 'crashpad' ? 'safehouse' : G.inside.home], at = out || hm;
   const px = at ? at.x : pl.car ? pl.car.x : pl.x, pz = at ? at.z : pl.car ? pl.car.z : pl.z, a = at ? at.a : pl.car ? pl.car.a : pl.a;
   g.save(); g.translate(X(px), Y(pz)); g.rotate(Math.PI - a); g.scale(u, u); g.fillStyle = '#ffffff'; g.strokeStyle = '#000'; g.lineWidth = 2.5;
   g.beginPath(); g.moveTo(0, -13); g.lineTo(9.5, 10); g.lineTo(0, 5); g.lineTo(-9.5, 10); g.closePath(); g.stroke(); g.fill(); g.restore();

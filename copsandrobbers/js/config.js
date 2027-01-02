@@ -224,6 +224,10 @@ export const JOBS = [
   { id: 'repo', name: 'REPO', lvl: 3, cred: 0, xp: 70, tier: 's', desc: 'Take back a car from a guy who stopped paying. He won\'t like it. Bring it to ' + NAMES.chop + '\'s lot.' },
   { id: 'snitch', name: 'SNITCH HUNT', lvl: 3, cred: 0, xp: 80, tier: 's', desc: 'Somebody\'s about to talk to ' + NAMES.rival + '. You get a description. Find him first.' },
   { id: 'creep', name: 'NIGHT CREEP', lvl: 3, cred: 0, xp: 80, tier: 's', desc: 'A house in ' + NAMES.flats + ', one guy asleep in the back. Night job. Take his stuff without waking him up.' },
+  { id: 'tail', name: 'THE TAIL', lvl: 5, cred: 0, xp: 85, tier: 's', desc: 'Follow a man through the mall without him noticing. Take his bag in the parking lot.' },
+  { id: 'closing', name: 'CLOSING TIME', lvl: 13, cred: 25, xp: 220, tier: 'm', desc: 'Hide in the mall until it closes. Three shop safes, a few guards with flashlights.' },
+  { id: 'friday', name: 'BLACK FRIDAY', lvl: 17, cred: 50, xp: 450, tier: 'b', desc: 'Doorbusters at the mall. Fight the crowd for the TVs and get them out the loading dock before security shows up.' },
+  { id: 'weekend', name: 'THE WEEKEND TAKE', lvl: 24, cred: 50, xp: 600, tier: 'b', desc: 'Armed guards walk the whole mall\'s weekend cash to a truck. Take the bag before it gets there.' },
   { id: 'hijack', name: 'TRUCK HIJACK', lvl: 6, cred: 0, xp: 160, tier: 'm', desc: 'A delivery truck full of something worth stealing. Stop it, take it, bring it to the old warehouse.' },
   { id: 'race', name: 'STREET RACE', lvl: 6, cred: 0, xp: 140, tier: 'm', desc: '$500 to enter. Beat 3 cars through 6 checkpoints across the city. Winner takes the pot.' },
   { id: 'stash', name: 'STASH HOUSE', lvl: 8, cred: 25, xp: 180, tier: 'm', desc: 'A rival crew keeps product and cash in the old warehouse. Guards on a route. Quiet pays extra.' },
@@ -280,9 +284,15 @@ export const BUSINESSES = {
   autobody: { name: 'AUTO BODY', price: 2000000, rate: 12000, lvl: 22, perk: 'FREE RESPRAY: DRIVE UP TO DROP 2 STARS' },
   golf: { name: 'GOLF CLUB', price: 5000000, rate: 25000, lvl: 27, guards: 1 },
   nightclub: { name: 'NIGHTCLUB', price: 10000000, rate: 40000, lvl: 30, guards: 2 },
+  // inside the mall (mall.js). mall: true = no door on the street
+  pretzel: { name: 'PRETZEL STAND', price: 60000, rate: 550, lvl: 5, mall: true, perk: 'IN THE FASHION CENTER' },
+  arcade: { name: 'ARCADE', price: 275000, rate: 2300, lvl: 14, mall: true, perk: 'IN THE FASHION CENTER. YOU PLAY FREE' },
+  theater: { name: 'MOVIE THEATER', price: 1200000, rate: 7500, lvl: 20, mall: true, perk: 'IN THE FASHION CENTER' },
+  mall: { name: 'FASHION CENTER', price: 25000000, rate: 85000, lvl: 40, mall: true, perk: 'THE WHOLE MALL. COLLECT AT THE MALL OFFICE' },
 };
 // food: each item heals a set amount; order as much as you want (health stops at 100)
 export const FOOD = {
+  pretzel: [{ id: 'pretzel', name: 'PRETZEL', hp: 15, price: 5 }, { id: 'cheese', name: 'PRETZEL + CHEESE', hp: 30, price: 9 }, { id: 'bucket', name: 'BUCKET OF PRETZEL BITES', hp: 60, price: 18 }],
   diner: [{ id: 'donut', name: 'COFFEE + DONUT', hp: 10, price: 8 }, { id: 'burger', name: 'BURGER', hp: 25, price: 15 }, { id: 'breakfast', name: 'FULL BREAKFAST', hp: 50, price: 30 }, { id: 'works', name: 'THE WORKS', hp: 100, price: 55 }],
   taco: [{ id: 'taco', name: 'TACO', hp: 10, price: 4 }, { id: 'burrito', name: 'BURRITO', hp: 30, price: 12 }, { id: 'plate', name: 'PLATE', hp: 60, price: 25 }],
   pizza: [{ id: 'slice', name: 'SLICE', hp: 15, price: 6 }, { id: 'combo', name: 'TWO SLICES + SODA', hp: 35, price: 14 }, { id: 'pie', name: 'WHOLE PIE', hp: 100, price: 40 }],
@@ -307,5 +317,9 @@ export const ROB_BIZ = {
   sneakers: { name: 'SNEAKER STORE', tier: 'm', rob: [600, 1200], racket: 2400, guards: 1 },
   sportsbar: { name: 'SPORTS BAR', tier: 'm', rob: [700, 1300], racket: 2500, guards: 1 },
   dispensary: { name: 'DISPENSARY', tier: 'm', rob: [900, 1500], racket: 2600, guards: 1 },
+  vape: { name: 'VAPE SHOP', tier: 's', rob: [180, 380], racket: 1000, guards: 0, mall: true },
+  clothes: { name: 'CLOTHING STORE', tier: 's', rob: [200, 420], racket: 1000, guards: 0, mall: true },
+  electronics: { name: 'ELECTRONICS STORE', tier: 'm', rob: [900, 1600], racket: 2500, guards: 1, mall: true },
+  deptstore: { name: 'DEPARTMENT STORE', tier: 'm', rob: [1000, 1800], racket: 2600, guards: 1, mall: true },
   gold: { name: 'WE BUY GOLD', tier: 'm', rob: [800, 1500], racket: 2500, guards: 1 },
 };

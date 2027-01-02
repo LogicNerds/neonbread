@@ -345,12 +345,12 @@ export const ROOMS = {
 // what each robbable kind pays out of the register
 export const ROB_PAY = { store: [200, 480], pharmacy: [600, 1100], laundromat: [300, 650], carwash: [500, 950], pizza: [400, 800], taco: [250, 550], diner: [450, 900], bank: [3000, 6000], pawn: [1200, 2500], autobody: [1500, 3000], golf: [2500, 5000], nightclub: [4000, 8000] };
 for (const k in ROB_BIZ) ROB_PAY[k] = ROB_BIZ[k].rob;
-const WALL_H = 4;
+const ROOM_H = 4;
 export function buildRooms() {
   const floor = new THREE.MeshLambertMaterial({ map: tileTex(), vertexColors: true });
   const walls = new THREE.MeshLambertMaterial({ map: TEX.stucco, vertexColors: true });
   for (const k in ROOMS) {
-    const rm = ROOMS[k], ox = rm.ox, oz = rm.oz, hw = rm.w / 2, hd = rm.d / 2, t = 0.3;
+    const rm = ROOMS[k], ox = rm.ox, oz = rm.oz, hw = rm.w / 2, hd = rm.d / 2, t = 0.3, WALL_H = rm.h || ROOM_H;
     const fb = new MB(), wb = new MB(), pb = new MB();
     fb.flat(ox - hw, oz - hd, ox + hw, oz + hd, 0, rm.floor || '#ffffff', 2);
     // walls (door gap 2.4 wide in the +z wall)
@@ -422,6 +422,7 @@ export function buildRooms() {
     if (rm.vault) { const vx = ox + rm.vault[0], vz = oz - hd; pb.box(vx - 1.4, 0, vz, vx + 1.4, 2.8, vz + 0.3, '#8a8e96'); pb.box(vx - 0.5, 0.9, vz + 0.3, vx + 0.5, 1.9, vz + 0.42, '#c8ccd4'); pb.box(vx - 0.1, 1.3, vz + 0.42, vx + 0.1, 1.5, vz + 0.5, '#3a3a40'); addCol(vx - 1.4, vz, vx + 1.4, vz + 0.3, 2.8); }
     // a FOR SALE board by the door (businesses)
     if (BUSINESSES[k]) { const sx = ox + hw - 1.6, sz = oz + hd - 1.4; pb.box(sx - 0.06, 0, sz - 0.06, sx + 0.06, 1.3, sz + 0.06, '#3a3a40'); pb.box(sx - 0.6, 1.3, sz - 0.05, sx + 0.6, 2, sz + 0.05, '#2a6aff'); pb.box(sx - 0.45, 1.5, sz + 0.05, sx + 0.45, 1.8, sz + 0.08, '#ffffff'); addCol(sx - 0.2, sz - 0.2, sx + 0.2, sz + 0.2, 1.3); }
+    if (rm.build) rm.build(pb, ox, oz);
     // washers, tables, chairs, vending machines
     for (const [x0, z0, x1, z1, type] of rm.fixtures || []) {
       const long = z1 - z0 >= x1 - x0, one = (ax, az, bx, bz) => { const F = FIX[type]; prop(type, ax, az, bx, bz, F[0], q => fixture(q, ox, oz, ax, az, bx, bz, type), F[1]); };
@@ -436,7 +437,7 @@ export function buildRooms() {
 }
 
 // how each kind of fixture is made breakable: [height, do you bump into it, cut into pieces about this long]
-const FIX = { bed: [0.6, true], dresser: [0.85, true], kitchen: [0.95, true, 1.6], fridge: [1.9, true], stand: [0.55, true], washer: [1.1, true, 0.95], table: [0.8, true], chairs: [0.6, true, 1.6], case: [1.15, true], couch: [0.6, true], barber: [0.7, true], mirror: [2.4, false, 1.7], art: [2.6, false], tv: [3.3, false], vending: [2, true] };
+const FIX = { cabinet: [1.9, true], rack: [1.5, true], bench: [0.5, true], planter: [0.8, true], kiosk: [1.1, true], booth: [2.1, true], kitchen2: [1.1, true], felt2: [0.9, true], bed: [0.6, true], dresser: [0.85, true], kitchen: [0.95, true, 1.6], fridge: [1.9, true], stand: [0.55, true], washer: [1.1, true, 0.95], table: [0.8, true], chairs: [0.6, true, 1.6], case: [1.15, true], couch: [0.6, true], barber: [0.7, true], mirror: [2.4, false, 1.7], art: [2.6, false], tv: [3.3, false], vending: [2, true] };
 function fixture(pb, ox, oz, x0, z0, x1, z1, type) {
   const X0 = ox + x0, Z0 = oz + z0, X1 = ox + x1, Z1 = oz + z1, alongX = x1 - x0 > z1 - z0;
   if (type === 'washer') {
@@ -488,6 +489,27 @@ function fixture(pb, ox, oz, x0, z0, x1, z1, type) {
     pb.box(X0, 0, Z0, X1, 1.9, Z1, '#c8ccd2'); pb.box(X0 - 0.02, 0.68, Z0, X0, 0.71, Z1, '#6a6e76'); pb.box(X0 - 0.06, 0.85, Z0 + 0.12, X0, 1.5, Z0 + 0.18, '#8a8e96');
   } else if (type === 'stand') {   // the TV stand
     pb.box(X0, 0, Z0, X1, 0.55, Z1, '#4a3424'); pb.box(X0 + 0.1, 0.12, Z1, (X0 + X1) / 2 - 0.05, 0.45, Z1 + 0.03, '#5e4430'); pb.box((X0 + X1) / 2 + 0.05, 0.12, Z1, X1 - 0.1, 0.45, Z1 + 0.03, '#5e4430');
+  } else if (type === 'cabinet') {   // an arcade cabinet, screen facing into the room
+    const c = pick(['#ff3a8a', '#3a8aff', '#8a3aff', '#ffb02a', '#2ad88a']), front = X1 - X0 > 1.05 || Z1 - Z0 < 1.05;
+    pb.box(X0, 0, Z0, X1, 1.9, Z1, '#1a1626');
+    if (front) { pb.box(X0, 1.62, Z1, X1, 1.88, Z1 + 0.06, c); pb.box(X0 + 0.12, 1.02, Z1, X1 - 0.12, 1.56, Z1 + 0.03, '#6ae0ff'); pb.box(X0 + 0.3, 1.1, Z1 + 0.03, X1 - 0.5, 1.3, Z1 + 0.04, c); pb.box(X0, 0.82, Z1, X1, 0.94, Z1 + 0.28, '#2a2438'); pb.box(X0 + 0.2, 0.94, Z1 + 0.1, X0 + 0.26, 1.06, Z1 + 0.16, '#e03a3a'); pb.box(X1 - 0.4, 0.94, Z1 + 0.1, X1 - 0.3, 0.97, Z1 + 0.2, '#ffe04a'); }
+    else { pb.box(X1, 1.62, Z0, X1 + 0.06, 1.88, Z1, c); pb.box(X1, 1.02, Z0 + 0.12, X1 + 0.03, 1.56, Z1 - 0.12, '#6ae0ff'); pb.box(X1, 0.82, Z0, X1 + 0.28, 0.94, Z1, '#2a2438'); pb.box(X1 + 0.1, 0.94, Z0 + 0.2, X1 + 0.16, 1.06, Z0 + 0.26, '#e03a3a'); }
+  } else if (type === 'rack') {   // clothes on a rail
+    pb.box(X0, 1.36, (Z0 + Z1) / 2 - 0.03, X1, 1.42, (Z0 + Z1) / 2 + 0.03, '#8a8e96'); for (const x of [X0, X1 - 0.06]) pb.box(x, 0, Z0 + 0.2, x + 0.06, 1.42, Z1 - 0.2, '#8a8e96');
+    for (let x = X0 + 0.14; x < X1 - 0.2; x += 0.2) pb.box(x, 0.45 + Math.random() * 0.25, Z0 + 0.12, x + 0.12, 1.36, Z1 - 0.12, pick(['#2a4a7a', '#8a2a3a', '#e8e4da', '#3a5a3a', '#1a1a1e', '#c8a070', '#6a4a8a']));
+  } else if (type === 'bench') {
+    pb.box(X0, 0.38, Z0, X1, 0.48, Z1, '#a87444'); for (const x of [X0 + 0.15, X1 - 0.27]) pb.box(x, 0, Z0 + 0.08, x + 0.12, 0.38, Z1 - 0.08, '#3a3a40');
+  } else if (type === 'planter') {
+    pb.box(X0, 0, Z0, X1, 0.6, Z1, '#8a6a4a'); pb.box(X0 + 0.1, 0.6, Z0 + 0.1, X1 - 0.1, 1.1, Z1 - 0.1, '#2e6a30'); pb.box(X0 + 0.3, 1.1, Z0 + 0.3, X1 - 0.3, 2, Z1 - 0.3, '#3a7a3a');
+  } else if (type === 'kiosk') {   // a little cart selling phone cases and sunglasses
+    pb.box(X0, 0, Z0, X1, 1, Z1, '#5a4a7a'); pb.box(X0 - 0.05, 1, Z0 - 0.05, X1 + 0.05, 1.08, Z1 + 0.05, '#e8e0f0'); for (const [x, z] of [[X0, Z0], [X1 - 0.08, Z0], [X0, Z1 - 0.08], [X1 - 0.08, Z1 - 0.08]]) pb.box(x, 1.08, z, x + 0.08, 2.3, z + 0.08, '#c8c8d0'); pb.box(X0 - 0.15, 2.3, Z0 - 0.15, X1 + 0.15, 2.5, Z1 + 0.15, pick(['#e03a6a', '#2a9ad8']));
+    for (let x = X0 + 0.15; x < X1 - 0.2; x += 0.32) for (let z = Z0 + 0.15; z < Z1 - 0.2; z += 0.4) pb.box(x, 1.08, z, x + 0.2, 1.2 + Math.random() * 0.25, z + 0.24, pick(['#ff5ac8', '#5ad8ff', '#ffe04a', '#1a1a1e', '#8aff6a']));
+  } else if (type === 'booth') {   // the photo booth
+    pb.box(X0, 0, Z0, X1, 2.1, Z1, '#c82a3a'); pb.box(X1, 0.5, Z0 + 0.25, X1 + 0.03, 1.95, Z0 + 1.15, '#2a1a3a'); pb.box(X1, 1.2, Z0 + 1.35, X1 + 0.03, 1.9, Z1 - 0.15, '#ffe8b0'); pb.box(X0, 2.1, Z0, X1 + 0.05, 2.4, Z1, '#ffe04a');
+  } else if (type === 'kitchen2') {   // the mall office desk
+    pb.box(X0, 0, Z0, X1, 1, Z1, '#7a5a3a'); pb.box(X0 - 0.04, 1, Z0 - 0.04, X1 + 0.04, 1.08, Z1 + 0.04, '#e8e0d0');
+  } else if (type === 'felt2') {   // air hockey
+    pb.box(X0, 0.5, Z0, X1, 0.86, Z1, '#2a3a8a'); pb.box(X0 + 0.08, 0.86, Z0 + 0.08, X1 - 0.08, 0.9, Z1 - 0.08, '#e8f4ff'); pb.box((X0 + X1) / 2 - 0.03, 0.9, Z0 + 0.08, (X0 + X1) / 2 + 0.03, 0.91, Z1 - 0.08, '#e03a3a'); for (const x of [X0 + 0.1, X1 - 0.3]) pb.box(x, 0, Z0 + 0.15, x + 0.2, 0.5, Z1 - 0.15, '#1a1a2a');
   } else if (type === 'vending') {
     pb.box(X0, 0, Z0, X1, 2, Z1, '#c82a2a'); pb.box(X0 - 0.03, 0.8, Z0 + 0.15, X0, 1.85, Z1 - 0.15, '#9ad8ff');
   }
@@ -496,30 +518,45 @@ function fixture(pb, ox, oz, x0, z0, x1, z1, type) {
 // ---------------------------------------------------------------- entering / leaving
 // opt: { closed, guards, payout, onRobbed, onExit, stock:{label,dur,done}, mission }
 export function enterRoom(kind, place, opt = {}) {
-  const rm = ROOMS[kind], pl = G.player;
   G.frozen = true; G.hud.fade = 1; Snd.sfx('door');
   setTimeout(() => {
+    const was = G.inside, parent = opt.sub && was ? { kind: was.kind, place: was.place, opt: was.opt } : null;   // a shop inside the mall: you come back out into the mall
+    if (was) clearRoom(was);
+    openRoom(kind, place, opt, opt.spot); G.inside.parent = parent;
+  }, 380);
+}
+// put away a room's people, furniture and props
+function clearRoom(I) {
+  for (const p of G.peds.slice()) if (p.room) removePerson(p);
+  hideProps(I.rm, I.place); for (const m of I.extra || []) { if (m.parent) m.parent.remove(m); m.geometry.dispose(); }
+}
+function openRoom(kind, place, opt, spot) {
+  const rm = ROOMS[kind], pl = G.player;
     G.inside = { kind, rm, place, opt, t: 0, rob: null, alarm: false, robbed: false, panic: false, looted: {}, ran: 0, copsIn: false, heatT: 0, emptied: false };
     pl.x = rm.ox; pl.z = rm.oz + rm.d / 2 - 2.6; pl.a = Math.PI; pl.y = 0;
     G.camYaw = Math.PI; G.camPitch = 0.2;
-    setInside(true, opt.dim || rm.dark);
+    if (spot) { pl.x = spot.x; pl.z = spot.z; pl.a = G.camYaw = spot.a; }
+    setInside(true, opt.dim || rm.dark); if (rm.sky) rm.sky.color.setHex(opt.dim || G.night ? 0x1a2438 : 0xd6ebfa);
     showProps(rm, place);
     spawnPeople(rm, opt);
     if (opt.onEnter) opt.onEnter(G.inside);
     G.frozen = false; G.hud.fade = 0;
     G.hud.area = rm.name; G.hud.areaT = 2;
-  }, 380);
 }
 export function leaveRoom(silent) {
   const I = G.inside; if (!I) return;
   const finish = () => {
-    for (const p of G.peds.slice()) if (p.room) removePerson(p);
-    hideProps(I.rm, I.place); for (const m of I.extra || []) { if (m.parent) m.parent.remove(m); m.geometry.dispose(); }
+    clearRoom(I);
     // trash a place badly enough and it shuts for a while
     if (!G.mission && (I.damage || 0) > 4000 && I.place) I.place.cool = Math.max(I.place.cool || 0, G.t + 300);
+    if (I.parent && !silent) {   // back out into the mall
+      const Q = I.place, a = Q.a || 0, U = I.parent;
+      if (I.opt.onExit) I.opt.onExit(I);
+      G.hud.progress = null; openRoom(U.kind, U.place, U.opt, { x: Q.x + Math.sin(a) * 0.6, z: Q.z + Math.cos(a) * 0.6, a }); return;
+    }
     G.inside = null;
     setInside(false);
-    const P = I.place, a = P.a || 0;
+    const P = I.parent ? I.parent.place : I.place, a = P.a || 0;
     G.player.x = P.x + Math.sin(a) * 0.6; G.player.z = P.z + Math.cos(a) * 0.6; G.player.a = a;
     G.camYaw = a; G.camPitch = 0.25;
     G.frozen = false; G.hud.fade = 0; G.hud.progress = null;
@@ -532,12 +569,14 @@ export function leaveRoom(silent) {
 function spawnPeople(rm, opt) {
   const L = (x, z) => [rm.ox + x, rm.oz + z];
   if (!opt.closed) {
+   if (!rm.mall) {
     const [cx, cz] = L(...rm.clerk);
     if (opt.panic) G.inside.panic = true;
     const c = addPerson('clerk', cx, cz, Object.assign(randomLook(), { top: null, shirt: rm.shirt || (rm === ROOMS.pharmacy ? '#e8f0f0' : '#c81e1e'), hat: rm === ROOMS.store || rm.hat ? 'cap' : null, capCol: rm.shirt || '#c81e1e' }), { state: 'idle', noDespawn: true, a: 0, cash: irand(10, 40) });
     c.room = true; c.home = [cx, cz]; c.hp = c.hpMax = 45; c.sneaky = Math.random() < 0.35;
     G.inside.clerk = c;
-    const n = opt.noCustomers ? 0 : irand(2, 4);
+   }
+    const n = opt.noCustomers ? 0 : rm.crowd || irand(2, 4);
     for (let i = 0; i < n; i++) {
       const [wx, wz] = L(...pick(rm.walk));
       const p = addPerson('customer', wx + rand(-0.5, 0.5), wz + rand(-0.5, 0.5), randomLook(), { state: 'browse', noDespawn: true, cash: irand(15, 90) });
@@ -551,6 +590,7 @@ function spawnPeople(rm, opt) {
     const g = addPerson('guard', gx, gz, { gender: Math.random() < 0.3 ? 'f' : 'm', skin: pick(SKINS), hair: 'short', hairCol: pick(HAIR_COLS), shirt: '#5a5e66', pants: '#1a1a1e', hat: 'cap', capCol: '#1a1a1e' }, { state: 'idle', noDespawn: true, weapon: 'pistol', cash: irand(20, 60) });
     g.room = true; g.hp = g.hpMax = 70; g.ri = rm.guardRoute ? (ng <= 2 ? i * 2 : i) % rm.guardRoute.length : 0;   // two guards walk the route from opposite corners
     g.patrol = !!(opt.closed && rm.guardRoute);
+    if (opt.mallCops && G.mallCop) G.mallCop(g, rm.guardRoute);
   }
 }
 export function resetRoom() { if (G.inside && G.inside.home) clearHomeRoom(); else if (G.inside) leaveRoom(true); }
@@ -594,6 +634,7 @@ export function roomActions() {
     const [lx, lz] = L(sp[0], sp[1]);
     if (near(lx, lz, 1.6)) out.push({ label: sp[2] || 'GRAB STUFF OFF THE SHELF', pri: 3, fn: () => holdJob('STUFFING YOUR POCKETS', 1.4, lx, lz, 2, () => { I.looted[i] = true; const a = irand(20, 60); G.save.cash += a; toast('+' + fmt$(a), '#7dff8a'); Snd.sfx('cash'); }) });
   });
+  if (G.mallActions) out.push(...G.mallActions());
   // customers with their hands up
   for (const p of G.peds) {
     if (!p.room || p.dead || p.kind !== 'customer' || p.robbedBy) continue;
@@ -737,14 +778,19 @@ export function roomAI(p, dt) {
   const I = G.inside; if (!I) return;
   const pl = G.player, rm = I.rm;
   const tx = pl.x, tz = pl.z, d = dist(p.x, p.z, tx, tz);
-  const walk = (x, z, sp) => { const a = angTo(p.x, p.z, x, z); p.a += angWrap(a - p.a) * Math.min(1, dt * 10); p.spd = sp; const [fx, fz] = fwd(p.a); const r = pushOut(p.x + fx * sp * dt, p.z + fz * sp * dt, 0.35); p.x = r.x; p.z = r.z; };
+  const walk = (x, z, sp) => {
+    if (rm.inner) {   // look the way up again a few times a second, not every frame
+      const n = p.nav; if (!n || (n.t -= dt) <= 0 || Math.abs(n.x - x) + Math.abs(n.z - z) > 1.2 || dist2(p.x, p.z, n.w[0], n.w[1]) < 0.06) p.nav = { t: 0.3 + Math.random() * 0.15, x, z, w: navTo(p.x, p.z, x, z) };
+      if (p.nav.w[0] !== p.nav.x || p.nav.w[1] !== p.nav.z) { x = p.nav.w[0]; z = p.nav.w[1]; }
+    }
+    const a = angTo(p.x, p.z, x, z); p.a += angWrap(a - p.a) * Math.min(1, dt * 10); p.spd = sp; const [fx, fz] = fwd(p.a); const r = pushOut(p.x + fx * sp * dt, p.z + fz * sp * dt, 0.35); p.x = r.x; p.z = r.z; };
   const face = () => { p.a += angWrap(angTo(p.x, p.z, tx, tz) - p.a) * Math.min(1, dt * 8); };
   const shoot = (wk, acc, every) => {
     p.aim = 1; face();
     p.shootT -= dt;
     if (p.shootT <= 0 && !pl.dead && rayHit(p.x, p.z, tx, tz, 1.3) >= 0.99) { p.shootT = every(); const [fx, fz] = fwd(p.a); fire(p, wk, p.x + fx * 0.5, 1.35, p.z + fz * 0.5, tx, 1.1, tz, acc); }
   };
-  if (p.brain) { p.brain(p, dt, { walk: (x, z, sp) => walk(...navTo(p.x, p.z, x, z), sp), face, d, sees: d < 30 && rayHit(p.x, p.z, tx, tz, 1.3) >= 0.99 }); return; }   // people in houses (houses.js)
+  if (p.brain) { p.brain(p, dt, { walk, face, d, sees: d < 30 && rayHit(p.x, p.z, tx, tz, 1.3) >= 0.99 }); return; }   // people in houses (houses.js)
   if (p.kind === 'clerk') {
     if (p.state === 'fight') shoot('shotgun', 2.2, () => rand(1.2, 1.8));
     else if (p.state === 'handsup' || (I.robbed && p.state !== 'fight')) { p.state = 'handsup'; face(); }
