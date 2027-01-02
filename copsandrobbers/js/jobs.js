@@ -3,7 +3,8 @@
 import { R, makeMarker, burst } from './gfx.js';
 import { CITY, pushOut } from './city.js';
 import { G, dist, dist2, irand, rand, pick, fmt$, angWrap, angTo } from './state.js';
-import { NAMES, NBX, NBZ, JOBS, CARS, hoodAt, HOOD_NAME, roadX, roadZ, hasRoad, isCorner, BUSINESSES, ROB_BIZ, DRUG_KEYS } from './config.js';
+import { NAMES, NBX, NBZ, JOBS, CARS, hoodAt, HOOD_NAME, roadX, roadZ, hasRoad, isCorner, BUSINESSES, ROB_BIZ, DRUG_KEYS, isGun } from './config.js';
+import { damageGoal, hitProp } from './smash.js';
 import { In } from './input.js';
 import { Snd } from './audio.js';
 import { driveTraffic, addPerson, addCar, removePerson, removeCar, setHeat, heatLevel, spawnRival, toast, laneSpot, randomLook, GANG_LOOK, COP_LOOK, dropCash, lis, crime, chaseScript, goScript, ejectDriver, buildingAlarm, carAlarm } from './world.js';
@@ -21,6 +22,8 @@ export function addMark(x, z, col) { const m = makeMarker(col); m.position.set(x
 export function moveMark(k, x, z) { k.x = x; k.z = z; k.m.position.set(x, 0, z); }
 export function dropMark(k) { if (!k) return; R.scene.remove(k.m); const i = G.markers.indexOf(k); if (i >= 0) G.markers.splice(i, 1); }
 export function clearMarks() { for (const k of G.markers) R.scene.remove(k.m); G.markers.length = 0; }
+const pry = s => G.save.weapons.crowbar && G.save.weapons.crowbar.own ? s * 0.55 : s;   // a crowbar makes short work of locks and doors
+const picks = () => pry(1) < 1 ? 2 : 3;
 const near = (x, z, r) => { const [px, pz] = lis(); return dist2(px, pz, x, z) < r * r; };
 const obj = (M, t) => { M.objective = t; G.hud.objective = t; };
 function roadSpotNear(x, z, minD, maxD) {
@@ -81,7 +84,7 @@ const stickup = {
     if (M.safe && M.stage === 2) {
       const I = G.inside, c = I && I.clerk, pl = G.player;
       if (!I || I.kind !== 'office' || !c || c.dead) return;
-      const o = ROOMS.office, toHim = angTo(pl.x, pl.z, c.x, c.z), onHim = !['fists', 'bottle'].includes(pl.weapon) && (pl.target === c || Math.min(Math.abs(angWrap(toHim - pl.a)), Math.abs(angWrap(toHim - G.camYaw))) < 0.7) && near(c.x, c.z, 5);
+      const o = ROOMS.office, toHim = angTo(pl.x, pl.z, c.x, c.z), onHim = isGun(pl.weapon) && (pl.target === c || Math.min(Math.abs(angWrap(toHim - pl.a)), Math.abs(angWrap(toHim - G.camYaw))) < 0.7) && near(c.x, c.z, 5);
       if (onHim) { M.safe.t += dt; M.safe.away = 0; } else M.safe.away += dt;
       G.hud.progress = { label: onHim ? 'HE\'S WORKING THE DIAL. KEEP YOUR GUN ON HIM' : 'KEEP YOUR GUN ON HIM!', k: M.safe.t / 7 };
       if (M.safe.away > 1.3 && !M.alarm) { M.alarm = true; Snd.sfx('alarm'); toast('HE HIT THE SILENT ALARM', '#ff6a6a'); setHeat(Math.max(G.heat + 1, 3)); }
@@ -144,7 +147,7 @@ function sentries(M, E, n, x, z, look, aggroOnSpot) {
   }
   for (const g of E.crew) g.group = E.crew;
 }
-function lockMeter(label) { G.actionLock = true; G.hud.meter = { kind: 'carlock', wait: 0.3, pos: 0, dir: 1, speed: 0.9, zone: newZone(0.17), hits: 0, need: 3, label, col: '#ffd23a' }; }
+function lockMeter(label) { G.actionLock = true; G.hud.meter = { kind: 'carlock', wait: 0.3, pos: 0, dir: 1, speed: 0.9, zone: newZone(0.17), hits: 0, need: picks(), label, col: '#ffd23a' }; }
 const SCEN = {
   tracker: { name: 'TRACKER', hint: 'IT HAS A TRACKER: THE COPS FOLLOW YOU ALL THE WAY', setup(M, E) { orderCar(M, E, freeSpot(inHood('down', 'flats'))); },
     onEnter(M, E) { toast('TRACKER! THE COPS CAN SEE IT. ' + NAMES.chop + ' WILL KILL IT', '#ff6a6a'); setHeat(Math.max(G.heat, 2)); },
@@ -198,7 +201,7 @@ const cartheft = {
     const c = E.car, pl = G.player, out = [];
     if (!pl.car && near(c.x, c.z, 3.2)) {
       if (E.locked) out.push({ label: 'PICK THE CAR LOCK', pri: 6, fn: () => { E.picking = true; lockMeter('PICK THE LOCK: PRESS ACTION IN THE GOLD'); } });
-      else if (E.chained) out.push({ label: 'CUT THE CHAIN', pri: 6, fn: () => { pl.hold = { label: 'CUTTING THE CHAIN', t: 0, dur: 5, x: c.x, z: c.z, r: 3.4, onFoot: true, done: () => { E.chained = false; Snd.sfx('pinfail'); toast('CHAIN\'S OFF', '#7dff8a'); }, fail: () => toast('YOU STEPPED AWAY', '#ff6a6a') }; } });
+      else if (E.chained) out.push({ label: 'CUT THE CHAIN', pri: 6, fn: () => { pl.hold = { label: 'CUTTING THE CHAIN', t: 0, dur: pry(5), x: c.x, z: c.z, r: 3.4, onFoot: true, done: () => { E.chained = false; Snd.sfx('pinfail'); toast('CHAIN\'S OFF', '#7dff8a'); }, fail: () => toast('YOU STEPPED AWAY', '#ff6a6a') }; } });
       else if (E.keys === false) out.push({ label: 'LOCKED. THE VALET HAS THE KEYS', pri: 6, fn: () => Snd.sfx('deny') });
     }
     if (E.valet && E.keys === false && !pl.car && !E.valet.dead && near(E.valet.x, E.valet.z, 2.4)) {
@@ -223,7 +226,7 @@ const cartheft = {
       meterTick(m, dt);
       if (m.wait > 0) m.wait -= dt;
       else if (In.actionE) {
-        if (m.pos >= m.zone[0] && m.pos <= m.zone[1]) { m.hits++; Snd.sfx('pin'); m.zone = newZone(0.15); m.speed += 0.15; if (m.hits >= 3) { G.hud.meter = null; G.actionLock = false; E.locked = false; toast('UNLOCKED', '#7dff8a'); } }
+        if (m.pos >= m.zone[0] && m.pos <= m.zone[1]) { m.hits++; Snd.sfx('pin'); m.zone = newZone(0.15); m.speed += 0.15; if (m.hits >= m.need) { G.hud.meter = null; G.actionLock = false; E.locked = false; toast('UNLOCKED', '#7dff8a'); } }
         else { m.hits = Math.max(0, m.hits - 1); Snd.sfx('pinfail'); m.zone = newZone(0.17); toast('PIN SLIPPED', '#ff6a6a'); G.heat = Math.min(0.9, G.heat + 0.2); }
       }
       if (!near(c.x, c.z, 4)) { G.hud.meter = null; G.actionLock = false; }
@@ -338,7 +341,7 @@ const pharmacy = {
   },
   actions(M) {
     if (G.hud.meter) return [];
-    if (M.stage === 0 && !G.player.car && near(M.ph.x, M.ph.z, 2.6)) return [{ label: 'PICK THE LOCK', pri: 5, fn: () => { G.actionLock = true; G.hud.meter = { kind: 'pick', wait: 0.3, pos: 0, dir: 1, speed: 0.9, zone: newZone(0.16), hits: 0, need: 3, label: 'PICK THE LOCK: PRESS ACTION IN THE GOLD', col: '#ffd23a' }; } }];
+    if (M.stage === 0 && !G.player.car && near(M.ph.x, M.ph.z, 2.6)) return [{ label: 'PICK THE LOCK', pri: 5, fn: () => { G.actionLock = true; G.hud.meter = { kind: 'pick', wait: 0.3, pos: 0, dir: 1, speed: 0.9, zone: newZone(0.16), hits: 0, need: picks(), label: 'PICK THE LOCK: PRESS ACTION IN THE GOLD', col: '#ffd23a' }; } }];
     if (M.stage === 1 && !G.inside && !G.player.car && near(M.ph.x, M.ph.z, 2.6)) return [{ label: 'GO BACK INSIDE', pri: 5, fn: () => enterPharmacy(M) }];
     return [];
   },
@@ -348,7 +351,7 @@ const pharmacy = {
       meterTick(m, dt);
       if (m.wait > 0) m.wait -= dt;
       else if (In.actionE) {
-        if (m.pos >= m.zone[0] && m.pos <= m.zone[1]) { m.hits++; Snd.sfx('pin'); m.zone = newZone(0.15); m.speed += 0.15; if (m.hits >= 3) { G.hud.meter = null; G.actionLock = false; M.stage = 1; toast('YOU\'RE IN', '#7dff8a'); enterPharmacy(M); } }
+        if (m.pos >= m.zone[0] && m.pos <= m.zone[1]) { m.hits++; Snd.sfx('pin'); m.zone = newZone(0.15); m.speed += 0.15; if (m.hits >= m.need) { G.hud.meter = null; G.actionLock = false; M.stage = 1; toast('YOU\'RE IN', '#7dff8a'); enterPharmacy(M); } }
         else { m.hits = Math.max(0, m.hits - 1); Snd.sfx('pinfail'); G.heat = Math.min(0.9, G.heat + 0.25); m.zone = newZone(0.16); toast('PIN SLIPPED', '#ff6a6a'); }
       }
       if (!near(M.ph.x, M.ph.z, 3.5)) { G.hud.meter = null; G.actionLock = false; }
@@ -432,7 +435,7 @@ const armored = {
     const [fx, fz] = [Math.sin(t.a), Math.cos(t.a)], bx = t.x - fx * (t.C.len / 2 + 0.8), bz = t.z - fz * (t.C.len / 2 + 0.8);
     if (!near(bx, bz, 2.2)) return [];
     return [{ label: 'CRACK THE BACK DOORS', pri: 5, fn: () => {
-      G.player.hold = { label: 'CRACKING THE DOORS', t: 0, dur: 6, x: bx, z: bz, r: 2.6, onFoot: true, done: () => {
+      G.player.hold = { label: 'CRACKING THE DOORS', t: 0, dur: pry(6), x: bx, z: bz, r: 2.6, onFoot: true, done: () => {
         M.stage = 3; dropMark(M.mark); Snd.sfx('cash'); toast('THE BAGS ARE YOURS', '#7dff8a');
         setHeat(4); forceRival(t.x, t.z); obj(M, 'GET AWAY WITH THE CASH. LOSE 4 STARS.');
       }, fail: () => toast('YOU STEPPED AWAY', '#ff6a6a') };
@@ -807,18 +810,8 @@ const bizDef = id => BUSINESSES[id] || ROB_BIZ[id];
 const bizName = id => bizDef(id).name;
 // what a shaken-down owner pays a week: the rob-only places by their size, the ones you could buy a flat rate
 const weekOf = id => payOf(ROB_BIZ[id] ? ROB_BIZ[id].racket : 1800);
-// places inside a room to smash: aisle spots, the register, the floor
-function smashSpots(rm, n) {
-  const c = rm.loot.map(l => [l[0], l[1]]).concat(rm.walk, [[rm.register[0], rm.register[1] + 1.2]]);
-  const out = [];
-  for (const sp of c.sort(() => Math.random() - 0.5)) { if (out.every(q => Math.hypot(q[0] - sp[0], q[1] - sp[1]) > 2.2)) out.push(sp); if (out.length >= n) break; }
-  return out.map(([x, z]) => ({ x: rm.ox + x, z: rm.oz + z, done: false, mark: null }));
-}
-function smashActions(list, label, after) {
-  const pl = G.player;
-  for (const q of list) if (!q.done && dist2(pl.x, pl.z, q.x, q.z) < 3.6) return [{ label, pri: 6, fn: () => hold('SMASHING IT UP', 1.1, q.x, q.z, 2.2, () => { q.done = true; dropMark(q.mark); q.mark = null; Snd.sfx('glass'); burst(q.x, 1, q.z, 'spark', 10); G.shake = 0.2; after(); }) }];
-  return [];
-}
+// the damage meter for the jobs where you wreck a place
+const dmgBar = (got, goal) => { G.hud.progress = { label: 'DAMAGE ' + fmt$(got) + ' OF ' + fmt$(goal), k: got / goal, top: true }; };
 
 // ---------------------------------------------------------------- TRUCK HIJACK (mid)
 // A box truck drives the city. Carjack it, or wreck it enough that the driver bails. The driver calls it in (1 star);
@@ -998,7 +991,7 @@ function enterStash(M) {
 
 // ---------------------------------------------------------------- PROTECTION RACKET (mid)
 // Three businesses you don't own. Walk in, lean on the owner at the counter (the lean meter). Land it: he pays the first
-// week. Miss: he says no, so you wreck 4 things in his place and then he pays double. Done with all 3: lose any heat.
+// week. Miss: he says no, so you wreck his place until he gives in, and then he pays double. Done with all 3: lose any heat.
 const racket = {
   id: 'racket', giver: 'boss',
   brief: () => [['boss', pick(['Three businesses on my list. Starting today, they pay me. Explain it to them.', 'Protection. They pay, nothing happens to their shop. They don\'t pay, something happens to their shop.'])]],
@@ -1009,10 +1002,10 @@ const racket = {
   },
   actions(M) {
     const pl = G.player, I = G.inside;
-    if (!I) { for (const B of M.list) if (!B.done && !pl.car && near(B.P.x, B.P.z, 2.6)) return [{ label: 'GO INSIDE (' + bizName(B.id) + ')', pri: 6, fn: () => enterRoom(B.id, B.P, { guards: bizDef(B.id).guards || 0, onExit: () => racketExit(M, B) }) }]; return []; }
+    if (!I) { for (const B of M.list) if (!B.done && !pl.car && near(B.P.x, B.P.z, 2.6)) return [{ label: 'GO INSIDE (' + bizName(B.id) + ')', pri: 6, fn: () => enterRoom(B.id, B.P, { guards: bizDef(B.id).guards || 0, smashOK: () => B.state === 'wreck', onSmash: w => racketSmash(M, B, w), onExit: () => racketExit(M, B) }) }]; return []; }
     const B = M.list.find(b => b.id === I.kind && !b.done); if (!B) return [];
     if (G.hud.meter) return [];
-    if (B.state === 'wreck') return smashActions(B.smash, 'SMASH IT UP', () => { if (B.smash.every(q => q.done)) { B.state = 'paid2'; const amt = B.wk * 2; M.total += amt; B.done = true; MX.say([['debtor', 'OKAY! OKAY! I\'ll pay! Double! Just stop!']]); toast('HE PAID DOUBLE +' + fmt$(amt), '#7dff8a'); } });
+    if (B.state === 'wreck') return [];
     const c = I.clerk, rm = I.rm, rx = rm.ox + rm.register[0], rz = rm.oz + rm.register[1] + 0.9;
     if (c && !c.dead && dist2(pl.x, pl.z, rx, rz) < 7) return [{ label: 'LEAN ON THE OWNER', pri: 6, fn: () => {
       G.actionLock = true; c.a = Math.atan2(pl.x - c.x, pl.z - c.z);
@@ -1029,11 +1022,12 @@ const racket = {
       else if (In.actionE) {
         const B = m.B;
         if (m.pos >= m.zone[0] && m.pos <= m.zone[1]) { m.hits++; Snd.sfx('punch'); m.zone = newZone(0.2); m.speed += 0.25; if (m.hits >= 3) { G.hud.meter = null; G.actionLock = false; B.done = true; M.total += B.wk; Snd.sfx('cash'); toast(bizName(B.id) + ' IS PAYING +' + fmt$(B.wk), '#7dff8a'); MX.say([['debtor', pick(['Fine. FINE. Here. Same time next week.', 'Okay, okay. Nobody needs to get hurt.'])]]); } }
-        else { G.hud.meter = null; G.actionLock = false; B.state = 'wreck'; B.smash = smashSpots(G.inside.rm, 4); for (const q of B.smash) q.mark = addMark(q.x, q.z, 0xff3a3a); MX.say([['debtor', pick(['I don\'t pay punks. Get out of my store.', 'Protection? From who, you? Get lost.'])]]); toast('WRECK HIS PLACE (4 THINGS)', '#ff6a6a'); G.inside.panic = true; }
+        else { G.hud.meter = null; G.actionLock = false; B.state = 'wreck'; B.dmg = 0; B.goal = damageGoal(G.inside.rm, 0.35, 700); MX.say([['debtor', pick(['I don\'t pay punks. Get out of my store.', 'Protection? From who, you? Get lost.'])]]); toast('WRECK HIS PLACE UNTIL HE PAYS. HIT THINGS, SHOOT THINGS', '#ff6a6a'); G.inside.panic = true; }
       }
       if (G.hud.meter && !G.inside) { G.hud.meter = null; G.actionLock = false; }
     }
     if (G.inside) { const B = M.list.find(b => b.id === G.inside.kind && !b.done); if (B && B.state !== 'wreck' && G.inside.clerk && G.inside.clerk.dead) { B.done = true; B.dead = true; toast('THE OWNER\'S DEAD. NOBODY\'S PAYING HERE', '#ff6a6a'); } }
+    { const B = G.inside && M.list.find(b => b.id === G.inside.kind && !b.done && b.state === 'wreck'); if (B) { dmgBar(B.dmg, B.goal); obj(M, 'WRECK THE ' + bizName(B.id) + ' UNTIL HE PAYS'); return; } }
     const left = M.list.filter(b => !b.done);
     for (const B of M.list) if (B.done && B.mark) { dropMark(B.mark); B.mark = null; }
     if (left.length) { obj(M, 'SHAKE DOWN ' + left.length + ' MORE: ' + left.map(b => bizName(b.id)).join(', ')); return; }
@@ -1046,11 +1040,16 @@ const racket = {
   },
   cleanup() { G.hud.meter = null; G.actionLock = false; },
 };
-function racketExit(M, B) { if (B.smash) for (const q of B.smash) { dropMark(q.mark); q.mark = null; } if (B.state === 'wreck') B.smash = null, B.state = 'new'; }
+function racketExit(M, B) { if (B.state === 'wreck') B.state = 'new'; }
+function racketSmash(M, B, worth) {
+  if (B.state !== 'wreck' || B.done) return;
+  B.dmg += worth; if (B.dmg < B.goal) return;
+  B.state = 'paid2'; const amt = B.wk * 2; M.total += amt; B.done = true; MX.say([['debtor', 'OKAY! OKAY! I\'ll pay! Double! Just stop!']]); toast('HE PAID DOUBLE +' + fmt$(amt), '#7dff8a');
+}
 
 // ---------------------------------------------------------------- INSURANCE JOB (mid)
-// The owner of a business you don't own wants it trashed for the insurance. It's after hours: walk in, 60 seconds to wreck
-// 6 things before the alarm company calls it in, then get out and lose the heat (2 stars, 3 if you ran out of time: -30%).
+// The owner of a business you don't own wants it trashed for the insurance. It's after hours: walk in, 60 seconds to do
+// enough damage (in dollars) before the alarm company calls it in, then get out and lose the heat (2 stars, 3 if you ran out of time: -30%).
 const insurance = {
   id: 'insurance', giver: 'fixer',
   brief: () => [['fixer', pick(['Guy owns a place, business is bad, insurance is good. He left the back door open. Make it look like vandals.', 'Owner wants his own shop trashed. He gets a check, you get a cut. Sixty seconds, then the alarm company calls.'])]],
@@ -1061,15 +1060,14 @@ const insurance = {
   actions(M) {
     const pl = G.player;
     if (!G.inside) { if (M.stage < 2 && !pl.car && near(M.P.x, M.P.z, 2.6)) return [{ label: 'GO IN THE BACK DOOR', pri: 6, fn: () => enterInsurance(M) }]; return []; }
-    if (G.inside.kind !== M.bid || M.stage !== 1) return [];
-    return smashActions(M.smash, 'SMASH IT UP', () => { if (M.smash.every(q => q.done)) { M.stage = 2; toast('THAT LOOKS LIKE VANDALS. GET OUT', '#7dff8a'); } });
+    return [];
   },
   update(M, dt) {
     if (M.stage === 0) { obj(M, 'GET TO THE ' + bizName(M.bid) + '. IT\'S AFTER HOURS'); return; }
     if (M.stage === 1 && G.inside) {
       M.clock -= dt;
       if (M.clock <= 0 && !M.late) { M.late = true; buildingAlarm(); setHeat(Math.max(G.heat, 3)); toast('THE ALARM COMPANY CALLED IT IN', '#ff6a6a'); }
-      obj(M, 'WRECK IT (' + M.smash.filter(q => q.done).length + '/6)' + (M.late ? ' · ALARM\'S GOING' : ' · ' + Math.ceil(M.clock) + 'S'));
+      obj(M, 'WRECK THE PLACE: HIT THINGS, SHOOT THINGS' + (M.late ? ' · ALARM\'S GOING' : ' · ' + Math.ceil(M.clock) + 'S')); dmgBar(M.dmg, M.goal);
       return;
     }
     if (M.stage === 2 && G.inside) { obj(M, 'GET OUT'); return; }
@@ -1077,14 +1075,17 @@ const insurance = {
       if (!M.out) { M.out = true; setHeat(Math.max(G.heat, M.late ? 3 : 2)); if (!M.late) toast('THE ALARM COMPANY CALLED IT IN', '#ff6a6a'); }
       obj(M, heatLevel() ? 'LOSE THE HEAT' : 'DONE');
       const amt = M.late ? Math.round(M.pay * 0.7 / 10) * 10 : M.pay;
-      getAway(M, amt, { partial: M.late ? 'TOO SLOW: THE ALARM BEAT YOU (-30%)' : null, rows: M.late ? [['TOO SLOW', '-30%']] : [], lines: [['fixer', M.late ? 'Cops got there before the adjuster. Messy. Here.' : 'Owner says it looks terrible. That\'s a compliment.']] });
+      getAway(M, amt, { partial: M.late ? 'TOO SLOW: THE ALARM BEAT YOU (-30%)' : null, rows: [['DAMAGE', fmt$(M.dmg)]].concat(M.late ? [['TOO SLOW', '-30%']] : []), lines: [['fixer', M.late ? 'Cops got there before the adjuster. Messy. Here.' : 'Owner says it looks terrible. That\'s a compliment.']] });
     }
   },
 };
 function enterInsurance(M) {
   const rm = ROOMS[M.bid];
-  if (M.stage === 0) { M.stage = 1; M.clock = 60; M.smash = smashSpots(rm, 6); for (const q of M.smash) q.mark = addMark(q.x, q.z, 0xff3a3a); dropMark(M.mark); M.mark = null; }
-  enterRoom(M.bid, M.P, { closed: true, dim: true, guards: 0 });
+  if (M.stage === 0) { M.stage = 1; M.clock = 60; M.dmg = 0; M.goal = damageGoal(rm, 0.8, 1250); dropMark(M.mark); M.mark = null; }
+  enterRoom(M.bid, M.P, { closed: true, dim: true, guards: 0, smashOK: true, onSmash: w => {
+    if (M.stage !== 1) return; M.dmg += w;
+    if (M.dmg >= M.goal) { M.stage = 2; G.hud.progress = null; Snd.sfx('star'); toast('THAT LOOKS LIKE VANDALS. GET OUT', '#7dff8a'); }
+  } });
 }
 
 // ---------------------------------------------------------------- PRISON VAN (mid)
@@ -1102,7 +1103,7 @@ const prison = {
   },
   actions(M) {
     const v = M.van, pl = G.player;
-    if (M.stage === 1 && !pl.car && v && near(v.x - Math.sin(v.a) * 3, v.z - Math.cos(v.a) * 3, 2.2)) return [{ label: 'OPEN THE BACK', pri: 6, fn: () => hold('BREAKING THE LOCK', 3, v.x - Math.sin(v.a) * 3, v.z - Math.cos(v.a) * 3, 2.6, () => {
+    if (M.stage === 1 && !pl.car && v && near(v.x - Math.sin(v.a) * 3, v.z - Math.cos(v.a) * 3, 2.2)) return [{ label: 'OPEN THE BACK', pri: 6, fn: () => hold('BREAKING THE LOCK', pry(3), v.x - Math.sin(v.a) * 3, v.z - Math.cos(v.a) * 3, 2.6, () => {
       M.stage = 2; Snd.sfx('door'); setHeat(Math.max(G.heat, 4));
       const p = M.pr = own(M, addPerson('npc', v.x - Math.sin(v.a) * 3.6, v.z - Math.cos(v.a) * 3.6, PRISONER(), { state: 'stand', mission: true, noDespawn: true }));
       p.noFlee = true; p.homeSpd = 5; p.home = [pl.x, pl.z];
@@ -1216,7 +1217,7 @@ const container = {
     }
     if (M.stage === 0) for (const b of M.boxes) if (!b.checked && dist2(pl.x, pl.z, b.x, b.z) < 6.25) {
       if (b !== M.right) return [{ label: 'CHECK #' + b.num, pri: 6, fn: () => { b.checked = true; toast('#' + b.num + ': NOT ON THE MANIFEST', '#bbbbbb'); } }];
-      return [{ label: 'CUT THE LOCK ON #' + b.num, pri: 6, fn: () => hold('CUTTING THE LOCK', 6, b.x, b.z, 2.8, () => {
+      return [{ label: 'CUT THE LOCK ON #' + b.num, pri: 6, fn: () => hold('CUTTING THE LOCK', pry(6), b.x, b.z, 2.8, () => {
         M.stage = 1; Snd.sfx('pinfail'); toast('IT\'S THE ONE. GO GET THE TRUCK', '#7dff8a');
         const sp = roadSpotNear(M.cx, M.cz, 18, 60) || [M.cx + 30, M.cz, 0];
         M.truck = own(M, addCar('van', sp[0], sp[1], sp[2], { ai: 'parked', mission: true, noDespawn: true, color: '#e8e8e8' })); M.truck.hp = M.truck.hpMax = 260;
@@ -1247,19 +1248,20 @@ const container = {
 // ---------------------------------------------------------------- JEWELRY STORE (big)
 // Downtown jewelry store, open, a clerk, customers and a guard (2 from Lv 25). Smash the 8 glass cases (1s each): the
 // first one sets off the alarm (3 stars) and the cops come in after a while. Leave with whatever you've got, lose the heat.
+function caseOpen(M, p) {
+  M.n++; M.got += M.case$; toast('+' + fmt$(M.case$) + ' IN JEWELRY', '#7dff8a'); Snd.sfx('cash', 0.6);
+  if (!M.alarm) { M.alarm = true; buildingAlarm(); setHeat(Math.max(G.heat, 3)); G.inside.panic = true; aggroGuards(); toast('ALARM! THE COPS ARE ON THE WAY', '#ff6a6a'); }
+}
 const jewelry = {
   id: 'jewelry', giver: 'fixer',
   brief: () => [['fixer', pick(['Jewelry store downtown. Glass cases, one guard, an alarm you can\'t beat. So be fast.', 'Smash and grab. Every case you open is money. Every second you stay, the cops get closer.'])]],
   start(M) { M.P = CITY.places.jewelry; M.mark = addMark(M.P.x, M.P.z); M.got = 0; M.n = 0; M.cases = null; M.case$ = payOf(2500); },
   actions(M) {
     const pl = G.player;
-    if (!G.inside) { if (!pl.car && near(M.P.x, M.P.z, 2.6)) return [{ label: 'GO INSIDE', pri: 6, fn: () => { enterRoom('jewelry', M.P, { guards: G.save.level >= 25 ? 2 : 1 }); } }]; return []; }
+    if (!G.inside) { if (!pl.car && near(M.P.x, M.P.z, 2.6)) return [{ label: 'GO INSIDE', pri: 6, fn: () => { enterRoom('jewelry', M.P, { guards: G.save.level >= 25 ? 2 : 1, smashOK: true, onSmash: (w, p) => { if (p.kind === 'case' && p.dead) caseOpen(M, p); } }); } }]; return []; }
     if (G.inside.kind !== 'jewelry') return [];
-    if (!M.cases) { const rm = ROOMS.jewelry; M.cases = rm.fixtures.filter(f => f[4] === 'case').map(f => ({ x: rm.ox + (f[0] + f[2]) / 2, z: rm.oz + (f[1] + f[3]) / 2, done: false })); }
-    for (const q of M.cases) if (!q.done && dist2(pl.x, pl.z, q.x, q.z) < 4.4) return [{ label: 'SMASH THE CASE', pri: 6, fn: () => hold('GRABBING EVERYTHING', 0.9, q.x, q.z, 2.4, () => {
-      q.done = true; M.n++; M.got += M.case$; Snd.sfx('glass'); burst(q.x, 1, q.z, 'spark', 12); G.shake = 0.2; toast('+' + fmt$(M.case$) + ' IN JEWELRY', '#7dff8a');
-      if (!M.alarm) { M.alarm = true; buildingAlarm(); setHeat(Math.max(G.heat, 3)); G.inside.panic = true; aggroGuards(); toast('ALARM! THE COPS ARE ON THE WAY', '#ff6a6a'); }
-    }) }];
+    // break the glass with whatever you've got; bare hands can grab one too, slower
+    for (const p of ROOMS.jewelry.props) if (p.kind === 'case' && !p.dead && dist2(pl.x, pl.z, p.cx, p.cz) < 4.4) return [{ label: 'SMASH THE CASE', pri: 6, fn: () => hold('SMASHING THE GLASS', 0.9, p.cx, p.cz, 2.4, () => hitProp(p, 999, p.cx, 1, p.cz, pl)) }];
     return [];
   },
   update(M, dt) {
@@ -1341,7 +1343,7 @@ const cards = {
     const rm = ROOMS.cardroom;
     if (dist2(pl.x, pl.z, rm.ox, rm.oz) > 12) return [];
     if (M.stage === 0) return [{ label: 'STICK UP THE GAME', pri: 6, fn: () => {
-      if (['fists', 'bottle'].includes(pl.weapon)) { toast('PULL YOUR GUN FIRST', '#ffd23a'); Snd.sfx('deny'); return; }
+      if (!isGun(pl.weapon)) { toast('PULL YOUR GUN FIRST', '#ffd23a'); Snd.sfx('deny'); return; }
       M.stage = 1; G.inside.panic = true; aggroGuards(); setHeat(Math.max(G.heat, 1)); Snd.sfx('scream', 0.6);
       for (const p of M.players || []) if (!p.dead) { p.state = 'handsup'; p.t2 = 999; }
       MX.say([['player', pick(['Nobody move. The pot\'s mine.', 'Hands on the table. All of them.'])]]);

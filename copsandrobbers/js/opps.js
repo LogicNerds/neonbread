@@ -6,7 +6,7 @@
 // progress, need a ride, pull up, porch pirate. They come up in random order and none repeats until you've seen them all.
 import { CITY } from './city.js';
 import { G, dist, dist2, irand, rand, pick, fmt$, lsGet, lsSet } from './state.js';
-import { NAMES, HOOD_NAME, hoodAt, DRUG_KEYS, PRODUCT, NBX, NBZ, roadX, roadZ, isCorner, hopsTo, nearestCorner } from './config.js';
+import { NAMES, HOOD_NAME, hoodAt, DRUG_KEYS, PRODUCT, isGun, NBX, NBZ, roadX, roadZ, isCorner, hopsTo, nearestCorner } from './config.js';
 import { drugOpen, pay } from './economy.js';
 import { Snd } from './audio.js';
 import { addPerson, addCar, removePerson, removeCar, setHeat, toast, randomLook, GANG_LOOK, dropCash, lis, fire, goScript, driveTraffic } from './world.js';
@@ -118,7 +118,7 @@ const KINDS = {
   actions(O) {
     const g = O.g, pl = G.player;
     if (O.robbed || g.dead || pl.car || dist(pl.x, pl.z, g.x, g.z) > 3) return [];
-    if (['fists', 'bottle'].includes(pl.weapon)) return [{ label: 'YOU NEED A GUN OUT', pri: 6, fn: () => Snd.sfx('deny') }];
+    if (!isGun(pl.weapon)) return [{ label: 'YOU NEED A GUN OUT', pri: 6, fn: () => Snd.sfx('deny') }];
     return [{ label: 'STICK UP THE ATM GUARD', pri: 6, fn: () => { O.robbed = true; g.state = 'handsup'; g.t2 = 2.2; g.noFlee = false; g.home = null; Snd.sfx('scream', 0.6); drop(O); } }];
   }, update(O) {
     if (O.stage !== 0) return;

@@ -23,10 +23,11 @@ const ck = (cx, cz) => cx * 1000 + cz;
 let building_ = false;   // true while the city itself is being built (shop and home walls are added later and outlive it)
 // car: only cars bump into it (the walking street). post: a lamp post or a trunk, solid but too thin to hide behind
 export function addCol(x0, z0, x1, z1, h = 10, car = false, post = false) {
-  const i = CITY.cols.length; CITY.cols.push({ x0, z0, x1, z1, h, car, post, city: building_ });
+  const i = CITY.cols.length, C = { x0, z0, x1, z1, h, car, post, city: building_ }; CITY.cols.push(C);
   for (let cx = Math.floor(x0 / CELL); cx <= Math.floor(x1 / CELL); cx++) for (let cz = Math.floor(z0 / CELL); cz <= Math.floor(z1 / CELL); cz++) {
     const k = ck(cx, cz); if (!CITY.hash.has(k)) CITY.hash.set(k, []); CITY.hash.get(k).push(i);
   }
+  return C;   // set .off = true to switch it off (something got smashed)
 }
 // colliders near a point (radius r)
 const seen = new Set(), outList = [];
@@ -34,7 +35,7 @@ export function colsNear(x, z, r) {
   seen.clear(); outList.length = 0;
   for (let cx = Math.floor((x - r) / CELL); cx <= Math.floor((x + r) / CELL); cx++) for (let cz = Math.floor((z - r) / CELL); cz <= Math.floor((z + r) / CELL); cz++) {
     const l = CITY.hash.get(ck(cx, cz)); if (!l) continue;
-    for (const i of l) if (!seen.has(i)) { seen.add(i); outList.push(CITY.cols[i]); }
+    for (const i of l) if (!seen.has(i)) { seen.add(i); if (!CITY.cols[i].off) outList.push(CITY.cols[i]); }
   }
   return outList;
 }
@@ -115,7 +116,7 @@ export function unloadCity() {
   const keep = CITY.cols.filter(c => !c.city);
   for (const k of ['cols', 'loops', 'parking', 'stores', 'buyers', 'lamps', 'yards', 'lots', 'porches']) CITY[k].length = 0;
   CITY.hash.clear(); CITY.places = {}; CITY.id = null;
-  for (const c of keep) addCol(c.x0, c.z0, c.x1, c.z1, c.h, c.car, c.post);
+  for (const c of keep) { CITY.cols.push(c); const i = CITY.cols.length - 1; for (let cx = Math.floor(c.x0 / CELL); cx <= Math.floor(c.x1 / CELL); cx++) for (let cz = Math.floor(c.z0 / CELL); cz <= Math.floor(c.z1 / CELL); cz++) { const k = ck(cx, cz); if (!CITY.hash.has(k)) CITY.hash.set(k, []); CITY.hash.get(k).push(i); } }   // same objects: shops hold on to theirs
 }
 export function buildCity() {
   unloadCity(); building_ = true;

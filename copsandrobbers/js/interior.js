@@ -5,7 +5,8 @@
 import { THREE, R, MB, VC, TEX, tileTex, setInside, setHandsUp } from './gfx.js';
 import { addCol, pushOut, rayHit } from './city.js';
 import { G, rand, irand, pick, clamp, dist, dist2, angWrap, angTo, fmt$ } from './state.js';
-import { NAMES, SKINS, HAIR_COLS, BUSINESSES, FOOD, HOSPITAL_PRICE, ROB_BIZ } from './config.js';
+import { NAMES, SKINS, HAIR_COLS, BUSINESSES, FOOD, HOSPITAL_PRICE, ROB_BIZ, isGun } from './config.js';
+import { addProp, showProps, hideProps, updateSmash } from './smash.js';
 import { level } from './economy.js';
 import { clearHomeRoom } from './home.js';
 import { In } from './input.js';
@@ -336,46 +337,51 @@ export function buildRooms() {
     for (let x = -hw + 3; x < hw - 1; x += 5) for (let z = -hd + 2.5; z < hd - 1; z += 4) pb.box(ox + x - 0.9, WALL_H - 0.06, oz + z - 0.3, ox + x + 0.9, WALL_H - 0.01, oz + z + 0.3, '#fffbe8', 0, 'b');
     pb.box(ox - 1.2, 0, oz + hd + t, ox + 1.2, 2.6, oz + hd + t + 0.05, '#0a0c12', 0, 'n');
     pb.box(ox - 1.4, 2.6, oz + hd - 0.01, ox + 1.4, 2.8, oz + hd + t + 0.02, '#3a3e46');
+    // ---- furniture: everything from here on can be smashed (smash.js). The hinge pieces by the counter can't
+    const prop = (kind, x0, z0, x1, z1, h, build, solid) => addProp(rm, kind, ox + x0, oz + z0, ox + x1, oz + z1, h, build, solid);
+    // cut something long into pieces about `len` long: f(from, to)
+    const cut = (a, b, len, f) => { const n = Math.max(1, Math.round((b - a) / len)); for (let i = 0; i < n; i++) f(a + (b - a) * i / n, a + (b - a) * (i + 1) / n); };
     // counter + register (+ a hinge piece so nobody walks behind it)
     const [c0, cz0, c1, cz1] = rm.counter;
-    pb.box(ox + c0, 0, oz + cz0, ox + c1, 1.05, oz + cz1, '#5a3a24'); pb.box(ox + c0 - 0.02, 1.05, oz + cz0 - 0.02, ox + c1 + 0.02, 1.12, oz + cz1 + 0.02, '#c8c0b0');
-    addCol(ox + c0, oz + cz0, ox + c1, oz + cz1, 1.1);
+    cut(c0, c1, 2, (a, b) => prop('counter', a, cz0, b, cz1, 1.1, q => { q.box(ox + a, 0, oz + cz0, ox + b, 1.05, oz + cz1, '#5a3a24'); q.box(ox + a - 0.01, 1.05, oz + cz0 - 0.02, ox + b + 0.01, 1.12, oz + cz1 + 0.02, '#c8c0b0'); }));
     pb.box(ox + c1, 0, oz - hd, ox + c1 + 0.4, 1.05, oz + cz1, '#5a3a24'); addCol(ox + c1, oz - hd, ox + c1 + 0.4, oz + cz1, 1.1);
     pb.box(ox + c0 - 0.4, 0, oz - hd, ox + c0, 1.05, oz + cz1, '#5a3a24'); addCol(ox + c0 - 0.4, oz - hd, ox + c0, oz + cz1, 1.1);
     const [rx, rz] = rm.register;
     if (rm.noRegister) { }
     else if (rm.crates) { for (let i = -2; i <= 2; i++) pb.box(ox + rx + i * 0.5 - 0.2, 1.12, oz + rz - 0.6, ox + rx + i * 0.5 + 0.2, 1.3, oz + rz - 0.2, i % 2 ? '#e8e8e0' : '#4a8a3a'); }
-    else { pb.box(ox + rx - 0.35, 1.12, oz + rz - 0.55, ox + rx + 0.35, 1.45, oz + rz - 0.15, '#2a2a30'); pb.box(ox + rx - 0.25, 1.45, oz + rz - 0.5, ox + rx + 0.25, 1.6, oz + rz - 0.35, '#3a8a5a'); }
+    else prop('register', rx - 0.35, rz - 0.55, rx + 0.35, rz - 0.15, 1.6, q => { q.box(ox + rx - 0.35, 1.12, oz + rz - 0.55, ox + rx + 0.35, 1.45, oz + rz - 0.15, '#2a2a30'); q.box(ox + rx - 0.25, 1.45, oz + rz - 0.5, ox + rx + 0.25, 1.6, oz + rz - 0.35, '#3a8a5a'); }, false);
     // back wall behind the counter: shelving, a pizza oven, or a window onto the wash bay
     if (rm.back === 'oven') {
-      pb.box(ox + c0 + 1, 0, oz - hd, ox + c0 + 5, 2.4, oz - hd + 1.2, '#8a4a2a'); pb.box(ox + c0 + 1.8, 0.9, oz - hd + 1.18, ox + c0 + 4.2, 1.7, oz - hd + 1.22, '#ff7a1a', 0, 'n');
-      pb.box(ox + c0 + 1, 2.4, oz - hd, ox + c0 + 5, 2.6, oz - hd + 1.2, '#5a2a1a');
-      pb.box(ox + c0 + 6, 0, oz - hd, ox + c1, 0.95, oz - hd + 0.8, '#c8c8cc'); pb.box(ox + c0 + 6, 1.6, oz - hd, ox + c1, 1.65, oz - hd + 0.5, '#7a5a3a');
-      for (let x = c0 + 6.2; x < c1 - 0.3; x += 0.7) pb.box(ox + x, 1.65, oz - hd + 0.1, ox + x + 0.5, 1.95, oz - hd + 0.4, pick(['#e8c030', '#c81e1e', '#4aa84a']));
-      addCol(ox + c0 + 1, oz - hd, ox + c0 + 5, oz - hd + 1.2, 2.4);
+      prop('oven', c0 + 1, -hd, c0 + 5, -hd + 1.2, 2.4, q => { q.box(ox + c0 + 1, 0, oz - hd, ox + c0 + 5, 2.4, oz - hd + 1.2, '#8a4a2a'); q.box(ox + c0 + 1.8, 0.9, oz - hd + 1.18, ox + c0 + 4.2, 1.7, oz - hd + 1.22, '#ff7a1a', 0, 's'); q.box(ox + c0 + 1, 2.4, oz - hd, ox + c0 + 5, 2.6, oz - hd + 1.2, '#5a2a1a'); });
+      prop('goods', c0 + 6, -hd, c1, -hd + 0.8, 2, q => {
+        q.box(ox + c0 + 6, 0, oz - hd, ox + c1, 0.95, oz - hd + 0.8, '#c8c8cc'); q.box(ox + c0 + 6, 1.6, oz - hd, ox + c1, 1.65, oz - hd + 0.5, '#7a5a3a');
+        for (let x = c0 + 6.2; x < c1 - 0.3; x += 0.7) q.box(ox + x, 1.65, oz - hd + 0.1, ox + x + 0.5, 1.95, oz - hd + 0.4, pick(['#e8c030', '#c81e1e', '#4aa84a']));
+      }, false);
     } else if (rm.back === 'bare') {
     } else if (rm.back === 'none') {
       pb.box(ox - hw + 2, 1.2, oz - hd + 0.01, ox - hw + 6, 3, oz - hd + 0.05, '#4aa8c8', 0, 's'); pb.box(ox + hw - 6, 1.2, oz - hd + 0.01, ox + hw - 2, 3, oz - hd + 0.05, '#d81e1e', 0, 's');
     } else if (rm.back === 'window') {
-      pb.box(ox - hw + 1, 1, oz - hd + 0.01, ox + hw - 1, 3.2, oz - hd + 0.05, '#7ab8e0', 0, 's');
-      for (let x = -hw + 3; x < hw - 1; x += 4) pb.box(ox + x - 0.06, 1, oz - hd + 0.02, ox + x + 0.06, 3.2, oz - hd + 0.08, '#d8d8e0', 0, 's');
+      pb.box(ox - hw + 1, 1, oz - hd + 0.005, ox + hw - 1, 3.2, oz - hd + 0.015, '#26323e', 0, 's');   // the dark wash bay behind the glass
+      cut(-hw + 1, hw - 1, 3, (a, b) => prop('window', a, -hd, b, -hd + 0.1, 3.2, q => { q.box(ox + a + 0.06, 1, oz - hd + 0.02, ox + b - 0.06, 3.2, oz - hd + 0.06, '#7ab8e0', 0, 's'); q.box(ox + b - 0.06, 1, oz - hd + 0.02, ox + b + 0.06, 3.2, oz - hd + 0.09, '#d8d8e0', 0, 'sew'); }, false));
     } else {
-      pb.box(ox + c0, 0, oz - hd, ox + c1, 2.6, oz - hd + 0.5, '#7a5a3a');
-      for (let y = 0.5; y < 2.5; y += 0.6) for (let x = c0 + 0.2; x < c1 - 0.2; x += 0.45) pb.box(ox + x, y, oz - hd + 0.05, ox + x + 0.35, y + 0.32, oz - hd + 0.45, pick(rm.backCols || (k === 'pharmacy' ? ['#e8e8f0', '#d84a4a', '#4a8ad8', '#f0f0f0'] : ['#d84a2a', '#e8c030', '#2a7ad8', '#4aa84a', '#e8e8e8', '#8a2a8a'])));
+      cut(c0, c1, 2.2, (a, b) => prop('goods', a, -hd, b, -hd + 0.5, 2.6, q => {
+        q.box(ox + a, 0, oz - hd, ox + b, 2.6, oz - hd + 0.5, '#7a5a3a');
+        for (let y = 0.5; y < 2.5; y += 0.6) for (let x = a + 0.12; x < b - 0.3; x += 0.45) q.box(ox + x, y, oz - hd + 0.05, ox + x + 0.35, y + 0.32, oz - hd + 0.53, pick(rm.backCols || (k === 'pharmacy' ? ['#e8e8f0', '#d84a4a', '#4a8ad8', '#f0f0f0'] : ['#d84a2a', '#e8c030', '#2a7ad8', '#4aa84a', '#e8e8e8', '#8a2a8a'])));
+      }, false));
     }
-    // aisle shelves with products
+    // aisle shelves with products (or wooden crate stacks)
     for (const [x0, z0, x1, z1] of rm.shelves) {
-      if (rm.crates) {   // wooden crate stacks
-        for (let z = z0; z < z1 - 0.05; z += 1.1) for (let y = 0; y < 2; y += 0.9) pb.box(ox + x0, y, oz + z, ox + x1, y + 0.86, oz + Math.min(z1, z + 1.05), pick(['#8a6a3a', '#7a5a2e', '#9a7a44']));
-        addCol(ox + x0, oz + z0, ox + x1, oz + z1, 1.8); continue;
-      }
-      pb.box(ox + x0, 0, oz + z0, ox + x1, 1.8, oz + z1, '#8a8a90');
-      addCol(ox + x0, oz + z0, ox + x1, oz + z1, 1.8);
-      for (let y = 0.25; y < 1.7; y += 0.5) for (let z = z0 + 0.15; z < z1 - 0.2; z += 0.42) {
-        const col = pick(['#d84a2a', '#e8c030', '#2a7ad8', '#4aa84a', '#e8e8e8', '#c86ad8', '#ff8a2a', '#3ad8c8']);
-        pb.box(ox + x0 - 0.06, y, oz + z, ox + x0 + 0.1, y + 0.3, oz + z + 0.32, col);
-        pb.box(ox + x1 - 0.1, y, oz + z, ox + x1 + 0.06, y + 0.3, oz + z + 0.32, col);
-      }
+      const long = z1 - z0 >= x1 - x0;
+      if (rm.crates) { cut(z0, z1, 1.1, (a, b) => prop('crates', x0, a, x1, b, 1.8, q => { for (let y = 0; y < 2; y += 0.9) q.box(ox + x0, y, oz + a, ox + x1, y + 0.86, oz + b - 0.04, pick(['#8a6a3a', '#7a5a2e', '#9a7a44'])); })); continue; }
+      const piece = (ax, az, bx, bz) => prop('shelf', ax, az, bx, bz, 1.8, q => {
+        q.box(ox + ax, 0, oz + az, ox + bx, 1.8, oz + bz, '#8a8a90');
+        const L = long ? bz - az : bx - ax;
+        for (let y = 0.25; y < 1.7; y += 0.5) for (let t = 0.1; t < L - 0.25; t += 0.42) for (const sd of [0, 1]) {
+          const col = pick(['#d84a2a', '#e8c030', '#2a7ad8', '#4aa84a', '#e8e8e8', '#c86ad8', '#ff8a2a', '#3ad8c8']);
+          if (long) { const X = sd ? bx : ax; q.box(ox + X - 0.07, y, oz + az + t, ox + X + 0.07, y + 0.3, oz + az + t + 0.32, col); } else { const Z = sd ? bz : az; q.box(ox + ax + t, y, oz + Z - 0.07, ox + ax + t + 0.32, y + 0.3, oz + Z + 0.07, col); }
+        }
+      });
+      if (long) cut(z0, z1, 1.7, (a, b) => piece(x0, a, x1, b)); else cut(x0, x1, 1.7, (a, b) => piece(a, z0, b, z1));
     }
     // the office safe
     if (rm.safe) { const sx = ox + rm.safe[0], sz = oz + rm.safe[1]; pb.box(sx - 0.6, 0, sz - 0.5, sx + 0.6, 1.2, sz + 0.5, '#4a4e56'); pb.box(sx - 0.15, 0.5, sz + 0.5, sx + 0.15, 0.7, sz + 0.56, '#c8c8d0'); addCol(sx - 0.6, sz - 0.5, sx + 0.6, sz + 0.5, 1.2); }
@@ -387,17 +393,24 @@ export function buildRooms() {
     // a FOR SALE board by the door (businesses)
     if (BUSINESSES[k]) { const sx = ox + hw - 1.6, sz = oz + hd - 1.4; pb.box(sx - 0.06, 0, sz - 0.06, sx + 0.06, 1.3, sz + 0.06, '#3a3a40'); pb.box(sx - 0.6, 1.3, sz - 0.05, sx + 0.6, 2, sz + 0.05, '#2a6aff'); pb.box(sx - 0.45, 1.5, sz + 0.05, sx + 0.45, 1.8, sz + 0.08, '#ffffff'); addCol(sx - 0.2, sz - 0.2, sx + 0.2, sz + 0.2, 1.3); }
     // washers, tables, chairs, vending machines
-    for (const [x0, z0, x1, z1, type] of rm.fixtures || []) fixture(pb, ox, oz, x0, z0, x1, z1, type);
+    for (const [x0, z0, x1, z1, type] of rm.fixtures || []) {
+      const long = z1 - z0 >= x1 - x0, one = (ax, az, bx, bz) => { const F = FIX[type]; prop(type, ax, az, bx, bz, F[0], q => fixture(q, ox, oz, ax, az, bx, bz, type), F[1]); };
+      if (!FIX[type]) { fixture(pb, ox, oz, x0, z0, x1, z1, type); if (type === 'felt') addCol(ox + x0, oz + z0, ox + x1, oz + z1, 0.84); }   // the dance floor and the poker table stay put
+      else if (FIX[type][2]) { if (long) cut(z0, z1, FIX[type][2], (a, b) => one(x0, a, x1, b)); else cut(x0, x1, FIX[type][2], (a, b) => one(a, z0, b, z1)); }
+      else one(x0, z0, x1, z1);
+    }
     // a drinks cooler in the store
-    if (k === 'store') { pb.box(ox + 4.8, 0, oz - hd + 0.1, ox + 7.9, 2.3, oz - hd + 1.0, '#c8d8e8'); pb.box(ox + 4.9, 0.2, oz - hd + 1.0, ox + 7.8, 2.2, oz - hd + 1.02, '#6a9ac8'); addCol(ox + 4.8, oz - hd + 0.1, ox + 7.9, oz - hd + 1.0, 2.3); }
+    if (k === 'store') cut(4.8, 7.9, 1.6, (a, b) => prop('cooler', a, -hd + 0.1, b, -hd + 1, 2.3, q => { q.box(ox + a, 0, oz - hd + 0.1, ox + b, 2.3, oz - hd + 1.0, '#c8d8e8'); q.box(ox + a + 0.08, 0.2, oz - hd + 1.0, ox + b - 0.08, 2.2, oz - hd + 1.02, '#6a9ac8'); }));
     R.scene.add(new THREE.Mesh(fb.geo(), floor), new THREE.Mesh(wb.geo(), walls), new THREE.Mesh(pb.geo(), VC));
   }
 }
 
+// how each kind of fixture is made breakable: [height, do you bump into it, cut into pieces about this long]
+const FIX = { washer: [1.1, true, 0.95], table: [0.8, true], chairs: [0.6, true, 1.6], case: [1.15, true], couch: [0.6, true], barber: [0.7, true], mirror: [2.4, false, 1.7], art: [2.6, false], tv: [3.3, false], vending: [2, true] };
 function fixture(pb, ox, oz, x0, z0, x1, z1, type) {
   const X0 = ox + x0, Z0 = oz + z0, X1 = ox + x1, Z1 = oz + z1, alongX = x1 - x0 > z1 - z0;
   if (type === 'washer') {
-    pb.box(X0, 0, Z0, X1, 1.1, Z1, '#e8e8ec'); addCol(X0, Z0, X1, Z1, 1.1);
+    pb.box(X0, 0, Z0, X1, 1.1, Z1, '#e8e8ec');
     // a round-ish dark door on each machine, on both long faces
     const n = Math.max(1, Math.round((alongX ? x1 - x0 : z1 - z0) / 0.95));
     for (let i = 0; i < n; i++) {
@@ -408,29 +421,23 @@ function fixture(pb, ox, oz, x0, z0, x1, z1, type) {
   } else if (type === 'table') {
     pb.box(X0, 0.72, Z0, X1, 0.8, Z1, '#c83a2a');
     for (const [lx, lz] of [[X0 + 0.15, Z0 + 0.15], [X1 - 0.25, Z0 + 0.15], [X0 + 0.15, Z1 - 0.25], [X1 - 0.25, Z1 - 0.25]]) pb.box(lx, 0, lz, lx + 0.1, 0.72, lz + 0.1, '#3a3a40');
-    addCol(X0, Z0, X1, Z1, 0.8);
   } else if (type === 'chairs') {
     pb.box(X0, 0, Z0, X1, 0.5, Z1, '#2a5a9a'); pb.box(alongX ? X0 : X0, 0.5, alongX ? Z0 : Z0, alongX ? X1 : X0 + 0.15, 1.1, alongX ? Z0 + 0.15 : Z1, '#2a5a9a');
-    addCol(X0, Z0, X1, Z1, 0.6);
   } else if (type === 'floor') {   // a lit dance floor: checkered tiles, no collider
     for (let x = x0; x < x1 - 0.01; x += 1) for (let z = z0; z < z1 - 0.01; z += 1) pb.box(ox + x, 0.005, oz + z, ox + x + 0.98, 0.03, oz + z + 0.98, pick(['#ff3ad8', '#3ad8ff', '#e8c030', '#7a3aff']));
   } else if (type === 'case') {   // a glass jewelry case: dark base, glass top, sparkly things inside
     pb.box(X0, 0, Z0, X1, 0.8, Z1, '#2a2a34'); pb.box(X0 + 0.05, 0.8, Z0 + 0.05, X1 - 0.05, 1.15, Z1 - 0.05, '#bfe6ff');
     for (let x = X0 + 0.2; x < X1 - 0.15; x += 0.35) for (let z = Z0 + 0.2; z < Z1 - 0.15; z += 0.45) pb.box(x, 1.15, z, x + 0.12, 1.22, z + 0.12, pick(['#e8c030', '#e8e8f0', '#d84aa8', '#4ad8e8']));
-    addCol(X0, Z0, X1, Z1, 1.15);
   } else if (type === 'felt') {   // the poker table
     pb.box(X0, 0.72, Z0, X1, 0.82, Z1, '#5a3a24'); pb.box(X0 + 0.15, 0.82, Z0 + 0.15, X1 - 0.15, 0.84, Z1 - 0.15, '#1e6a3a');
     pb.box((X0 + X1) / 2 - 0.3, 0.84, (Z0 + Z1) / 2 - 0.2, (X0 + X1) / 2 + 0.3, 0.96, (Z0 + Z1) / 2 + 0.2, '#3a8a4a');
     pb.box((X0 + X1) / 2 - 0.4, 0, (Z0 + Z1) / 2 - 0.4, (X0 + X1) / 2 + 0.4, 0.72, (Z0 + Z1) / 2 + 0.4, '#3a2a1e');
-    addCol(X0, Z0, X1, Z1, 0.84);
   } else if (type === 'couch') {
     pb.box(X0, 0, Z0, X1, 0.5, Z1, '#7a2a2a'); pb.box(X0, 0.5, alongX ? Z1 - 0.25 : Z0, X1, 1.0, Z1, '#6a2222');
-    addCol(X0, Z0, X1, Z1, 0.6);
   } else if (type === 'barber') {   // a barber chair: chrome base, red seat, a back
     const cx = (X0 + X1) / 2, cz = (Z0 + Z1) / 2;
     pb.box(cx - 0.25, 0, cz - 0.25, cx + 0.25, 0.45, cz + 0.25, '#c8ccd4'); pb.box(X0 + 0.1, 0.45, Z0 + 0.1, X1 - 0.1, 0.7, Z1 - 0.1, '#c81e1e');
     pb.box(X0 + 0.1, 0.7, Z0 + 0.1, X0 + 0.25, 1.5, Z1 - 0.1, '#a81818');
-    addCol(X0 + 0.1, Z0 + 0.1, X1 - 0.1, Z1 - 0.1, 0.7);
   } else if (type === 'mirror') {   // wall mirror (no collider)
     pb.box(X0, 1.1, Z0, X1, 2.4, Z1 + 0.04, '#bfd6e6');
   } else if (type === 'art') {   // flash art on the wall (no collider)
@@ -442,7 +449,6 @@ function fixture(pb, ox, oz, x0, z0, x1, z1, type) {
     if (hx) pb.box(X0 + 0.1, 2.1, Z1 + 0.04, X1 - 0.1, 3.2, Z1 + 0.06, '#3a9a3a'); else pb.box(X0 - 0.02, 2.1, Z0 + 0.1, X1 + 0.02, 3.2, Z1 - 0.1, '#3a9a3a');
   } else if (type === 'vending') {
     pb.box(X0, 0, Z0, X1, 2, Z1, '#c82a2a'); pb.box(X0 - 0.03, 0.8, Z0 + 0.15, X0, 1.85, Z1 - 0.15, '#9ad8ff');
-    addCol(X0, Z0, X1, Z1, 2);
   }
 }
 
@@ -456,6 +462,7 @@ export function enterRoom(kind, place, opt = {}) {
     pl.x = rm.ox; pl.z = rm.oz + rm.d / 2 - 2.6; pl.a = Math.PI; pl.y = 0;
     G.camYaw = Math.PI; G.camPitch = 0.2;
     setInside(true, opt.dim || rm.dark);
+    showProps(rm, place);
     spawnPeople(rm, opt);
     G.frozen = false; G.hud.fade = 0;
     G.hud.area = rm.name; G.hud.areaT = 2;
@@ -465,6 +472,9 @@ export function leaveRoom(silent) {
   const I = G.inside; if (!I) return;
   const finish = () => {
     for (const p of G.peds.slice()) if (p.room) removePerson(p);
+    hideProps(I.rm, I.place);
+    // trash a place badly enough and it shuts for a while
+    if (!G.mission && (I.damage || 0) > 4000 && I.place) I.place.cool = Math.max(I.place.cool || 0, G.t + 300);
     G.inside = null;
     setInside(false);
     const P = I.place, a = P.a || 0;
@@ -515,7 +525,7 @@ export function roomActions() {
   const [rx, rz] = L(rm.register[0], rm.register[1] + 0.9);
   const c = I.clerk;
   const mine = I.opt.bizId && G.save.biz[I.opt.bizId];
-  const fists = ['fists', 'bottle'].includes(G.player.weapon), calm = c && !c.dead && c.state !== 'fight' && !I.rob && !I.panic;
+  const fists = !isGun(G.player.weapon), calm = c && !c.dead && c.state !== 'fight' && !I.rob && !I.panic;
   // the counter: order food (restaurants), buy snacks (stores), see a doctor (hospital). Pull a gun and it's a stick-up.
   if (calm && near(rx, rz, 2.6) && (rm.noRob || fists || mine)) {
     if (rm.noRob) out.push({ label: 'PAY FOR A VISIT ' + fmt$(HOSPITAL_PRICE) + ' (HEALS YOU ALL THE WAY)', pri: 5, fn: () => G.onHospital && G.onHospital() });
@@ -559,7 +569,7 @@ function robCustomer(p) {
 }
 function startRob() {
   const I = G.inside, pl = G.player;
-  if (['fists', 'bottle'].includes(pl.weapon)) { toast('PULL YOUR GUN FIRST', '#ffd23a'); Snd.sfx('deny'); return; }
+  if (!isGun(pl.weapon)) { toast('PULL YOUR GUN FIRST', '#ffd23a'); Snd.sfx('deny'); return; }
   I.rob = { t: 0, dur: 5, away: 0 };
   I.panic = true;
   const c = I.clerk; c.state = 'handsup';
@@ -592,8 +602,8 @@ export function aggroGuards() { for (const p of G.peds) if (p.room && p.kind ===
 export function updateRoom(dt) {
   const I = G.inside; if (!I) return;
   const pl = G.player;
-  I.t += dt;
-  const armed = !['fists', 'bottle'].includes(pl.weapon);
+  I.t += dt; updateSmash(dt);
+  const armed = isGun(pl.weapon);
   // drawing a gun near people panics the room
   if (!I.panic && armed && pl.aimT > 0) I.panic = true;
   // the robbery: keep your gun on the clerk
@@ -736,5 +746,5 @@ export function roomAI(p, dt) {
     shoot('pistol', 2.4 + d * 0.05, () => rand(0.8, 1.3));
   }
 }
-function armedNear(p, r) { const pl = G.player; return !['fists', 'bottle'].includes(pl.weapon) && pl.aimT > 0 && dist(p.x, p.z, pl.x, pl.z) < r; }
+function armedNear(p, r) { const pl = G.player; return isGun(pl.weapon) && pl.aimT > 0 && dist(p.x, p.z, pl.x, pl.z) < r; }
 void clamp; void In; void dropCash; void NAMES;

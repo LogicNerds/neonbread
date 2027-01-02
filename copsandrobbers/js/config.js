@@ -122,13 +122,19 @@ export const T = {
 
 // ---------------------------------------------------------------- weapons
 export const WEAPONS = {
-  fists: { name: 'FISTS', rate: 0.42, dmg: 12, range: 1.9, melee: true },
+  // prop: damage to things you can break. car: damage to cars. swing: seconds a swing takes
+  fists: { name: 'FISTS', rate: 0.42, dmg: 12, range: 1.9, melee: true, prop: 10 },
+  bat: { name: 'BAT', rate: 0.5, dmg: 24, range: 2.3, melee: true, tool: true, prop: 34, car: 30, swing: 0.42, price: 200, sub: 'FAST. GOOD ON PEOPLE, CARS AND SHOP WINDOWS' },
+  crowbar: { name: 'CROWBAR', rate: 0.62, dmg: 28, range: 2.1, melee: true, tool: true, prop: 46, car: 38, swing: 0.5, price: 400, sub: 'SLOWER, HITS HARDER. LOCKS AND DOORS OPEN FASTER' },
+  sledge: { name: 'SLEDGEHAMMER', rate: 1.0, dmg: 60, range: 2.4, melee: true, tool: true, prop: 125, car: 95, swing: 0.8, price: 1000, sub: 'SLOW. BREAKS MOST THINGS IN ONE HIT' },
   pistol: { name: 'PISTOL', rate: 0.32, dmg: 26, range: 42, spread: 0.06, pellets: 1, snd: 'pistol', price: 300, ammoPack: 24, ammoPrice: 60 },
   smg: { name: 'SMG', rate: 0.09, dmg: 14, range: 36, spread: 0.12, pellets: 1, snd: 'smg', price: 1500, ammoPack: 60, ammoPrice: 150 },
   shotgun: { name: 'SHOTGUN', rate: 0.85, dmg: 18, range: 18, spread: 0.2, pellets: 6, snd: 'shotgun', price: 1200, ammoPack: 12, ammoPrice: 120 },
   bottle: { name: 'BOTTLES', rate: 0.9, range: 12, thrown: true },   // throw one to lure guards away (not a weapon)
 };
-export const WEAPON_ORDER = ['fists', 'pistol', 'smg', 'shotgun', 'bottle'];
+export const isGun = k => !!(WEAPONS[k] && WEAPONS[k].pellets);
+export const TOOLS = ['bat', 'crowbar', 'sledge'];
+export const WEAPON_ORDER = ['fists', 'bat', 'crowbar', 'sledge', 'pistol', 'smg', 'shotgun', 'bottle'];
 export const SILENCED = { pistol: 1, smg: 1 };   // the silencer fits these
 
 // ---------------------------------------------------------------- cars

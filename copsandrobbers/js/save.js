@@ -14,7 +14,7 @@ export function newSave(track = 'criminal') {
     cash: 150,                         // on you: you can lose some of it
     stash: 0,                          // at home: nobody touches it but you
     armor: 0,
-    weapons: { pistol: { own: false, ammo: 0 }, smg: { own: false, ammo: 0 }, shotgun: { own: false, ammo: 0 } },
+    weapons: { pistol: { own: false, ammo: 0 }, smg: { own: false, ammo: 0 }, shotgun: { own: false, ammo: 0 }, bat: { own: false, ammo: 0 }, crowbar: { own: false, ammo: 0 }, sledge: { own: false, ammo: 0 } },
     garages: { crashpad: [] },         // home id -> [{id,type,color,owned}] (garage.js)
     out: [], lost: [],                 // cars taken out / lost with nowhere to go
     arsenal: [],                       // hot guns picked up off people: [{type}]

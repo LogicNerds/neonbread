@@ -376,6 +376,9 @@ export function fire(shooter, wkey, ox, oy, oz, ax, ay, az, spreadMul = 1) {
       if (t < 0 || t > bestT) continue;
       if (Math.abs(px * dz - pz * dx) < 1.0) { bestT = t; hit = c; }
     }
+    // something breakable in the way (indoors). A shot aimed at somebody flies over a counter; one aimed at nothing hits it
+    const pr = G.inside && G.propRay ? G.propRay(ox, oy, oz, dx, dz, pitch, bestT, isPlayer && !pl.target) : null;
+    if (pr && !(hit && pr.t > bestT - 0.3)) { bestT = Math.max(0.1, pr.t); hit = null; const qx = ox + dx * bestT, qz = oz + dz * bestT; G.propHit(pr.p, W.dmg, qx, clamp(oy + Math.tan(pitch) * bestT, pr.p.y0 + 0.1, pr.p.y1), qz, shooter); any = pr.p; }
     const ex = ox + dx * bestT, ey = oy + Math.tan(pitch) * bestT, ez = oz + dz * bestT;
     if (k === 0 || Math.random() < 0.4) tracer(ox, oy, oz, ex, ey, ez);
     if (hit === G.player) { hurtPlayer(shooter.kind === 'rival' ? 9 : shooter.kind === 'clerk' ? 4 : shooter.kind === 'guard' ? 7 : shooter.kind === 'gang' ? (wkey === 'smg' ? 4 : 7) : 6.5, shooter); any = hit; }

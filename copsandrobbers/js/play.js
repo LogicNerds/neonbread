@@ -1,13 +1,14 @@
 // The player: on foot and driving, the camera, aiming and shooting, and everything you can
 // do with ACTION (get in cars, mug, rob stores, sell product, the safe house, the garage, the chop shop).
-import { THREE, R, makePerson, animPerson, disposeGroup, burst } from './gfx.js';
+import { THREE, R, MB, VC, makePerson, animPerson, disposeGroup, burst } from './gfx.js';
 import { CITY, pushOut, rayHit, groundY, areaName } from './city.js';
 import { hpMax, G, clamp, dist, dist2, angWrap, angTo, rand, irand, pick, fmt$ } from './state.js';
 import { In } from './input.js';
 import { Snd } from './audio.js';
-import { WEAPONS, WEAPON_ORDER, CARS, PRODUCT, T, NAMES, SPOTS, hoodAt, DRUG_KEYS, SETTLE, SETTLE_PAY } from './config.js';
+import { WEAPONS, isGun, TOOLS, WEAPON_ORDER, CARS, PRODUCT, T, NAMES, SPOTS, hoodAt, DRUG_KEYS, SETTLE, SETTLE_PAY } from './config.js';
 import { ownedHomes, gar, capOf, hasRoom, newRec, stored } from './garage.js';
 import { roomActions, enterRoom } from './interior.js';
+import { propInFront, hitProp, smashBusy } from './smash.js';
 import { homeActions } from './home.js';
 import { sellPrice, homePrice, bizEarned, canPay, pay, level, carrying, wantFor, recordSale } from './economy.js';
 import { HOMES, BUSINESSES, ROB_BIZ } from './config.js';
@@ -33,12 +34,21 @@ export function buildPlayerModel() {
   if (pl.m) { R.scene.remove(pl.m.root); disposeGroup(pl.m.root); }
   const c = G.save.char;
   pl.m = makePerson({ gender: c.gender, skin: c.skin, hair: c.hair, hairCol: c.hairCol, shirt: c.shirt, pants: c.pants, top: c.top, hat: c.hat, capCol: c.capCol, face: c.face, neck: c.neck });
+  pl.m.tools = {}; for (const k of TOOLS) { const t = pl.m.tools[k] = toolMesh(k); t.visible = false; pl.m.armR.add(t); }
   R.scene.add(pl.m.root);
   pl.m.root.position.set(pl.x, pl.y, pl.z);
 }
+// a bat, crowbar or sledgehammer, held at the grip: it runs on from the arm, tipped forward
+function toolMesh(k) {
+  const b = new MB();
+  if (k === 'bat') { b.box(-0.025, -0.34, -0.025, 0.025, 0.1, 0.025, '#2a2a2e'); b.box(-0.035, -0.6, -0.035, 0.035, -0.34, 0.035, '#c89a5a'); b.box(-0.055, -0.95, -0.055, 0.055, -0.6, 0.055, '#d8aa66'); b.box(-0.04, 0.1, -0.04, 0.04, 0.13, 0.04, '#c89a5a'); }
+  if (k === 'crowbar') { b.box(-0.025, -0.78, -0.025, 0.025, 0.12, 0.025, '#b02a1e'); b.box(-0.025, -0.82, -0.025, 0.025, -0.76, 0.14, '#b02a1e'); b.box(-0.03, -0.92, 0.1, 0.03, -0.78, 0.14, '#c8c8cc'); b.box(-0.03, 0.12, -0.06, 0.03, 0.16, 0.03, '#c8c8cc'); }
+  if (k === 'sledge') { b.box(-0.03, -0.95, -0.03, 0.03, 0.16, 0.03, '#a8763a'); b.box(-0.09, -1.1, -0.2, 0.09, -0.92, 0.2, '#4a4e56'); b.box(-0.1, -1.11, 0.16, 0.1, -0.91, 0.21, '#8a8e96'); b.box(-0.1, -1.11, -0.21, 0.1, -0.91, -0.16, '#8a8e96'); }
+  const m = new THREE.Mesh(b.geo(), VC); m.position.set(0, -0.6, 0.02); m.rotation.x = k === 'sledge' ? -1.15 : -0.75; return m;
+}
 export function ownedWeapons() { return WEAPON_ORDER.filter(k => k === 'fists' || (k === 'bottle' ? (G.save.bottles || 0) > 0 : G.save.weapons[k] && G.save.weapons[k].own)); }
 function bestWeapon() { const o = ownedWeapons(); for (const k of ['pistol', 'smg', 'shotgun']) if (o.includes(k) && G.save.weapons[k].ammo > 0) return k; return 'fists'; }
-export function ammo(k) { return k === 'fists' ? Infinity : k === 'bottle' ? (G.save.bottles || 0) : (G.save.weapons[k] ? G.save.weapons[k].ammo : 0); }
+export function ammo(k) { return WEAPONS[k].melee ? Infinity : k === 'bottle' ? (G.save.bottles || 0) : (G.save.weapons[k] ? G.save.weapons[k].ammo : 0); }
 
 // ---------------------------------------------------------------- camera
 const tmpV = new THREE.Vector3();
@@ -237,7 +247,7 @@ export function exitCar(force) {
   if (G.mission && G.mission.onExitCar) G.mission.onExitCar(c);
 }
 function mug(p) {
-  const pl = G.player, armed = !['fists', 'bottle'].includes(pl.weapon);
+  const pl = G.player, armed = isGun(pl.weapon) || TOOLS.includes(pl.weapon);
   if (!armed && Math.random() < 0.4) { scare(p, pl.x, pl.z); toast('THEY RAN', '#ffd23a'); crime('mug', p.x, p.z); return; }
   p.state = 'handsup'; p.t2 = 1.3; p.a = angTo(p.x, p.z, pl.x, pl.z);
   crime('mug', p.x, p.z);
@@ -366,7 +376,7 @@ export function updatePlayer(dt) {
   // weapon swap
   if (In.weaponE) {
     const o = ownedWeapons(); let i = o.indexOf(pl.weapon);
-    for (let k = 0; k < o.length; k++) { i = (i + 1) % o.length; if (o[i] === 'fists' || ammo(o[i]) > 0) break; }
+    for (let k = 0; k < o.length; k++) { i = (i + 1) % o.length; if (ammo(o[i]) > 0) break; }
     pl.weapon = o[i]; Snd.sfx('click');
   }
   if (pl.weapon !== 'fists' && ammo(pl.weapon) <= 0) pl.weapon = bestWeapon();
@@ -401,7 +411,7 @@ function onFoot(dt) {
   const mag = Math.min(1, Math.hypot(In.mx, In.my));
   const speed = mag < 0.05 ? 0 : (mag > 0.7 || G.dev !== 'pad' ? T.run : T.walk);   // phone + keyboard always run; a controller walks on a light push
   if (mag > 0.05) { wx /= mag; wz /= mag; }
-  const armed = !['fists', 'bottle'].includes(pl.weapon);
+  const armed = isGun(pl.weapon);
   // aim + shoot
   const W = WEAPONS[pl.weapon];
   pl.target = (In.shoot || pl.aimT > 0) ? findTarget(armed ? W.range : 2.6, false) : (G.dev !== 'key' ? findTarget(armed ? W.range : 2.6, false) : null);
@@ -409,7 +419,9 @@ function onFoot(dt) {
   if (In.shoot && pl.shootT <= 0) shoot(false);
   // facing
   if (pl.aimT > 0) {
-    const want = pl.target ? angTo(pl.x, pl.z, pl.target.x, pl.target.z) : G.camYaw;
+    // with nobody to aim at, turn to the thing in front of you that you're about to hit (melee)
+    const pr = !pl.target && W.melee && G.inside ? propInFront(pl.x, pl.z, G.camYaw, W.range - 0.4, 1.3) : null;
+    const want = pl.target ? angTo(pl.x, pl.z, pl.target.x, pl.target.z) : pr ? angTo(pl.x, pl.z, clamp(pl.x, pr.x0, pr.x1) * 0.6 + pr.cx * 0.4, clamp(pl.z, pr.z0, pr.z1) * 0.6 + pr.cz * 0.4) : G.camYaw;
     pl.a += angWrap(want - pl.a) * Math.min(1, dt * 18);
   } else if (speed > 0) pl.a += angWrap(Math.atan2(wx, wz) - pl.a) * Math.min(1, dt * 12);
   const sp = speed * (pl.aimT > 0 ? 0.65 : 1);
@@ -426,7 +438,15 @@ function onFoot(dt) {
   pl.y = groundY(pl.x, pl.z);
   pl.ph += dt * (sp > 3 ? 11 : 7);
   m.gun.visible = armed;
+  for (const k in m.tools) m.tools[k].visible = k === pl.weapon;
   animPerson(m, pl.ph, clamp(sp / 4, 0, 1), pl.aimT > 0 && armed ? (pl.weapon === 'pistol' ? 1 : 2) : 0, pl.punch);
+  // swinging a tool: up and back, then down hard
+  if (pl.swing) {
+    const w = pl.swing; w.t += dt; const k = w.t / w.dur;
+    if (k >= 1) pl.swing = null;
+    else { const a = k < 0.32 ? -2.75 * (k / 0.32) : k < 0.55 ? -2.75 + 2.35 * ((k - 0.32) / 0.23) : -0.4 * (1 - (k - 0.55) / 0.45); m.armR.rotation.x = a; m.armR.rotation.z = -0.12; if (w.k === 'sledge') { m.armL.rotation.x = a; m.armL.rotation.y = 0; } m.body.rotation.x = k < 0.32 ? -0.12 * (k / 0.32) : k < 0.55 ? 0.2 : 0.2 * (1 - (k - 0.55) / 0.45); }
+    if (!pl.swing) { m.body.rotation.x = 0; m.armR.rotation.z = 0; }
+  }
   m.root.position.set(pl.x, pl.y, pl.z); m.root.rotation.y = pl.a;
 }
 const carTouches = (c, x, z, pad) => { const [cfx, cfz] = fwd(c.a), o = c.C.len / 2 - c.C.wid / 2, rr = c.C.wid / 2 + pad; return [1, -1, 0].some(s => dist2(x, z, c.x + cfx * o * s, c.z + cfz * o * s) < rr * rr); };
@@ -455,26 +475,40 @@ function knockedDown(dt) {
   m.body.rotation.x = -Math.PI / 2 * k; m.body.position.y = 0.15 * k;
   if (pl.knock <= 0) { pl.knock = 0; m.body.rotation.x = 0; m.body.position.y = 0; }
   pl.y = groundY(pl.x, pl.z);
-  m.gun.visible = false;
+  m.gun.visible = false; pl.swing = null; for (const k in m.tools) m.tools[k].visible = false;
   m.root.position.set(pl.x, pl.y, pl.z); m.root.rotation.y = pl.a;
 }
 function shoot(inCar) {
   const pl = G.player;
   let wk = pl.weapon;
-  if (inCar && (wk === 'fists' || wk === 'bottle')) { wk = bestWeapon(); if (wk === 'fists') return; pl.weapon = wk; }
+  if (inCar && !isGun(wk)) { wk = bestWeapon(); if (wk === 'fists') return; pl.weapon = wk; }
   const W = WEAPONS[wk];
   pl.shootT = W.rate; pl.sinceShot = 0;
   if (W.thrown) { throwBottle(); return; }
   if (W.melee) {
-    pl.punch = 1;
-    const t = pl.target && dist(pl.x, pl.z, pl.target.x, pl.target.z) < W.range ? pl.target : nearestInFront(W.range);
-    if (t) {
-      setTimeout(() => {
-        if (t.dead || G.player.dead) return;
+    const tool = W.tool, hitAt = tool ? W.swing * 500 : 110;   // a tool lands halfway through the swing
+    if (tool) { pl.swing = { t: 0, dur: W.swing, k: wk }; Snd.sfx('whiff'); } else pl.punch = 1;
+    // who or what is in front: people first, unless you're here to wreck the place and nobody's a threat
+    let t = pl.target && dist(pl.x, pl.z, pl.target.x, pl.target.z) < W.range ? pl.target : nearestInFront(W.range);
+    const pr = G.inside ? propInFront(pl.x, pl.z, pl.a, W.range - 0.5) : null;
+    if (t && pr && smashBusy() && !hostile(t)) t = null;
+    const car = !t && !pr && tool && !G.inside ? carInFront(W.range + 0.3) : null;
+    if (!t && !pr && !car) { if (!tool) Snd.sfx('whiff'); return; }
+    setTimeout(() => {
+      if (G.player !== pl || pl.dead) return;
+      if (t) {
+        if (t.dead) return;
         Snd.sfx('punch'); hitPerson(t, W.dmg, pl, t.x, 1.4, t.z, pl.a);
-        if (!t.dead) { t.knock = t.kind === 'rival' ? 0.4 : 1.1; if (t.kind === 'ped') crime('punch', t.x, t.z); }
-      }, 110);
-    } else Snd.sfx('whiff');
+        if (!t.dead) { t.knock = t.kind === 'rival' ? 0.4 : tool ? 1.6 : 1.1; if (t.kind === 'ped') crime('punch', t.x, t.z, tool ? 0.25 : 0); }
+      } else if (pr) {
+        const x = clamp(pl.x + Math.sin(pl.a) * 0.9, pr.x0, pr.x1), z = clamp(pl.z + Math.cos(pl.a) * 0.9, pr.z0, pr.z1);
+        hitProp(pr, W.prop, x, clamp(1.05, pr.y0 + 0.1, Math.max(pr.y0 + 0.15, pr.y1 - 0.05)), z, pl);
+      } else if (car && !car.dead) {
+        damageCar(car, W.car, pl); Snd.sfx(W.car > 60 ? 'crash' : 'bump', 0.8); G.shake = Math.max(G.shake || 0, W.car > 60 ? 0.25 : 0.12);
+        const x = (pl.x + car.x) / 2, z = (pl.z + car.z) / 2; burst(x, 1, z, 'debris', 5, 0.9, car.color); burst(x, 1.3, z, 'glass', 8);
+        if (!car.owned) crime('punch', car.x, car.z, 0.1);
+      }
+    }, hitAt);
     return;
   }
   if (ammo(wk) <= 0) { Snd.sfx('empty'); toast('OUT OF AMMO', '#ff6a6a'); pl.weapon = bestWeapon(); return; }
@@ -513,6 +547,11 @@ function throwBottle() {
   };
   requestAnimationFrame(step);
   if (s.bottles <= 0) pl.weapon = bestWeapon();
+}
+function carInFront(r) {
+  const pl = G.player, [fx, fz] = fwd(pl.a);
+  for (const d of [0.9, 1.5, r]) for (const c of G.cars) if (!c.dead && dist2(c.x, c.z, pl.x, pl.z) < 36 && carTouches(c, pl.x + fx * d, pl.z + fz * d, 0.15)) return c;
+  return null;
 }
 function nearestInFront(r) {
   const pl = G.player; let b = null, bd = r;

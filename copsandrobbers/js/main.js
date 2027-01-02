@@ -3,7 +3,7 @@
 import { THREE, R, initRenderer, resize, buildTextures, initFX, updateFX, clearDecals, setDaylight, dayOf, animMarker, makeMarker, disposeGroup } from './gfx.js';
 import { buildCity, CITY } from './city.js';
 import { G, $, fmt$, hpMax, isCoarse, dist2, lsGet, lsSet, pick, irand, rand, dist, angTo } from './state.js';
-import { NAMES, GORE_KEY, GAME_ID, WEAPONS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, DRUG_KEYS, BIZ_CAP_HOURS, CRED, xpFor, HOODS, HOOD_NAME, MAP, ARSENAL_MAX, HOT_SELL, HOT_CLEAN, PAWN_HOT, SILENCER_PRICE, BOTTLE_PACK, DRILL_PRICE, BANK_COOLDOWN, JOB_CD, FOOD, SNACKS, SNACK_MAX, HOSPITAL_PRICE, HALFX, HALFZ } from './config.js';
+import { NAMES, GORE_KEY, GAME_ID, WEAPONS, TOOLS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, DRUG_KEYS, BIZ_CAP_HOURS, CRED, xpFor, HOODS, HOOD_NAME, MAP, ARSENAL_MAX, HOT_SELL, HOT_CLEAN, PAWN_HOT, SILENCER_PRICE, BOTTLE_PACK, DRILL_PRICE, BANK_COOLDOWN, JOB_CD, FOOD, SNACKS, SNACK_MAX, HOSPITAL_PRICE, HALFX, HALFZ } from './config.js';
 import { Snd } from './audio.js';
 import { In, initInput, pollInput, releaseLock, requestLock, resetTouchSticks, takeMenu } from './input.js';
 import { updateWorld, manageSpawns, clearWorld, clearHeat, heatLevel, addCar, addPerson, toast, GANG_LOOK, startCover, endCover, stopAlarms } from './world.js';
@@ -12,6 +12,7 @@ import { makePlayer, buildPlayerModel, updatePlayer, updateCamera, garageSpot, u
 import { JOB_DEFS, MX, cleanupJob, clearMarks, jobInfo, jobAvail } from './jobs.js';
 import { updateOpps, clearOpp, oppActions, oppEnterCar } from './opps.js';
 import { buildRooms, updateRoom, roomAI, roomHit, resetRoom } from './interior.js';
+import { propRay, hitProp } from './smash.js';
 import { buildHomes, enterHomeRoom, clearHomeRoom, updateHome, swimIn } from './home.js';
 import { startSales, startSpree, salesLock, spreeLock, updateRoute, skipStop, quitRoute, routeLostRows, dropRoute } from './routes.js';
 import { playPool, playGolf } from './minigames.js';
@@ -29,7 +30,7 @@ function boot() {
   buildTextures();
   buildCity();
   buildRooms(); buildHomes();
-  G.roomAI = roomAI; G.roomHit = roomHit;
+  G.roomAI = roomAI; G.roomHit = roomHit; G.propRay = propRay; G.propHit = hitProp;
   initFX();
   initInput();
   initHud();
@@ -516,6 +517,8 @@ function gunShop(foc) {
       items.push({ label: W.name + ' AMMO +' + W.ammoPack + '  ' + fmt$(W.ammoPrice), sub: 'YOU HAVE ' + w.ammo, action: () => buy(W.ammoPrice, () => { w.ammo += W.ammoPack; }, () => gunShop()) });
     }
   }
+  // things to swing
+  for (const k of TOOLS) { const W = WEAPONS[k], w = s.weapons[k]; guns.push(w.own ? { label: W.name, sub: 'YOU OWN IT. ' + W.sub, dis: true } : { label: W.name + '  ' + fmt$(W.price), sub: W.sub, action: () => buy(W.price, () => { w.own = true; }, () => gunShop()) }); }
   let items = gear;
   items.push(s.silencer ? { label: 'SILENCER: ' + (s.silOff ? 'OFF' : 'ON'), sub: (s.silOff ? 'OFF: PISTOL + SMG ARE LOUD AND DRAW HEAT LIKE NORMAL' : 'ON YOUR PISTOL AND SMG. SHOTS ARE ONLY NOTICED UP CLOSE') + '. TAP TO TURN IT ' + (s.silOff ? 'ON' : 'OFF') + ' (ALSO IN YOUR PHONE)', action: () => { toggleSilencer(); gunShop(); } }
     : { label: 'SILENCER  ' + fmt$(SILENCER_PRICE), sub: 'FITS THE PISTOL AND SMG. QUIET SHOTS; KILLS NOBODY SEES ADD NO STARS', action: () => buy(SILENCER_PRICE, () => { s.silencer = true; }, () => gunShop()) });
