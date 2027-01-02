@@ -7,7 +7,7 @@ import { frame, faceOf, PIECES, shopCounter, register, backShelf, aisle, cooler,
 import { homeTex } from './home.js';
 import { addCol, pushOut, rayHit } from './city.js';
 import { G, rand, irand, pick, clamp, dist, dist2, angWrap, angTo, fmt$ } from './state.js';
-import { NAMES, SKINS, HAIR_COLS, BUSINESSES, FOOD, HOSPITAL_PRICE, ROB_BIZ, isGun, theName } from './config.js';
+import { NAMES, SKINS, HAIR_COLS, BUSINESSES, FOOD, HOSPITAL_PRICE, ROB_BIZ, isGun, TOOLS, theName } from './config.js';
 import { addProp, showProps, hideProps, updateSmash } from './smash.js';
 import { level } from './economy.js';
 import { clearHomeRoom } from './home.js';
@@ -419,8 +419,8 @@ export function buildRooms() {
     if (BUSINESSES[k]) { const sx = ox + hw - 1.6, sz = oz + hd - 1.4; pb.box(sx - 0.06, 0, sz - 0.06, sx + 0.06, 1.3, sz + 0.06, '#3a3a40'); pb.round(sx - 0.6, 1.3, sz - 0.05, sx + 0.6, 2, sz + 0.05, 0.04, '#2a6aff'); pb.box(sx - 0.5, 1.4, sz + 0.05, sx + 0.5, 1.9, sz + 0.056, '#ffffff'); for (const y of [1.48, 1.62, 1.76]) pb.box(sx - (y > 1.7 ? 0.36 : 0.28), y, sz + 0.056, sx + (y > 1.7 ? 0.36 : 0.28), y + 0.06, sz + 0.06, '#2a6aff'); addCol(sx - 0.2, sz - 0.2, sx + 0.2, sz + 0.2, 1.3); }
     if (rm.build) rm.build(pb, ox, oz);
     // washers, tables, chairs, vending machines
-    for (const [x0, z0, x1, z1, type] of rm.fixtures || []) {
-      const long = z1 - z0 >= x1 - x0, f = faceOf(x0, z0, x1, z1, -hw, -hd, hw, hd, DFLT[type] && DFLT[type](x1 - x0 > z1 - z0)), one = (ax, az, bx, bz) => { const F = FIX[type]; prop(type, ax, az, bx, bz, F[0], q => fixture(Fr(q, ax, az, bx, bz, ALWAYS[type] || f), type, k), F[1]); };
+    for (const [n, [x0, z0, x1, z1, type]] of (rm.fixtures || []).entries()) {
+      const long = z1 - z0 >= x1 - x0, f = faceOf(x0, z0, x1, z1, -hw, -hd, hw, hd, DFLT[type] && DFLT[type](x1 - x0 > z1 - z0)), one = (ax, az, bx, bz) => { const F = FIX[type]; prop(type, ax, az, bx, bz, F[0], q => fixture(Fr(q, ax, az, bx, bz, ALWAYS[type] || f), type, k, n), F[1]); };
       if (!FIX[type]) { fixture(Fr(pb, x0, z0, x1, z1), type, k); if (type === 'felt') addCol(ox + x0, oz + z0, ox + x1, oz + z1, 0.84); }   // the dance floor and the poker table stay put
       else if (FIX[type][2]) { if (long) cut(z0, z1, FIX[type][2], (a, b) => one(x0, a, x1, b)); else cut(x0, x1, FIX[type][2], (a, b) => one(a, z0, b, z1)); }
       else one(x0, z0, x1, z1);
@@ -432,12 +432,13 @@ export function buildRooms() {
 }
 
 // how each kind of fixture is made breakable: [height, do you bump into it, cut into pieces about this long]
-const FIX = { cabinet: [1.9, true], rack: [1.5, true], bench: [0.5, true], planter: [0.8, true], kiosk: [1.1, true], booth: [2.1, true], kitchen2: [1.1, true], felt2: [0.9, true], bed: [0.6, true], dresser: [0.85, true], kitchen: [0.95, true, 1.6], fridge: [1.9, true], stand: [0.55, true], washer: [1.1, true, 0.95], table: [0.8, true], chairs: [0.6, true, 1.6], case: [1.15, true], couch: [0.6, true], barber: [0.7, true], mirror: [2.4, false, 1.7], art: [2.6, false], tv: [3.3, false], vending: [2, true] };
+const FIX = { cabinet: [1.9, true], rack: [1.5, true], bench: [0.5, true], planter: [0.8, true], kiosk: [1.1, true], booth: [2.1, true], kitchen2: [1.1, true], felt2: [0.9, true], bed: [0.6, true], dresser: [0.85, true], kitchen: [0.95, true, 1.6], fridge: [1.9, true], stand: [0.55, true], washer: [1.1, true, 0.95], table: [0.8, true], chairs: [0.6, true, 1.6], case: [1.15, true], couch: [0.6, true], barber: [0.7, true], atm: [1.95, true], mirror: [2.4, false, 1.7], art: [2.6, false], tv: [3.3, false], vending: [2, true] };
 // which way a piece faces when it isn't against a wall (long = it runs east-west), and the ones that always face the same way
 const DFLT = { couch: long => long ? 'n' : 'e', chairs: long => long ? 's' : 'e', kitchen: () => 'w', fridge: () => 'w', stand: () => 's', dresser: long => long ? 's' : 'e' };
 const ALWAYS = { bed: 's', table: 's', felt2: 's', bench: 's', rack: 's', kiosk: 's', planter: 's' };
+const CAB_COL = ['#b04bff', '#ff6b9d', '#00c8e0', '#ffcc4d', '#ff2a3d', '#2b6bff', '#a8d000', '#ffb13b'];   // the arcade's cabinets, in the order of img/cabinets.png
 const pickOf = (k, l) => l[[...k].reduce((n, c) => n + c.charCodeAt(0), 0) % l.length];   // the same pick every time for a room
-function fixture(F, type, k) {
+function fixture(F, type, k, n) {
   if (type === 'floor') {   // a lit dance floor, no collider
     for (let u = 0; u < F.W - 0.01; u++) for (let v = 0; v < F.D - 0.01; v++) { F.x(u, 0.004, v, u + 1, 0.02, v + 1, '#1a1420'); F.r(u + 0.03, 0.01, v + 0.03, u + 0.97, 0.04, v + 0.97, glow(pick(['#ff3ad8', '#3ad8ff', '#f0c030', '#7a3aff', '#3aff9a']), rand(0.7, 1.9)), 0.015); }
   } else if (type === 'washer' && F.D > 1.1) {   // two rows back to back
@@ -448,6 +449,7 @@ function fixture(F, type, k) {
   else if (type === 'felt') PIECES.poker(F); else if (type === 'felt2') PIECES.airHockey(F); else if (type === 'tv') PIECES.wallTv(F);
   else if (type === 'art') { if (k === 'tattoo') PIECES.flash(F); else PIECES.painting(F, { y0: 1.2, y1: 2.6, k: irand(0, 2), d: 0.05 }); }
   else if (type === 'kitchen') { PIECES.kitchen(F); PIECES.stoveTop(F, F.W * 0.5); } else if (type === 'kitchen2') PIECES.desk(F, { h: 1.08, closed: true });
+  else if (type === 'cabinet' && k === 'arcade') PIECES.cabinet(F, { c: CAB_COL[Math.min(n, 7)], art: Math.min(n, 7) });
   else if (type === 'vending') PIECES.vending(F, { k }); else if (type === 'table') PIECES.table(F, { k }); else PIECES[type](F);
 }
 
@@ -570,6 +572,12 @@ export function roomActions() {
     const [lx, lz] = L(sp[0], sp[1]);
     if (near(lx, lz, 1.6)) out.push({ label: sp[2] || 'GRAB STUFF OFF THE SHELF', pri: 3, fn: () => holdJob('STUFFING YOUR POCKETS', 1.4, lx, lz, 2, () => { I.looted[i] = true; const a = irand(20, 60); G.save.cash += a; toast('+' + fmt$(a), '#7dff8a'); Snd.sfx('cash'); }) });
   });
+  // vending machines (gun away: with one out you can break into some of them) and ATMs
+  for (const p of rm.props || []) {
+    if (p.dead || (p.kind !== 'vending' && p.kind !== 'atm') || I.panic || I.rob || I.opt.closed) continue;
+    if (Math.hypot(pl.x - Math.max(p.x0, Math.min(p.x1, pl.x)), pl.z - Math.max(p.z0, Math.min(p.z1, pl.z))) > 1.1) continue;
+    if (p.kind === 'atm') out.push(...G.atmUse(p)); else if (I.kind !== 'sportsbar' && !isGun(pl.weapon) && !TOOLS.includes(pl.weapon)) out.push({ label: 'USE THE VENDING MACHINE', pri: 3.5, fn: () => G.onSnacks && G.onSnacks(true) });
+  }
   if (G.mallActions) out.push(...G.mallActions());
   // customers with their hands up
   for (const p of G.peds) {

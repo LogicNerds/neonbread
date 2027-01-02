@@ -3,7 +3,7 @@
 import { THREE, R, initRenderer, resize, buildTextures, initFX, updateFX, clearDecals, setDaylight, dayOf, updateLight, tuneGfx, cycleGfx, gfxLabel, animMarker, makeMarker, disposeGroup } from './gfx.js';
 import { buildCity, CITY } from './city.js';
 import { G, $, fmt$, hpMax, isCoarse, dist2, lsGet, lsSet, pick, irand, rand, dist, angTo } from './state.js';
-import { theName, NAMES, GORE_KEY, GAME_ID, WEAPONS, TOOLS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, DRUG_KEYS, BIZ_CAP_HOURS, CRED, xpFor, HOODS, HOOD_NAME, MAP, ARSENAL_MAX, HOT_SELL, HOT_CLEAN, PAWN_HOT, SILENCER_PRICE, BOTTLE_PACK, DRILL_PRICE, BANK_COOLDOWN, JOB_CD, FOOD, SNACKS, SNACK_MAX, HOSPITAL_PRICE, HALFX, HALFZ } from './config.js';
+import { theName, NAMES, GORE_KEY, GAME_ID, WEAPONS, TOOLS, CLOTHES, BUY_CARS, CARS, CAR_COLORS, PRODUCT, ARMOR_PRICE, SKINS, HAIR_COLS, BASE_SHIRTS, EXTRA_SHIRTS, BASE_PANTS, EXTRA_PANTS, HAIR_M, HAIR_F, JOBS, ONLINE, HOMES, BUSINESSES, DRUG_KEYS, BIZ_CAP_HOURS, CRED, xpFor, HOODS, HOOD_NAME, MAP, ARSENAL_MAX, HOT_SELL, HOT_CLEAN, PAWN_HOT, SILENCER_PRICE, BOTTLE_PACK, DRILL_PRICE, BANK_COOLDOWN, JOB_CD, FOOD, SNACKS, SNACK_MAX, VEND_UP, HOSPITAL_PRICE, HALFX, HALFZ } from './config.js';
 import { Snd } from './audio.js';
 import { In, initInput, pollInput, releaseLock, requestLock, resetTouchSticks, takeMenu } from './input.js';
 import { updateWorld, manageSpawns, clearWorld, clearHeat, heatLevel, addCar, addPerson, toast, GANG_LOOK, startCover, endCover, stopAlarms } from './world.js';
@@ -13,6 +13,7 @@ import { JOB_DEFS, MX, cleanupJob, clearMarks, jobInfo, jobAvail } from './jobs.
 import { updateOpps, clearOpp, oppActions, oppEnterCar } from './opps.js';
 import { buildRooms, updateRoom, roomAI, navTo, roomHit, resetRoom } from './interior.js';
 import { propRay, hitProp } from './smash.js';
+import { atmUse, atmOpen, atmTick } from './atm.js';
 import { mallActions, mallTick, mallCop, enterMall } from './mall.js';
 import { buildHomes, enterHomeRoom, clearHomeRoom, updateHome, swimIn } from './home.js';
 import { startSales, startSpree, salesLock, spreeLock, updateRoute, skipStop, quitRoute, routeLostRows, dropRoute } from './routes.js';
@@ -58,7 +59,7 @@ function boot() {
   G.onWasted = () => over('wasted'); G.onBusted = () => over('busted');
   G.onEnterSafe = enterHome; G.autosave = autosave;
   G.onCrime = onCrime; G.onCredBand = now => { if (now === 'CROSSED OVER') G.pendingCrossed = true; };
-  G.onBuyHome = id => buyHome(id, null); G.onBuyBiz = id => buyBiz(id, null); G.onCollect = collectAt; G.onCarLost = c => { const r = c.rec; c.rec = null; const at = returnCar(r); toast('YOUR ' + CARS[r.type].name + (at ? ' WILL BE BACK IN THE ' + HOMES[at].name + ' GARAGE' : ' IS BACK, BUT EVERY GARAGE IS FULL. DECIDE AT ANY HOME'), '#ffd23a'); writeSave(); }; G.onFood = k => foodMenu(k); G.onSnacks = () => snackShop(); G.onHospital = hospital; G.onGolf = () => { G.mode = 'paused'; releaseLock(); hideTouch(); gameMenu('golf'); }; G.onFence = pawn => fenceMenu(0, !!pawn);
+  G.onBuyHome = id => buyHome(id, null); G.onBuyBiz = id => buyBiz(id, null); G.onCollect = collectAt; G.onCarLost = c => { const r = c.rec; c.rec = null; const at = returnCar(r); toast('YOUR ' + CARS[r.type].name + (at ? ' WILL BE BACK IN THE ' + HOMES[at].name + ' GARAGE' : ' IS BACK, BUT EVERY GARAGE IS FULL. DECIDE AT ANY HOME'), '#ffd23a'); writeSave(); }; G.onFood = k => foodMenu(k); G.onSnacks = vend => snackShop(0, !!vend); G.onAtm = () => stashMenu(true); G.atmUse = atmUse; G.atmOpen = atmOpen; G.onHospital = hospital; G.onGolf = () => { G.mode = 'paused'; releaseLock(); hideTouch(); gameMenu('golf'); }; G.onFence = pawn => fenceMenu(0, !!pawn);
   R.camera.position.set(0, 60, 120); R.camera.lookAt(0, 0, 0);
   titleScreen();
   $('loading').style.display = 'none'; window.__booted = true;
@@ -109,7 +110,7 @@ function loop(now) {
       if (!(G.inside && G.inside.home)) tickClock(dt);
       if (G.mission && G.mission.def.update) G.mission.def.update(G.mission, dt);
       if (G.route) updateRoute();
-      updateOpps(dt);
+      updateOpps(dt); atmTick();
       if (G.pin) { animMarker(G.pin.m, G.t); const pl = G.player, px = pl.car ? pl.car.x : pl.x, pz = pl.car ? pl.car.z : pl.z; G.pin.m.userData.beam.visible = dist2(px, pz, G.pin.x, G.pin.z) > 25; }
       for (const k of G.markers) { animMarker(k.m, G.t); const pl = G.player, px = pl.car ? pl.car.x : pl.x, pz = pl.car ? pl.car.z : pl.z; k.m.userData.beam.visible = dist2(px, pz, k.x, k.z) > 25; }
     }
@@ -476,16 +477,17 @@ function startPlay() {
   if (G.dev === 'key') requestLock();
   resetTouchSticks();
 }
-function stashMenu() {
+function stashMenu(atm) {   // at home, or at an ATM
+  if (atm) stopForMenu();
   const s = G.save, cap = stashCap(), room = () => cap - s.stash;
-  const dep = n => { const a = Math.min(n, s.cash, room()); if (a <= 0) { Snd.sfx('deny'); listNote(room() <= 0 ? 'YOUR STASH IS FULL. A BIGGER HOME HOLDS MORE.' : 'NO CASH ON YOU'); return; } s.cash -= a; s.stash += a; Snd.sfx('cash'); writeSave(); stashMenu(); };
-  const wd = n => { const a = Math.min(n, s.stash); if (a <= 0) { Snd.sfx('deny'); return; } s.stash -= a; s.cash += a; Snd.sfx('cash'); writeSave(); stashMenu(); };
-  list('STASH', [
+  const dep = n => { const a = Math.min(n, s.cash, room()); if (a <= 0) { Snd.sfx('deny'); listNote(room() <= 0 ? 'YOUR STASH IS FULL. A BIGGER HOME HOLDS MORE.' : 'NO CASH ON YOU'); return; } s.cash -= a; s.stash += a; Snd.sfx('cash'); writeSave(); stashMenu(atm); };
+  const wd = n => { const a = Math.min(n, s.stash); if (a <= 0) { Snd.sfx('deny'); return; } s.stash -= a; s.cash += a; Snd.sfx('cash'); writeSave(); stashMenu(atm); };
+  list(atm ? 'ATM' : 'STASH', [
     { label: 'DEPOSIT ALL', action: () => dep(Infinity) },
     { label: 'WITHDRAW ALL', cls: 'alt', action: () => wd(Infinity) },
     { label: 'DEPOSIT $1,000', action: () => dep(1000) },
     { label: 'WITHDRAW $1,000', cls: 'alt', action: () => wd(1000) },
-  ], homeMenu, 'ON YOU <b>' + fmt$(s.cash) + '</b> &nbsp; STASH <b>' + fmt$(s.stash) + '</b> / ' + (cap === Infinity ? 'NO LIMIT' : fmt$(cap)),
+  ], atm ? resume : homeMenu, 'ON YOU <b>' + fmt$(s.cash) + '</b> &nbsp; STASH <b>' + fmt$(s.stash) + '</b> / ' + (cap === Infinity ? 'NO LIMIT' : fmt$(cap)),
   'ONLY YOU CAN TOUCH YOUR STASH. CASH ON YOU IS 10% GONE IF YOU GET WASTED OR BUSTED. THE LIMIT IS TWICE WHAT THE NEXT HOME UP COSTS, SO IT MOVES WITH THE MARKET. IF IT DROPS BELOW WHAT YOU HAVE, NOTHING IS LOST: YOU JUST CAN\'T PUT MORE IN.');
 }
 // the SHOP: one screen with a DRUGS / GUNS + AMMO toggle at the top
@@ -880,14 +882,14 @@ function foodMenu(k, foc = 0) {
   list('ORDER FOOD', items, resume, hpTxt(), full ? 'YOU\'RE FULL. HEALTH IS AT 100.' : 'ORDER AS MUCH AS YOU WANT. HEALTH STOPS AT 100.', foc);
 }
 const snackCount = () => Object.values(G.save.snacks || {}).reduce((a, b) => a + b, 0);
-function snackShop(foc = 0) {
+function snackShop(foc = 0, vend = false) {   // vend = from a vending machine: the same snacks, $2 more
   stopForMenu();
-  const s = G.save, n = snackCount();
-  const items = Object.entries(SNACKS).map(([id, S], i) => ({ label: S.name + '  ' + fmt$(S.price), sub: '+' + S.hp + ' HEALTH · YOU HAVE ' + (s.snacks[id] || 0), dis: n >= SNACK_MAX, action: () => {
-    if (!pay(S.price)) { Snd.sfx('deny'); listNote('NOT ENOUGH CASH'); return; }
-    s.snacks[id] = (s.snacks[id] || 0) + 1; Snd.sfx('cash'); writeSave(); snackShop(i);
+  const s = G.save, n = snackCount(), cost = S => S.price + (vend ? VEND_UP : 0);
+  const items = Object.entries(SNACKS).map(([id, S], i) => ({ label: S.name + '  ' + fmt$(cost(S)), sub: '+' + S.hp + ' HEALTH · YOU HAVE ' + (s.snacks[id] || 0), dis: n >= SNACK_MAX, action: () => {
+    if (!pay(cost(S))) { Snd.sfx('deny'); listNote('NOT ENOUGH CASH'); return; }
+    s.snacks[id] = (s.snacks[id] || 0) + 1; Snd.sfx('cash'); writeSave(); snackShop(i, vend);
   } }));
-  list('SNACKS', items, resume, 'YOU\'RE CARRYING <b>' + n + '/' + SNACK_MAX + '</b> SNACKS &nbsp; CASH <b>' + fmt$(s.cash) + '</b>', n >= SNACK_MAX ? 'YOUR POCKETS ARE FULL.' : 'SNACKS STAY WITH YOU. EAT THEM ANY TIME FROM THE PHONE OR PAUSE MENU.', foc);
+  list(vend ? 'VENDING MACHINE' : 'SNACKS', items, resume, 'YOU\'RE CARRYING <b>' + n + '/' + SNACK_MAX + '</b> SNACKS &nbsp; CASH <b>' + fmt$(s.cash) + '</b>', n >= SNACK_MAX ? 'YOUR POCKETS ARE FULL.' : 'SNACKS STAY WITH YOU. EAT THEM ANY TIME FROM THE PHONE OR PAUSE MENU.', foc);
 }
 function snackBag(back, foc = 0) {
   stopForMenu();
@@ -895,7 +897,7 @@ function snackBag(back, foc = 0) {
   for (const [id, S] of Object.entries(SNACKS)) if (s.snacks[id] > 0) items.push({ label: 'EAT ' + S.name + ' (' + s.snacks[id] + ')', sub: '+' + S.hp + ' HEALTH', dis: full, action: () => {
     s.snacks[id]--; heal(S.hp); Snd.sfx('select'); writeSave(); snackBag(back, items.length > 1 ? Math.min(foc, items.length - 1) : 0);
   } });
-  if (!items.length) items.push({ label: 'NO SNACKS. BUY THEM AT ANY DAY N NITE', dis: true });
+  if (!items.length) items.push({ label: 'NO SNACKS. BUY THEM AT ANY DAY N NITE OR VENDING MACHINE', dis: true });
   list('SNACKS', items, back, hpTxt(), full ? 'YOU\'RE AT FULL HEALTH.' : 'YOU CARRY UP TO ' + SNACK_MAX + '. BUY MORE AT ANY DAY N NITE (PUT YOUR GUN AWAY AT THE COUNTER).', foc);
 }
 function hospital() {

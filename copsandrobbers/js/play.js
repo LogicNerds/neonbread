@@ -177,6 +177,8 @@ function interactions() {
     if (t.closed) out.push({ label: t.closed, fn: () => Snd.sfx('deny'), pri: 1 });
     else out.push({ label: 'GO INSIDE' + (t.biz ? ' (FOR SALE ' + fmt$(BUSINESSES[t.biz].price) + ')' : ''), fn: () => enterPlace(t), pri: 2 });
   }
+  // ATMs on the street
+  for (const A of CITY.atms) if (dist2(pl.x, pl.z, A.x, A.z) < 1.7) out.push(...G.atmUse(A));
   // the mall: always open, unless you just trashed it
   const ML = CITY.places.mall;
   if (ML && dist2(pl.x, pl.z, ML.x, ML.z) < 12 && G.enterMall) out.push(!mallOpen(G.save.clock || 8) ? { label: 'THE MALL OPENS AT 10 AM', pri: 1, fn: () => Snd.sfx('deny') } : ML.cool > G.t ? { label: 'CLOSED. COME BACK LATER', pri: 1, fn: () => Snd.sfx('deny') } : { label: 'GO INSIDE THE MALL', pri: 2, fn: () => G.enterMall() });
@@ -425,7 +427,7 @@ function onFoot(dt) {
   // facing
   if (pl.aimT > 0) {
     // with nobody to aim at, turn to the thing in front of you that you're about to hit (melee)
-    const pr = !pl.target && W.melee && G.inside ? propInFront(pl.x, pl.z, G.camYaw, W.range - 0.4, 1.3) : null;
+    const pr = !pl.target && W.melee ? propInFront(pl.x, pl.z, G.camYaw, W.range - 0.4, 1.3) : null;
     const want = pl.target ? angTo(pl.x, pl.z, pl.target.x, pl.target.z) : pr ? angTo(pl.x, pl.z, clamp(pl.x, pr.x0, pr.x1) * 0.6 + pr.cx * 0.4, clamp(pl.z, pr.z0, pr.z1) * 0.6 + pr.cz * 0.4) : G.camYaw;
     pl.a += angWrap(want - pl.a) * Math.min(1, dt * 18);
   } else if (speed > 0) pl.a += angWrap(Math.atan2(wx, wz) - pl.a) * Math.min(1, dt * 12);
@@ -495,7 +497,7 @@ function shoot(inCar) {
     if (tool) { pl.swing = { t: 0, dur: W.swing, k: wk }; Snd.sfx('whiff'); } else pl.punch = 1;
     // who or what is in front: people first, unless you're here to wreck the place and nobody's a threat
     let t = pl.target && dist(pl.x, pl.z, pl.target.x, pl.target.z) < W.range ? pl.target : nearestInFront(W.range);
-    const pr = G.inside ? propInFront(pl.x, pl.z, pl.a, W.range - 0.5) : null;
+    const pr = propInFront(pl.x, pl.z, pl.a, W.range - 0.5);
     if (t && pr && smashBusy() && !hostile(t)) t = null;
     const car = !t && !pr && tool && !G.inside ? carInFront(W.range + 0.3) : null;
     if (!t && !pr && !car) { if (!tool) Snd.sfx('whiff'); return; }
@@ -507,7 +509,7 @@ function shoot(inCar) {
         if (!t.dead) { t.knock = t.kind === 'rival' ? 0.4 : tool ? 1.6 : 1.1; if (t.kind === 'ped') crime('punch', t.x, t.z, tool ? 0.25 : 0); }
       } else if (pr) {
         const x = clamp(pl.x + Math.sin(pl.a) * 0.9, pr.x0, pr.x1), z = clamp(pl.z + Math.cos(pl.a) * 0.9, pr.z0, pr.z1);
-        hitProp(pr, W.prop, x, clamp(1.05, pr.y0 + 0.1, Math.max(pr.y0 + 0.15, pr.y1 - 0.05)), z, pl);
+        hitProp(pr, W.prop * (pr.kind === 'atm' ? W.atm || 1 : 1), x, clamp(1.05, pr.y0 + 0.1, Math.max(pr.y0 + 0.15, pr.y1 - 0.05)), z, pl);
       } else if (car && !car.dead) {
         damageCar(car, W.car, pl); Snd.sfx(W.car > 60 ? 'crash' : 'bump', 0.8); G.shake = Math.max(G.shake || 0, W.car > 60 ? 0.25 : 0.12);
         const x = (pl.x + car.x) / 2, z = (pl.z + car.z) / 2; burst(x, 1, z, 'debris', 5, 0.9, car.color); burst(x, 1.3, z, 'glass', 8);

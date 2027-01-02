@@ -1,7 +1,7 @@
 // LA SIERRA FASHION CENTER, inside: the concourse (shoppers, mall cops, a food court) and the seven shops off it, each with
 // its own door and a quick fade. Leaving a shop puts you back in the concourse (enterRoom's opt.sub).
 // Jobs: THE TAIL, CLOSING TIME, BLACK FRIDAY, THE WEEKEND TAKE. Street opportunities: shoplifter, bags in a car (opps.js runs them).
-import { THREE, R, MB, VS, signTex } from './gfx.js';
+import { THREE, R, MB, VS, signTex, tex } from './gfx.js';
 import { frame, frameAt, PIECES, glow, shade, tube, lathe } from './furniture.js';
 import { CITY, rayHit, addCol } from './city.js';
 import { G, dist, dist2, rand, irand, pick, fmt$, angWrap, angTo } from './state.js';
@@ -27,6 +27,17 @@ const SHOP = {
   arcade: { x: 22, z: -2, a: -Math.PI / 2, w: 9, sign: 'NEON BREAD ARCADE', bg: '#1a0a2a', fg: '#ff5ad8', glow: '#c04aff' },
 };
 const CABS = [['CHONX \'26', '/chonx26/'], ['YEET THE BABY', '/yeet/'], ['BODY THE KAREN', '/karen/'], ['GRANDMA THEFT AUTOMATIC', '/gta/'], ['CHONX: CHEEKY OPS', '/cheekyops/'], ['CHONX FIVE O', '/fiveo/'], ['PED X-ING', '/pedxing/']];
+// the arcade's sign: the real Neon Bread logo (from the main site), then ARCADE
+function arcadeSign() {
+  const W = 1080, H = 200, img = new Image(), draw = g => {
+    const q = g.createLinearGradient(0, 0, 0, H); q.addColorStop(0, '#22103a'); q.addColorStop(1, '#0e0518'); g.fillStyle = q; g.fillRect(0, 0, W, H);
+    g.lineWidth = 7; g.strokeStyle = '#ff3ad8'; g.shadowColor = '#ff3ad8'; g.shadowBlur = 16; g.strokeRect(10, 10, W - 20, H - 20); g.shadowBlur = 0;
+    if (img.naturalWidth) g.drawImage(img, 120, 16, 168 * 300 / 198, 168);
+    g.textBaseline = 'middle'; g.textAlign = 'left'; g.font = '900 132px Arial, sans-serif'; g.shadowColor = '#3ad8ff'; g.shadowBlur = 26; g.fillStyle = '#e8fbff'; for (let i = 0; i < 2; i++) g.fillText('ARCADE', 425, H / 2 + 6, 540); g.shadowBlur = 0;
+  };
+  const t = tex(W, H, draw, false); img.onload = () => { draw(t.image.getContext('2d')); t.needsUpdate = true; }; img.src = '/neon-bread-logos/neonbread-logo-nav.png';
+  return t;
+}
 const CAB_AT = [[-9.9, -6.9], [-7.7, -6.9], [-5.5, -6.9], [-3.3, -6.9], [-1.1, -6.9], [1.1, -6.9], [-10.9, -2.6]];
 // what's on show in a shop window: (u, k) = where, and the how-manyth
 function window1(F, id, u, k) {
@@ -42,7 +53,7 @@ Object.assign(ROOMS, {
     ox: MO[0], oz: MO[1], w: 44, d: 26, h: 7, cam: 4.6, get crowd() { return mallCrowd(hour())[0]; }, mall: true, name: 'FASHION CENTER', wall: '#ece2d0', trim: '#b88a5a', floor: '#f4ece0', back: 'bare', inner: [], noRob: true, noRegister: true, noCounter: true,
     clerk: [0, 0], counter: [0, 0, 0, 0], register: [99, 99], shelves: [], loot: [],
     fixtures: [[-11, -1, -8.6, 1, 'kiosk'], [8, -4.6, 10.4, -2.6, 'kiosk'], [-6.5, 6.4, -4, 7.2, 'bench'], [4, -7.4, 6.5, -6.6, 'bench'], [-6.5, -7.4, -4, -6.6, 'bench'], [-3.6, 9.4, -2.4, 10.6, 'planter'], [2.4, 9.4, 3.6, 10.6, 'planter'], [-15.6, -6.6, -14.4, -5.4, 'planter'], [14.2, -8, 15.4, -6.8, 'planter'],
-      [9.2, 3.4, 11, 5, 'table'], [13.2, 3.4, 15, 5, 'table'], [17.2, 3.4, 19, 5, 'table'], [9.2, 7.6, 11, 9.2, 'table'], [13.2, 7.6, 15, 9.2, 'table'], [17.2, 6.8, 19, 8.4, 'table'], [-20.6, 10, -16.4, 10.9, 'kitchen2'], [-21.6, 5.4, -20, 7.4, 'booth']],
+      [9.2, 3.4, 11, 5, 'table'], [13.2, 3.4, 15, 5, 'table'], [17.2, 3.4, 19, 5, 'table'], [9.2, 7.6, 11, 9.2, 'table'], [13.2, 7.6, 15, 9.2, 'table'], [17.2, 6.8, 19, 8.4, 'table'], [5.4, 12.34, 6.3, 12.98, 'atm'], [-20.6, 10, -16.4, 10.9, 'kitchen2'], [-21.6, 5.4, -20, 7.4, 'booth']],
     walk: [[-17, -10], [-10, -10.6], [-3, -10.4], [4, -10], [10, -10.6], [17, -10], [-19, 0], [-13, 4], [-6, 3.6], [0, 5], [6, 2.4], [12, 0.6], [19, -2], [12.2, 6.3], [16.1, 6.3], [-2, 8], [-12, 8.6], [-14, -2]],
     guardSpots: [[-13, 7], [15, 0.6], [0, -9]], guardRoute: [[-13, 7.5], [-13, -9], [0, -9.6], [13, -9.6], [12, 1], [3, 7]],
     office: [-18.5, 8.9], booth: [-19.2, 6.4],
@@ -60,7 +71,7 @@ Object.assign(ROOMS, {
         for (const [a, e] of [[0.32, m0 - 1.1], [m0 + 1.1, F.W - 0.32]]) { if (e - a < 0.4) continue; F.r(a - 0.06, 0.3, 0.08, e + 0.06, 3.14, 0.13, '#d8dce2', 0.015); F.pane(a, 0.5, e, 3.08, 0.133, glow(S.glow, 1.25)); F.r(a - 0.06, 0.06, 0.08, e + 0.06, 0.48, 0.28, '#5e5248', 0.02);
           for (let k = 0, c = Math.max(1, Math.floor((e - a) / 0.85)); k < c; k++) window1(F, id, a + (e - a) * (k + 0.5) / c, k); }
         F.r(m0 - 0.96, 0, 0.06, m0 + 0.96, 3.12, 0.13, '#d8dce2', 0.02); F.pane(m0 - 0.86, 0.02, m0 + 0.86, 2.5, 0.133, glow('#e8d8b0', 0.9)); F.pane(m0 - 0.86, 2.6, m0 + 0.86, 3.04, 0.133, glow(S.glow, 1.1)); F.x(m0 - 0.03, 0.02, 0.13, m0 + 0.03, 2.5, 0.15, '#d8dce2'); for (const q of [-0.12, 0.12]) F.tube(m0 + q, 0.9, 0.18, m0 + q, 1.5, 0.18, 0.018, '#8a9098', 6);
-        const sw = Math.min(S.w - 0.4, 7), m = new THREE.Mesh(new THREE.PlaneGeometry(sw, sw / 5.4), new THREE.MeshBasicMaterial({ map: signTex(S.sign, S.bg, S.fg, 5.4) }));
+        const sw = Math.min(S.w - 0.4, 7), m = new THREE.Mesh(new THREE.PlaneGeometry(sw, sw / 5.4), new THREE.MeshBasicMaterial({ map: id === 'arcade' ? arcadeSign() : signTex(S.sign, S.bg, S.fg, 5.4) }));
         m.position.set(along ? X : X + n * 0.19, 4.1, along ? Z + 0.19 : Z); m.rotation.y = S.a; R.scene.add(m); F.r(m0 - sw / 2 - 0.06, 4.1 - sw / 10.8 - 0.06, 0.06, m0 + sw / 2 + 0.06, 4.1 + sw / 10.8 + 0.06, 0.18, S.bg, 0.02);
       }
       // skylights: daylight by day, dark after closing (openRoom sets the color)

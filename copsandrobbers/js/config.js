@@ -125,7 +125,7 @@ export const WEAPONS = {
   // prop: damage to things you can break. car: damage to cars. swing: seconds a swing takes
   fists: { name: 'FISTS', rate: 0.42, dmg: 12, range: 1.9, melee: true, prop: 10 },
   bat: { name: 'BAT', rate: 0.5, dmg: 24, range: 2.3, melee: true, tool: true, prop: 34, car: 30, swing: 0.42, price: 200, sub: 'FAST. GOOD ON PEOPLE, CARS AND SHOP WINDOWS' },
-  crowbar: { name: 'CROWBAR', rate: 0.62, dmg: 28, range: 2.1, melee: true, tool: true, prop: 46, car: 38, swing: 0.5, price: 400, sub: 'SLOWER, HITS HARDER. LOCKS AND DOORS OPEN FASTER' },
+  crowbar: { name: 'CROWBAR', rate: 0.62, dmg: 28, range: 2.1, melee: true, tool: true, prop: 46, atm: 1.7, car: 38, swing: 0.5, price: 400, sub: 'SLOWER, HITS HARDER. LOCKS AND DOORS OPEN FASTER' },
   sledge: { name: 'SLEDGEHAMMER', rate: 1.0, dmg: 60, range: 2.4, melee: true, tool: true, prop: 125, car: 95, swing: 0.8, price: 1000, sub: 'SLOW. BREAKS MOST THINGS IN ONE HIT' },
   pistol: { name: 'PISTOL', rate: 0.32, dmg: 26, range: 42, spread: 0.06, pellets: 1, snd: 'pistol', price: 300, ammoPack: 24, ammoPrice: 60 },
   smg: { name: 'SMG', rate: 0.09, dmg: 14, range: 36, spread: 0.12, pellets: 1, snd: 'smg', price: 1500, ammoPack: 60, ammoPrice: 150 },
@@ -234,6 +234,7 @@ export const JOBS = [
   { id: 'racket', name: 'PROTECTION RACKET', lvl: 9, cred: 25, xp: 170, tier: 'm', desc: 'Three businesses start paying ' + NAMES.boss + ' today. Lean on the owners. Whoever says no gets his place wrecked.' },
   { id: 'invasion', name: 'HOME INVASION', lvl: 9, cred: 25, xp: 180, tier: 'm', desc: 'A man in ' + NAMES.hills + ' owes ' + NAMES.boss + '. Kick his door in, keep a gun on him, make him open the safe before the cops come.' },
   { id: 'wrong', name: 'WRONG HOUSE', lvl: 13, cred: 0, xp: 220, tier: 'm', desc: 'An easy break-in in ' + NAMES.flats + '. Nobody\'s home. ' + NAMES.fixer + ' is almost sure.' },
+  { id: 'atms', name: 'ATM SPREE', lvl: 10, cred: 0, xp: 180, tier: 'm', desc: 'Smash open 5 ATMs around the city before the bank shuts them all off. Keep what\'s inside. Every one brings more cops.' },
   { id: 'insurance', name: 'INSURANCE JOB', lvl: 11, cred: 0, xp: 170, tier: 'm', desc: 'An owner wants his own place trashed for the insurance money. Wreck it in 60 seconds and get out.' },
   { id: 'prison', name: 'PRISON VAN', lvl: 12, cred: 50, xp: 220, tier: 'm', desc: 'One of ' + NAMES.boss + '\'s guys is on his way to prison. Stop the van, get him out, lose 4 stars.' },
   { id: 'collections', name: 'COLLECTIONS', lvl: 4, cred: 25, xp: 80, tier: 's', desc: 'Three people owe ' + NAMES.boss + '. Collect.' },
@@ -303,13 +304,14 @@ export const mallOpen = h => h >= MALL_OPEN && h < MALL_CLOSE;
 export const mallCrowd = h => mallOpen(h) ? MALL_DAY.filter(d => h >= d[0]).pop().slice(1) : [0, 0];
 export const FOOD = {
   pretzel: [{ id: 'pretzel', name: 'PRETZEL', hp: 15, price: 5 }, { id: 'cheese', name: 'PRETZEL + CHEESE', hp: 30, price: 9 }, { id: 'bucket', name: 'BUCKET OF PRETZEL BITES', hp: 60, price: 18 }],
-  diner: [{ id: 'donut', name: 'COFFEE + DONUT', hp: 10, price: 8 }, { id: 'burger', name: 'BURGER', hp: 25, price: 15 }, { id: 'breakfast', name: 'FULL BREAKFAST', hp: 50, price: 30 }, { id: 'works', name: 'THE WORKS', hp: 100, price: 55 }],
+  diner: [{ id: 'donut', name: 'COFFEE + DONUT', hp: 10, price: 8 }, { id: 'burger', name: 'BURGER', hp: 25, price: 15 }, { id: 'breakfast', name: 'FULL BREAKFAST', hp: 50, price: 30 }, { id: 'works', name: 'THE WORKS', hp: 100, price: 55 },
+    { id: 'choc', name: 'CHOCOLATE CHIP COOKIE', hp: 10, price: 5 }, { id: 'smores', name: 'S\'MORES COOKIE', hp: 15, price: 7 }, { id: 'snick', name: 'SNICKERDOODLE', hp: 10, price: 5 }],
   taco: [{ id: 'taco', name: 'TACO', hp: 10, price: 4 }, { id: 'burrito', name: 'BURRITO', hp: 30, price: 12 }, { id: 'plate', name: 'PLATE', hp: 60, price: 25 }],
   pizza: [{ id: 'slice', name: 'SLICE', hp: 15, price: 6 }, { id: 'combo', name: 'TWO SLICES + SODA', hp: 35, price: 14 }, { id: 'pie', name: 'WHOLE PIE', hp: 100, price: 40 }],
 };
 // corner store snacks: carried (max 5 total), eaten from the phone or pause menu, never lost
 export const SNACKS = { chips: { name: 'CHIPS', hp: 10, price: 5 }, energy: { name: 'ENERGY DRINK', hp: 15, price: 8 }, jerky: { name: 'JERKY', hp: 20, price: 12 } };
-export const SNACK_MAX = 5;
+export const SNACK_MAX = 5, VEND_UP = 2;   // vending machines charge $2 more than the store
 export const HOSPITAL_PRICE = 100;
 export const BIZ_CAP_HOURS = 8;
 // businesses you can't buy: rob the register, shake them down (Protection Racket), torch them (Insurance Job).

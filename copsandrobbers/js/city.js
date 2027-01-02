@@ -1,8 +1,9 @@
 // Builds the city you're in (cities/*.js, loaded by useCity in config.js): the meshes (merged by material), the colliders,
 // sidewalk loops for pedestrians, parking spots, street signs and the named places. unloadCity() takes it all down again.
-import { THREE, R, MB, TEX, MAT, VC, signTex, tex, casts } from './gfx.js';
+import { THREE, R, MB, TEX, MAT, VC, VS, signTex, tex, casts } from './gfx.js';
 import { NBX, NBZ, BLK, ROAD, HALFX, HALFZ, WALK, MAP, roadX, roadZ, blkMinX, blkMinZ, blkCenterX, blkCenterZ, WORLDX, WORLDZ, SPOTS, NAMES, hoodOf, hoodAt, HOOD_NAME, cellAt, segKind, hasRoad, isCorner, allSegs, streetName } from './config.js';
 import { G, rand, irand, pick } from './state.js';
+import { PIECES, frame } from './furniture.js';
 
 export const CITY = {
   id: null, group: null,
@@ -16,6 +17,7 @@ export const CITY = {
   buyers: [],          // corners where buyers hang out
   lamps: [],
   yards: [],           // container yards: { L, stacks: [{ x, z0, z1, col }] }
+  atms: [],            // the ones on the street (atm.js uses and breaks them)
   porches: [],         // front doors of houses: { x, z, sx, sz (where a car stops outside), block }
   lots: [],            // parking lots (ground level, no curb): { x0, z0, x1, z1 }
 };
@@ -111,11 +113,11 @@ export const areaName = (x, z) => HOOD_NAME[hoodAt(x, z)];
 // ---------------------------------------------------------------- build
 export function unloadCity() {
   if (!CITY.group) return;
-  CITY.group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== VC) { if (o.material.map && o.material.map.userData.own) o.material.map.dispose(); o.material.dispose(); } });
+  CITY.group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== VC && o.material !== VS) { if (o.material.map && o.material.map.userData.own) o.material.map.dispose(); o.material.dispose(); } });
   R.scene.remove(CITY.group); CITY.group = null;
   for (const k in CITY.mats) MAT[k] = (MAT[k] || []).filter(m => !CITY.mats[k].includes(m));
   const keep = CITY.cols.filter(c => !c.city);
-  for (const k of ['cols', 'loops', 'parking', 'stalls', 'stores', 'buyers', 'lamps', 'yards', 'lots', 'porches']) CITY[k].length = 0;
+  for (const k of ['cols', 'loops', 'parking', 'stalls', 'stores', 'buyers', 'lamps', 'yards', 'lots', 'porches', 'atms']) CITY[k].length = 0;
   CITY.hash.clear(); CITY.places = {}; CITY.id = null; CITY.court = null;
   for (const c of keep) { CITY.cols.push(c); const i = CITY.cols.length - 1; for (let cx = Math.floor(c.x0 / CELL); cx <= Math.floor(c.x1 / CELL); cx++) for (let cz = Math.floor(c.z0 / CELL); cz <= Math.floor(c.z1 / CELL); cz++) { const k = ck(cx, cz); if (!CITY.hash.has(k)) CITY.hash.set(k, []); CITY.hash.get(k).push(i); } }   // same objects: shops hold on to theirs
 }
@@ -236,6 +238,7 @@ export function buildCity() {
   if (!awnUnder.empty) put(awnUnder, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));   // shop windows
   buildStreetSigns(props, scene);
   if (!props.empty) put(props, VC);
+  buildAtms(scene);
   for (const q of signs) { if (q.material.isMeshLambertMaterial) casts(q); scene.add(q); }
 
   buildParking();
@@ -827,6 +830,19 @@ function buildSpecial(name, bx, bz, ix0, iz0, ix1, iz1, mb, signs) {
   if (side === 'n' || side === 's') { if (L0.x0 - ix0 > 8) lots.push({ x0: ix0, z0: L0.z0, x1: L0.x0 - f, z1: L0.z1 }); if (ix1 - L0.x1 > 8) lots.push({ x0: L0.x1 + f, z0: L0.z0, x1: ix1, z1: L0.z1 }); }
   else { if (L0.z0 - iz0 > 8) lots.push({ x0: L0.x0, z0: iz0, x1: L0.x1, z1: L0.z0 - f }); if (iz1 - L0.z1 > 8) lots.push({ x0: L0.x0, z0: L0.z1 + f, x1: L0.x1, z1: iz1 }); }
   return lots.filter(l => l.x1 - l.x0 > 6 && l.z1 - l.z0 > 6);
+}
+// ATMs: outside every Day n Nite, the bank, the gas station and the mall, against the front wall, to one side of the door
+function buildAtms(scene) {
+  const lit = new THREE.MeshBasicMaterial({ vertexColors: true });
+  const add = (P, u) => {
+    const dx = Math.round(Math.sin(P.a)), dz = Math.round(Math.cos(P.a)), x = P.door.x + dz * u, z = P.door.z - dx * u, w = 0.45, d = 0.64;
+    const x0 = dx ? Math.min(x, x + dx * d) : x - w, x1 = dx ? Math.max(x, x + dx * d) : x + w, z0 = dz ? Math.min(z, z + dz * d) : z - w, z1 = dz ? Math.max(z, z + dz * d) : z + w, f = dx > 0 ? 'e' : dx < 0 ? 'w' : dz > 0 ? 's' : 'n';
+    const mk = broken => { const b = new MB(), l = new MB(), g = new THREE.Group(); PIECES.atm(frame(b, x0, z0, x1, z1, f), { L: frame(l, x0, z0, x1, z1, f), broken }); g.add(casts(new THREE.Mesh(b.geo(), VS))); if (!l.empty) g.add(new THREE.Mesh(l.geo(), lit)); g.position.y = P.name === 'mall' ? 0.02 : 0.12; scene.add(g); return g; };
+    const ok = mk(false), bad = mk(true); bad.visible = false; addCol(x0, z0, x1, z1, 1.9);
+    CITY.atms.push({ kind: 'atm', P, x0, z0, x1, z1, cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, y0: 0.1, y1: 2, a: P.a, x: x + dx * (d + 0.75), z: z + dz * (d + 0.75), u, ok, bad, hp: 300, hpMax: 300, dead: false, until: 0 });
+  };
+  for (const P of CITY.stores) add(P, 5.2);
+  for (const [k, u] of [['bank', 8.8], ['gas', 5.6], ['mall', 5.4]]) if (CITY.places[k]) add(CITY.places[k], u);
 }
 // parking: along the curb, mid-block, both sides of every road
 function buildParking() {

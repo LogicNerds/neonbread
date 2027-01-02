@@ -8,7 +8,7 @@ import { G, fmt$ } from './state.js';
 import { mallOpen, HOMES, BUSINESSES, NAMES, HOSPITAL_PRICE, ROB_BIZ, STORE_NAME, yourName } from './config.js';
 import { homePrice } from './economy.js';
 
-export const MC = { rob: '#ff3a3a', sale: '#3a7aff', mine: '#ffd23a', sell: '#3adf5a', off: '#6a6a70', care: '#ffffff' };
+export const MC = { rob: '#ff3a3a', sale: '#3a7aff', mine: '#ffd23a', sell: '#3adf5a', off: '#6a6a70', care: '#ffffff', atm: '#16a89c' };
 const BIZ_LETTER = { laundromat: 'L', carwash: 'W', pizza: 'F', diner: 'F', taco: 'F', pawn: 'P', autobody: 'A', golf: 'T', nightclub: 'N' };
 const EATS = { pizza: 1, diner: 1, taco: 1 };
 const short$ = n => n >= 1e6 ? '$' + (n / 1e6).toFixed(n % 1e6 ? 1 : 0) + 'M' : n >= 1000 ? '$' + Math.round(n / 1000) + 'K' : fmt$(n);
@@ -48,6 +48,7 @@ export function mapPlaces() {
   const ho = CITY.places.hospital; if (ho) out.push({ id: 'hospital', P: ho, fill: MC.care, letter: '+', label: 'HOSPITAL', sub: 'HEALS YOU ALL THE WAY: ' + fmt$(HOSPITAL_PRICE) + ' (NO HEAT)' });
   const ch = CITY.places.chop; if (ch) out.push({ id: 'chop', P: ch, fill: MC.sell, letter: 'C', label: 'CHOP SHOP', sub: 'SELL STOLEN CARS (' + NAMES.chop + ')' });
   const ml = CITY.places.mall; if (ml) out.push({ id: 'mall', P: ml, fill: ml.cool > G.t || !mallOpen(s.clock || 8) ? MC.off : s.biz.mall ? MC.mine : MC.sale, edge: s.biz.mall ? null : MC.rob, letter: 'M', label: s.biz.mall ? 'YOUR FASHION CENTER' : 'LA SIERRA FASHION CENTER', sub: !mallOpen(s.clock || 8) ? 'OPENS AT 10 AM' : ml.cool > G.t ? 'CLOSED FOR NOW' : 'SHOPS TO ROB OR BUY, AND FOOD' });
+  for (const A of CITY.atms) out.push({ id: 'atm', P: { x: A.x, z: A.z, a: A.a, door: { x: A.cx, z: A.cz } }, fill: A.dead ? MC.off : MC.atm, letter: '$', label: 'ATM', sub: A.dead ? 'OUT OF ORDER' : 'CASH ↔ STASH', low: true, atm: A });
   const f = CITY.places.fence; if (f) out.push({ id: 'fence', P: f, fill: MC.sell, letter: 'G', label: 'THE FENCE', sub: 'SELL GUNS (ALLEY BEHIND THE BAR)', low: true });
   return out;
 }

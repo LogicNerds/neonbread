@@ -500,6 +500,9 @@ function drawMinimap(g, cx, cy, r) {
   // places: lettered icons (home is pinned to the edge so you can always find it)
   const isz = Math.max(10, r / 6.5);
   for (const m of mapPlaces()) {
+    if (m.atm) {   // small, and a little down the street from the place it's at so it doesn't cover its icon
+      const A = m.atm, [ax, az] = toMap(A.x + Math.cos(A.a) * 9, A.z - Math.sin(A.a) * 9); if (Math.hypot(ax, az) < r - isz * 0.5) drawIcon(g, cx + ax, cy + az, isz * 0.66, m); continue;
+    }
     let [mx, mz] = toMap(m.P.x, m.P.z); const d = Math.hypot(mx, mz);
     if (d > r - isz * 0.7) { if (!m.big) continue; mx *= (r - isz * 0.7) / d; mz *= (r - isz * 0.7) / d; }
     drawIcon(g, cx + mx, cy + mz, isz, m);
@@ -529,7 +532,7 @@ function drawDoorTags(g, S) {
   }
   for (const m of mapPlaces()) {
     const P = m.P, door = P.door || P, d = Math.hypot(door.x - px, door.z - pz);
-    if (d > 50 || d < 1.2) continue;
+    if (d > (m.atm ? 22 : 50) || d < 1.2) continue;
     const p = project(door.x + Math.sin(P.a || 0) * 0.6, m.low ? 2.9 : 6.2, door.z + Math.cos(P.a || 0) * 0.6); if (!p.ok) continue;
     const k = clamp(1.25 - d / 60, 0.45, 1) * S, a = clamp((50 - d) / 10, 0, 1) * (rayHit(px, pz, door.x + Math.sin(P.a || 0) * 1.2, door.z + Math.cos(P.a || 0) * 1.2, 1.5) < 0.98 ? 0.3 : 1);
     g.globalAlpha = a;
@@ -605,6 +608,12 @@ export function drawBigMap(cv, V) {
     // the front door
     const D = B.spot && CITY.places[B.spot];
     if (D && D.door && !D.big) { const ns = Math.abs(Math.cos(D.a)) > 0.5, ex = X(ns ? D.door.x : D.a > 0 ? B.x1 : B.x0), ey = Y(ns ? (Math.cos(D.a) > 0 ? B.z1 : B.z0) : D.door.z), a = 6 * k, t = 2 * k; g.fillStyle = '#ffffff'; if (ns) g.fillRect(ex - a, Math.cos(D.a) > 0 ? ey - t : ey, a * 2, t); else g.fillRect(D.a > 0 ? ex - t : ex, ey - a, t, a * 2); }
+  }
+  // ATMs: a small tag in the corner of the block
+  for (const A of CITY.atms) {
+    const B = MAP.blocks.find(b => b.spot === A.P.name); if (!B) continue;
+    const s = Math.sin(A.a), c = Math.cos(A.a), east = Math.abs(s) > 0.5 ? s > 0 : c > 0, south = Math.abs(c) > 0.5 ? c > 0 : s < 0, x = X(east ? B.x1 - 9 : B.x0 + 9), y = Y(south ? B.z1 - 5.2 : B.z0 + 5.2), tw = 15 * k, th = 7.4 * k;   // the corner it's nearest
+    g.fillStyle = A.dead ? '#777c88' : MC.atm; rrect(g, x - tw / 2, y - th / 2, tw, th, 1.4 * k); g.fill(); word('ATM', x, y + 0.3 * k, 6.8 * k, '#ffffff');
   }
   // street names
   for (const q of streetLabels()) {

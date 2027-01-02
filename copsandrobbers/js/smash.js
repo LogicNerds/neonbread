@@ -1,7 +1,7 @@
 // Breaking things. Every counter, shelf, washer, table, window... in a shop is its own object ("prop"): it has strength (hp),
 // a price tag (val), and it breaks apart into rubble. interior.js builds them; fists, tools and guns all go through hitProp().
 import { THREE, R, MB, VC, VS, burst, casts } from './gfx.js';
-import { addCol } from './city.js';
+import { CITY, addCol } from './city.js';
 import { G, rand, pick, clamp, dist, angWrap, angTo } from './state.js';
 import { Snd } from './audio.js';
 import { toast, setHeat } from './world.js';
@@ -12,11 +12,12 @@ const KINDS = {
   register: { hp: 40, val: 800, mat: 'metal' }, table: { hp: 45, val: 250, mat: 'wood' }, chairs: { hp: 40, val: 200, mat: 'wood' }, art: { hp: 20, val: 200, mat: 'wood' }, couch: { hp: 70, val: 600, mat: 'wood' },
   shelf: { hp: 80, val: 500, mat: 'metal' }, goods: { hp: 70, val: 600, mat: 'wood' }, counter: { hp: 110, val: 700, mat: 'wood' }, washer: { hp: 110, val: 900, mat: 'metal' }, vending: { hp: 120, val: 2500, mat: 'glass' },
   bed: { hp: 90, val: 700, mat: 'wood' }, dresser: { hp: 70, val: 400, mat: 'wood' }, kitchen: { hp: 110, val: 900, mat: 'wood' }, fridge: { hp: 110, val: 1100, mat: 'metal' }, stand: { hp: 50, val: 200, mat: 'wood' },
+  atm: { hp: 300, val: 3000, mat: 'metal' },
   cabinet: { hp: 80, val: 2200, mat: 'glass' }, rack: { hp: 50, val: 700, mat: 'wood' }, bench: { hp: 60, val: 250, mat: 'wood' }, planter: { hp: 50, val: 200, mat: 'wood' }, kiosk: { hp: 80, val: 1400, mat: 'glass' }, booth: { hp: 110, val: 2500, mat: 'glass' }, kitchen2: { hp: 110, val: 600, mat: 'wood' }, felt2: { hp: 110, val: 1800, mat: 'wood' },
   oven: { hp: 200, val: 4000, mat: 'metal' }, barber: { hp: 90, val: 1200, mat: 'metal' }, crates: { hp: 40, val: 150, mat: 'wood' },
 };
 // The models are only made while you're in the room: all of them at once would be a lot for a phone to hold
-const none = new THREE.BufferGeometry(); let seeds = 0, glassM = null;
+const none = new THREE.BufferGeometry(); let seeds = 0, glassM = null, artM = null;
 none.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, 0, 0, 0, 0], 3));
 function make(p) {
   if (p.m.geometry !== none) return;
@@ -27,6 +28,7 @@ function make(p) {
   p.cols = []; for (let i = 0; i < b.c.length; i += 3 * Math.max(6, Math.floor(b.c.length / 3 / 12 / 6) * 6)) p.cols.push(new THREE.Color(Math.min(1, b.c[i]), Math.min(1, b.c[i + 1]), Math.min(1, b.c[i + 2])));
   p.y0 = 9; p.y1 = 0; for (let i = 1; i < b.p.length; i += 3) { p.y0 = Math.min(p.y0, b.p[i]); p.y1 = Math.max(p.y1, b.p[i]); }
   if (b.glass) { const g = b.glass.geo(); g.translate(-p.cx, 0, -p.cz); glassM = glassM || new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.26, depthWrite: false }); p.m.add(new THREE.Mesh(g, glassM)); }
+  if (b.art) { const g = b.art.geo(); g.translate(-p.cx, 0, -p.cz); if (!artM) { const t = new THREE.TextureLoader().load('img/cabinets.png'); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; artM = new THREE.MeshBasicMaterial({ map: t }); } p.m.add(new THREE.Mesh(g, artM)); }
 }
 function unmake(p) { if (p.m.geometry === none) return; p.m.geometry.dispose(); p.m.geometry = none; for (const c of p.m.children.slice()) { c.geometry.dispose(); p.m.remove(c); } }
 // add one to a room. box = its bounds (world units), build(b) draws it into a mesh builder, solid = you bump into it
@@ -94,12 +96,14 @@ export function updateSmash(dt) {
 }
 
 // ---------------------------------------------------------------- hitting things
+// what there is to break where you are: the room's things, or the ATMs out on the street (atm.js)
+const around = () => G.inside ? G.inside.rm && G.inside.rm.props : CITY.atms;
 const edge = (p, x, z) => [clamp(x, p.x0, p.x1), clamp(z, p.z0, p.z1)];
 // the closest breakable thing in front of you, within reach
 export function propInFront(x, z, a, reach, cone = 1.1) {
-  const I = G.inside; if (!I || !I.rm || !I.rm.props) return null;
+  const L = around(); if (!L) return null;
   let b = null, bs = 1e9;
-  for (const p of I.rm.props) {
+  for (const p of L) {
     if (p.dead) continue;
     const [ex, ez] = edge(p, x, z), d = dist(x, z, ex, ez); if (d > reach) continue;
     const off = d < 0.05 ? 0 : Math.min(Math.abs(angWrap(angTo(x, z, ex, ez) - a)), Math.abs(angWrap(angTo(x, z, p.cx, p.cz) - a))); if (off > cone) continue;
@@ -109,9 +113,9 @@ export function propInFront(x, z, a, reach, cone = 1.1) {
 }
 // a bullet's path: the first breakable thing it hits. loose = aimed at nothing in particular, so low things count too
 export function propRay(ox, oy, oz, dx, dz, pitch, maxT, loose) {
-  const I = G.inside; if (!I || !I.rm || !I.rm.props) return null;
+  const L = around(); if (!L) return null;
   let b = null, bt = maxT + 0.35;   // + a bit: the wall of the thing itself is what stopped the shot
-  for (const p of I.rm.props) {
+  for (const p of L) {
     if (p.dead) continue;
     let t0 = 0, t1 = bt;
     for (const [o, d, lo, hi] of [[ox, dx, p.x0, p.x1], [oz, dz, p.z0, p.z1]]) {
@@ -125,6 +129,7 @@ export function propRay(ox, oy, oz, dx, dz, pitch, maxT, loose) {
   return b ? { p: b, t: bt } : null;
 }
 export function hitProp(p, dmg, x, y, z, by) {
+  if (p.hit) { p.hit(dmg, x, y, z, by); return; }   // an ATM on the street
   const I = G.inside; if (!I || p.dead) return;
   const mine = by === G.player;
   if (I.opt.bizId && G.save.biz[I.opt.bizId]) { if (mine && !(I.ownT > G.t)) { I.ownT = G.t + 4; toast('THAT\'S YOUR OWN STUFF', '#ffd23a'); } return; }
@@ -138,6 +143,7 @@ export function hitProp(p, dmg, x, y, z, by) {
     burst(p.cx, Math.min(1.2, p.y1 * 0.7), p.cz, 'debris', 12, 1.3, col); if (p.mat === 'glass') burst(p.cx, Math.min(1.6, p.y1 * 0.8), p.cz, 'glass', 18, 1.3);
     Snd.sfx(p.mat === 'glass' ? 'glass' : 'crash', p.mat === 'glass' ? 1 : 0.7); if (p.mat !== 'wood') Snd.sfx('bump', 0.6);
     if (mine) G.shake = Math.max(G.shake || 0, 0.22);
+    if (mine && p.kind === 'atm' && G.atmOpen) G.atmOpen(p);
   } else Snd.sfx(p.mat === 'glass' ? 'glass' : 'bump', 0.8);
   if (!mine) return;
   I.damage = (I.damage || 0) + worth;
@@ -155,4 +161,4 @@ export function hitProp(p, dmg, x, y, z, by) {
   const want = I.damage > 12000 ? 3 : I.damage > 4000 ? 2 : 1;
   if (G.heat < want && !(I.smashHeat >= want)) { I.smashHeat = want; setHeat(want); toast(want === 1 ? 'SOMEBODY CALLED THE COPS' : 'YOU\'RE WRECKING THE PLACE', '#ff6a6a'); }
 }
-export const smashBusy = () => { const I = G.inside; return !!(I && (typeof I.opt.smashOK === 'function' ? I.opt.smashOK() : I.opt.smashOK)); };
+export const smashBusy = () => { const I = G.inside; if (!I) return !!(G.mission && G.mission.id === 'atms'); return !!(I && (typeof I.opt.smashOK === 'function' ? I.opt.smashOK() : I.opt.smashOK)); };
